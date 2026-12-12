@@ -175,47 +175,9 @@ foreach ($threads in @(64, 128)) {
         -Symbol "kGgmlD3d12MmvQ4KF32xT${threads}Dxil" `
         -Defines @("/D", "NUM_THREADS=$threads")
 }
-# R8/F1 gateup MMV (A5): /Od baseline like mmv_q4_k_f32x (NO -FastMath;
-# /O2 /Gfp collapsed decode MMV, see Compile-Mmv note). Its epilogue spells
-# out exp2/rcp to match the FastMath swiglu elem kernel bit-for-bit (G1).
-foreach ($threads in @(64, 128)) {
-    Compile-One -Hlsl (Join-Path $Shaders "ggml_d3d12_mmv_q4_k_f32x_gateup.hlsl") `
-        -Out (Join-Path $Generated "ggml_d3d12_mmv_q4_k_f32x_gateup_t$threads`_dxil.h") `
-        -Source "shaders/ggml_d3d12_mmv_q4_k_f32x_gateup.hlsl -D NUM_THREADS=$threads" `
-        -Symbol "kGgmlD3d12MmvQ4KF32xGateupT${threads}Dxil" `
-        -Defines @("/D", "NUM_THREADS=$threads")
-}
-# A7 persistent MMV (t64 only, see the #error guard in the shader): /Od
-# baseline like mmv_q4_k_f32x above, so NO -FastMath here.
-foreach ($threads in @(64)) {
-    Compile-One -Hlsl (Join-Path $Shaders "ggml_d3d12_mmv_q4_k_f32x_persist.hlsl") `
-        -Out (Join-Path $Generated "ggml_d3d12_mmv_q4_k_f32x_persist_t${threads}_dxil.h") `
-        -Source "shaders/ggml_d3d12_mmv_q4_k_f32x_persist.hlsl -D NUM_THREADS=$threads" `
-        -Symbol "kGgmlD3d12MmvQ4KF32xPersistT${threads}Dxil" `
-        -Defines @("/D", "NUM_THREADS=$threads")
-}
-# A6 rope-epilogue MMV (decode): /Od baseline like mmv_q4_k_f32x (NO
-# -FastMath); precise rotate does not depend on flags. See shader header.
-foreach ($threads in @(64, 128)) {
-    Compile-One -Hlsl (Join-Path $Shaders "ggml_d3d12_mmv_q4_k_f32x_ropepi.hlsl") `
-        -Out (Join-Path $Generated "ggml_d3d12_mmv_q4_k_f32x_ropepi_t$threads`_dxil.h") `
-        -Source "shaders/ggml_d3d12_mmv_q4_k_f32x_ropepi.hlsl -D NUM_THREADS=$threads" `
-        -Symbol "kGgmlD3d12MmvQ4KF32xRopePiT${threads}Dxil" `
-        -Defines @("/D", "NUM_THREADS=$threads")
-    Compile-One -Hlsl (Join-Path $Shaders "ggml_d3d12_mmv_q6_k_f32x_ropepi.hlsl") `
-        -Out (Join-Path $Generated "ggml_d3d12_mmv_q6_k_f32x_ropepi_t$threads`_dxil.h") `
-        -Source "shaders/ggml_d3d12_mmv_q6_k_f32x_ropepi.hlsl -D NUM_THREADS=$threads" `
-        -Symbol "kGgmlD3d12MmvQ6KF32xRopePiT${threads}Dxil" `
-        -Defines @("/D", "NUM_THREADS=$threads")
-}
 Compile-One -Hlsl (Join-Path $Shaders "ggml_d3d12_gemm_q4_k_f32x.hlsl") `
     -Out (Join-Path $Generated "ggml_d3d12_gemm_q4_k_f32x_dxil.h") `
     -Source "shaders/ggml_d3d12_gemm_q4_k_f32x.hlsl" -Symbol "kGgmlD3d12GemmQ4KF32xDxil" -FastMath
-# R8/F1 gateup GEMM (A5): -FastMath like gemm_q4_k_f32x and swiglu elem,
-# so its native exp()/division epilogue lowers as the unfused one does.
-Compile-One -Hlsl (Join-Path $Shaders "ggml_d3d12_gemm_q4_k_f32x_gateup.hlsl") `
-    -Out (Join-Path $Generated "ggml_d3d12_gemm_q4_k_f32x_gateup_dxil.h") `
-    -Source "shaders/ggml_d3d12_gemm_q4_k_f32x_gateup.hlsl" -Symbol "kGgmlD3d12GemmQ4KF32xGateupDxil" -FastMath
 foreach ($threads in @(64, 128)) {
     Compile-One -Hlsl (Join-Path $Shaders "ggml_d3d12_mmv_q6_k_f32x.hlsl") `
         -Out (Join-Path $Generated "ggml_d3d12_mmv_q6_k_f32x_t$threads`_dxil.h") `
@@ -223,18 +185,6 @@ foreach ($threads in @(64, 128)) {
         -Symbol "kGgmlD3d12MmvQ6KF32xT${threads}Dxil" `
         -Defines @("/D", "NUM_THREADS=$threads")
 }
-# lm_head decode variant: 16 rows/group amortises activation loads over
-# the 32768-group shape; epilogue writes argmax partials to u3. Kept on
-# the /Od baseline like the other MMV blobs (no -FastMath).
-Compile-One -Hlsl (Join-Path $Shaders "ggml_d3d12_mmv_q6_k_f32x_lmhead.hlsl") `
-    -Out (Join-Path $Generated "ggml_d3d12_mmv_q6_k_f32x_lmhead_dxil.h") `
-    -Source "shaders/ggml_d3d12_mmv_q6_k_f32x_lmhead.hlsl -D NUM_THREADS=64 -D NUM_ROWS=16" `
-    -Symbol "kGgmlD3d12MmvQ6KF32xLmheadDxil" `
-    -Defines @("/D", "NUM_THREADS=64", "/D", "NUM_ROWS=16")
-Compile-One -Hlsl (Join-Path $Shaders "ggml_d3d12_argmax_partial_f32.hlsl") `
-    -Out (Join-Path $Generated "ggml_d3d12_argmax_partial_f32_dxil.h") `
-    -Source "shaders/ggml_d3d12_argmax_partial_f32.hlsl" `
-    -Symbol "kGgmlD3d12ArgmaxPartialDxil"
 Compile-One -Hlsl (Join-Path $Shaders "ggml_d3d12_gemm_q6_k_f32x.hlsl") `
     -Out (Join-Path $Generated "ggml_d3d12_gemm_q6_k_f32x_dxil.h") `
     -Source "shaders/ggml_d3d12_gemm_q6_k_f32x.hlsl" -Symbol "kGgmlD3d12GemmQ6KF32xDxil" -FastMath

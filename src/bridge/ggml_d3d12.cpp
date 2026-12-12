@@ -57,31 +57,6 @@ int d3d12_mm_threads(std::int64_t k) {
     return k / kD3d12Chunk >= kD3d12LongKChunks ? kD3d12MmvThreadsLong : kD3d12MmvThreadsShort;
 }
 
-D3d12MmvPersistPlan d3d12_mmv_persist_plan(std::int64_t n, std::int64_t k, std::int64_t ncols,
-                                           bool knob_on, std::uint32_t groups_cap) {
-    D3d12MmvPersistPlan plan;
-    if (!knob_on || n <= 0 || ncols != 1 || k <= 0 || k % kD3d12Chunk != 0 ||
-        d3d12_mm_threads(k) != kD3d12MmvThreadsShort || groups_cap == 0)
-        return plan;
-    const std::uint32_t tiles = static_cast<std::uint32_t>((n + kD3d12MmvRows - 1) / kD3d12MmvRows);
-    const std::uint32_t groups = groups_cap < tiles ? groups_cap : tiles;
-    if (tiles < 2u * groups || tiles > kD3d12MmvPersistMaxTiles)
-        return plan;
-    plan.use = true;
-    plan.tiles_x = tiles;
-    plan.groups_x = groups;
-    return plan;
-}
-
-std::uint32_t d3d12_mmv_persist_tile(const D3d12MmvPersistPlan& plan, std::uint32_t gid_x,
-                                     std::uint32_t iter) {
-    if (!plan.use || gid_x >= plan.groups_x)
-        return plan.tiles_x;
-    const std::uint64_t tile =
-        static_cast<std::uint64_t>(gid_x) + static_cast<std::uint64_t>(iter) * plan.groups_x;
-    return tile < plan.tiles_x ? static_cast<std::uint32_t>(tile) : plan.tiles_x;
-}
-
 bool d3d12_mm_supported(const D3d12MatmulDesc& d, unsigned optional_ready) {
     return d3d12_weight_type_supported(d.src0_type) &&
            d3d12_optional_mmv_ready(d.src0_type, optional_ready) && d.src0_in_weight_buffer &&
@@ -1115,10 +1090,6 @@ void run_d3d12_selftest(std::vector<D3d12SelftestRow>* out) {
             #define XLLAMA_D3D12_HAS_ARGMAX 1
             #include "ggml_d3d12_argmax_f32_dxil.h"
         #endif
-        #if __has_include("ggml_d3d12_argmax_partial_f32_dxil.h")
-            #define XLLAMA_D3D12_HAS_ARGMAX_PARTIAL 1
-            #include "ggml_d3d12_argmax_partial_f32_dxil.h"
-        #endif
         #if __has_include("ggml_d3d12_gemm_q4_0_f32x_dxil.h") &&                                \
                           __has_include(                                                        \
                               "ggml_d3d12_mmv_q4_0_f32x_t64_dxil.h") &&                         \
@@ -1147,31 +1118,6 @@ void run_d3d12_selftest(std::vector<D3d12SelftestRow>* out) {
             #include "ggml_d3d12_mmv_q4_k_f32x_t128_dxil.h"
             #include "ggml_d3d12_mmv_q4_k_f32x_t64_dxil.h"
         #endif
-        #if defined(XLLAMA_D3D12_HAS_F32X) &&                                             \
-            __has_include("ggml_d3d12_mmv_q4_k_f32x_gateup_t64_dxil.h") &&                \
-                          __has_include("ggml_d3d12_mmv_q4_k_f32x_gateup_t128_dxil.h") && \
-                                        __has_include("ggml_d3d12_gemm_q4_k_f32x_gateup_dxil.h")
-            #define XLLAMA_D3D12_HAS_GATEUP_SWIGLU 1
-            #include "ggml_d3d12_gemm_q4_k_f32x_gateup_dxil.h"
-            #include "ggml_d3d12_mmv_q4_k_f32x_gateup_t128_dxil.h"
-            #include "ggml_d3d12_mmv_q4_k_f32x_gateup_t64_dxil.h"
-        #endif
-        #if __has_include("ggml_d3d12_mmv_q4_k_f32x_persist_t64_dxil.h")
-            #define XLLAMA_D3D12_HAS_MMV_PERSIST 1
-            #include "ggml_d3d12_mmv_q4_k_f32x_persist_t64_dxil.h"
-        #endif
-        #if __has_include("ggml_d3d12_mmv_q4_k_f32x_ropepi_t64_dxil.h") &&         \
-                          __has_include(                                           \
-                              "ggml_d3d12_mmv_q4_k_f32x_ropepi_t128_dxil.h") &&    \
-                              __has_include(                                       \
-                                  "ggml_d3d12_mmv_q6_k_f32x_ropepi_t64_dxil.h") && \
-                                  __has_include("ggml_d3d12_mmv_q6_k_f32x_ropepi_t128_dxil.h")
-            #define XLLAMA_D3D12_HAS_ROPE_EPI 1
-            #include "ggml_d3d12_mmv_q4_k_f32x_ropepi_t128_dxil.h"
-            #include "ggml_d3d12_mmv_q4_k_f32x_ropepi_t64_dxil.h"
-            #include "ggml_d3d12_mmv_q6_k_f32x_ropepi_t128_dxil.h"
-            #include "ggml_d3d12_mmv_q6_k_f32x_ropepi_t64_dxil.h"
-        #endif
         #if __has_include("ggml_d3d12_mmv_q6_k_f32x_t64_dxil.h") &&                  \
                           __has_include(                                             \
                               "ggml_d3d12_mmv_q6_k_f32x_t128_dxil.h") &&             \
@@ -1190,12 +1136,6 @@ void run_d3d12_selftest(std::vector<D3d12SelftestRow>* out) {
             #include "ggml_d3d12_mmv_q6_k_f32x_t128_dxil.h"
             #include "ggml_d3d12_mmv_q6_k_f32x_t64_dxil.h"
         #endif
-  // Independent guard: a missing lm_head blob must not take the whole
-        // Q6_K F32X family down with it (fallback is the t64 kernel above).
-        #if __has_include("ggml_d3d12_mmv_q6_k_f32x_lmhead_dxil.h")
-            #define XLLAMA_D3D12_HAS_LMHEAD 1
-            #include "ggml_d3d12_mmv_q6_k_f32x_lmhead_dxil.h"
-        #endif
         #include "xllama/d3d12_dyn.h"
         #include "xllama/local_knob.h"
         #include "xllama/platform.h"
@@ -1204,8 +1144,6 @@ namespace xllama {
 namespace {
 
 using d3d12c::ComPtr;
-
-inline constexpr std::uint32_t kLmheadRows = 16; // rows/group, lm_head blob (NUM_ROWS=16)
 
 enum Pso {
     kPsoQ40 = 0,
@@ -1254,22 +1192,10 @@ struct Gpu {
     // Q4_0 F32X: X is read as raw F32 from u1; no CPU q8 quantization.
     ComPtr<ID3D12PipelineState> pso_gemm_q40_f32x, pso_mmv_q40_f32x[2];
     ComPtr<ID3D12PipelineState> pso_gemm_q4k_f32x, pso_mmv_q4k_f32x[2];
-    // R8/F1 (A5 final): fused gate+up+swiglu Q4_K f32x. PSOs live in the
-    // raw f32x cache idx 7/8/9 (never ComPtr members: see raw_f32x_pso, #177).
-    bool gateup_swiglu = false; // d3d12-gateup-swiglu.txt (master knob)
-    bool gateup_decode = false; // + d3d12-gateup-swiglu-decode.txt (MMV arm)
-    bool gateup_mmv_ready[2] = {false, false}, gateup_gemm_ready = false;
-    // A6: decode MMV RoPE epilogue (raw f32x cache q4k 12/13, q6k 6/7).
-    bool rope_epi = false; // d3d12-rope-epilogue.txt
-    bool rope_epi_q4k_ready[2] = {false, false}, rope_epi_q6k_ready[2] = {false, false};
     std::uint64_t pso_guard = 0;
     ComPtr<ID3D12PipelineState> pso_gemm_q4k_n8, pso_gemm_q4k_n16, pso_gemm_q4k_n32;
     ComPtr<ID3D12PipelineState> pso_gemm_q6k_f32x, pso_mmv_q6k_f32x[2];
     ComPtr<ID3D12PipelineState> pso_gemm_q6k_n8, pso_gemm_q6k_n16, pso_gemm_q6k_n32;
-    // lm_head decode variant (d3d12-lmhead.txt): Q6_K MMV, 16 rows/group,
-    // argmax partials in lmhead_partial (u3). Baseline t64 on any failure.
-    ComPtr<ID3D12PipelineState> pso_lmhead_q6k_f32x;
-    bool lmhead = false, lmhead_ready = false;
     bool f32x_gemm_q4k_n8_ready = false, f32x_gemm_q4k_n16_ready = false;
     bool f32x_gemm_q4k_n32_ready = false;
     bool f32x_gemm_q6k_ready = false;
@@ -1325,10 +1251,7 @@ struct Gpu {
     // Q4_K F32X default is device-dependent: the One S (SM 5.1, no dot4
     // intrinsic) is faster on F32X; Series S/X stay on q8_K.
     bool q4k_f32x = false;
-    bool repack_q6k = false;  // d3d12-repack-q6k.txt: 210B -> 212B aligned blocks
-    bool mmv_persist = false; // d3d12-mmv-persist.txt (Q4_K F32X t64 only)
-    bool mmv_persist_ready = false;
-    std::uint32_t mmv_persist_groups = kD3d12MmvPersistGroups;
+    bool repack_q6k = false; // d3d12-repack-q6k.txt: 210B -> 212B aligned blocks
     unsigned shader_model = 0;
     bool f32x_mmv_ready[2] = {false, false};
     bool f32x_gemm_q4k_ready = false;
@@ -1370,12 +1293,11 @@ struct Gpu {
     // bit4 broadcast MUL, bit5 broadcast ADD. Default all; a cleared bit keeps
     // that op on CPU. The vision encoder needs both broadcast paths.
     unsigned elem_mask = 0x3Fu;
-    bool ssmconv = false;   // d3d12-ssmconv.txt, independent opt-in
-    bool softmax = false;   // d3d12-softmax.txt, independent opt-in
-    bool swiglu = false;    // d3d12-swiglu.txt, independent opt-in
-    int partial_param = -1; // root parameter index of the lm_head partials UAV (u3)
-    int t1_param = -1;      // root parameter index of the optional t1 SRV
-    int t2_param = -1;      // root parameter index of the optional t2 SRV (layernorm/FA K)
+    bool ssmconv = false; // d3d12-ssmconv.txt, independent opt-in
+    bool softmax = false; // d3d12-softmax.txt, independent opt-in
+    bool swiglu = false;  // d3d12-swiglu.txt, independent opt-in
+    int t1_param = -1;    // root parameter index of the optional t1 SRV
+    int t2_param = -1;    // root parameter index of the optional t2 SRV (layernorm/FA K)
     bool rmsnorm_ready = false, silu_ready = false, elem_add_ready = false;
     bool mul_ready = false, ssmconv_ready = false, softmax_ready = false;
     bool swiglu_ready = false;
@@ -1396,14 +1318,6 @@ struct Gpu {
     ComPtr<ID3D12Resource> readback;   // get_tensor on weights (kStagingBytes)
     ComPtr<ID3D12Resource> argmax_out; // GPU greedy argmax result (16 B, UAV)
     D3D12_GPU_VIRTUAL_ADDRESS argmax_out_va = 0;
-    // lm_head argmax partials: one {value-bits, row} per 16-row group,
-    // fixed 512 KiB (covers rows up to 2^20 at 16 rows/group -> 64 KiB at
-    // vocab 131072). Valid only between the lm_head dispatch that wrote
-    // them and the xllama_argmax call that consumes them.
-    ComPtr<ID3D12Resource> lmhead_partial;
-    D3D12_GPU_VIRTUAL_ADDRESS lmhead_partial_va = 0;
-    std::int32_t lmhead_partial_n = 0;
-    bool lmhead_partial_valid = false;
     std::uint8_t* staging_ptr = nullptr;
     std::uint8_t* readback_ptr = nullptr;
     // q8 activations for the next submission (CPU-written, GPU-read; grows on
@@ -1509,13 +1423,10 @@ ID3D12PipelineState* create_raw_pso(Gpu& g, const void* blob, std::size_t size) 
 }
 
         #ifdef XLLAMA_D3D12_HAS_F32X
-// Index: 0 mmv64, 1 mmv128, 2 n8, 3 n16, 4 gemm64, 5 n32, 6 reserved (regpipe, reverted),
-// 7 gateup mmv64, 8 gateup mmv128, 9 gateup gemm64 (A5; Q4_K only),
-// 10 mmv persist t64 (A7 rebase).
-// 12/13 rope-epilogue mmv64/128 (A6; q6k cache uses 6/7 for the same).
+// Index: 0 mmv64, 1 mmv128, 2 n8, 3 n16, 4 gemm64.
 ID3D12PipelineState** raw_f32x_cache(ggml_type type) {
-    static ID3D12PipelineState* q4k[14] = {}; // +gateup (7/8/9), +persist (10), +rope-epi (12/13)
-    static ID3D12PipelineState* q6k[8] = {};  // +rope-epi (6/7)
+    static ID3D12PipelineState* q4k[6] = {};
+    static ID3D12PipelineState* q6k[6] = {};
     static ID3D12PipelineState* q80[6] = {};
     static ID3D12PipelineState* f16[6] = {};
     switch (type) {
@@ -1560,52 +1471,6 @@ bool raw_f32x_pso(Gpu& g, ggml_type type, int idx, ID3D12PipelineState** out) {
             blob = kGgmlD3d12GemmQ4KF32xN32Dxil;
             size = kGgmlD3d12GemmQ4KF32xN32DxilSize;
             break;
-        case 7:
-            #ifdef XLLAMA_D3D12_HAS_GATEUP_SWIGLU
-            blob = kGgmlD3d12MmvQ4KF32xGateupT64Dxil;
-            size = kGgmlD3d12MmvQ4KF32xGateupT64DxilSize;
-            break;
-            #else
-            return false;
-            #endif
-        case 8:
-            #ifdef XLLAMA_D3D12_HAS_GATEUP_SWIGLU
-            blob = kGgmlD3d12MmvQ4KF32xGateupT128Dxil;
-            size = kGgmlD3d12MmvQ4KF32xGateupT128DxilSize;
-            break;
-            #else
-            return false;
-            #endif
-        case 9:
-            #ifdef XLLAMA_D3D12_HAS_GATEUP_SWIGLU
-            blob = kGgmlD3d12GemmQ4KF32xGateupDxil;
-            size = kGgmlD3d12GemmQ4KF32xGateupDxilSize;
-            break;
-            #else
-            return false;
-            #endif
-        case 10:
-            #ifdef XLLAMA_D3D12_HAS_MMV_PERSIST
-            blob = kGgmlD3d12MmvQ4KF32xPersistT64Dxil;
-            size = kGgmlD3d12MmvQ4KF32xPersistT64DxilSize;
-            break;
-            #else
-            return false;
-            #endif
-        case 12:
-        case 13: {
-            #ifdef XLLAMA_D3D12_HAS_ROPE_EPI
-            const bool epi128 = idx == 13;
-            blob = epi128 ? static_cast<const void*>(kGgmlD3d12MmvQ4KF32xRopePiT128Dxil)
-                          : static_cast<const void*>(kGgmlD3d12MmvQ4KF32xRopePiT64Dxil);
-            size = epi128 ? kGgmlD3d12MmvQ4KF32xRopePiT128DxilSize
-                          : kGgmlD3d12MmvQ4KF32xRopePiT64DxilSize;
-            #else
-            return false; // rope-epi blob absent: collector never pairs
-            #endif
-            break;
-        }
-        // idx 10 intentionally has no case: reserved for A7 persistent.
         default:
             blob = kGgmlD3d12GemmQ4KF32xDxil;
             size = kGgmlD3d12GemmQ4KF32xDxilSize;
@@ -1634,19 +1499,6 @@ bool raw_f32x_pso(Gpu& g, ggml_type type, int idx, ID3D12PipelineState** out) {
             blob = kGgmlD3d12GemmQ6KF32xN32Dxil;
             size = kGgmlD3d12GemmQ6KF32xN32DxilSize;
             break;
-        case 6:
-        case 7: {
-                #ifdef XLLAMA_D3D12_HAS_ROPE_EPI
-            const bool epi128 = idx == 7;
-            blob = epi128 ? static_cast<const void*>(kGgmlD3d12MmvQ6KF32xRopePiT128Dxil)
-                          : static_cast<const void*>(kGgmlD3d12MmvQ6KF32xRopePiT64Dxil);
-            size = epi128 ? kGgmlD3d12MmvQ6KF32xRopePiT128DxilSize
-                          : kGgmlD3d12MmvQ6KF32xRopePiT64DxilSize;
-                #else
-            return false; // rope-epi blob absent: collector never pairs
-                #endif
-            break;
-        }
         default:
             blob = kGgmlD3d12GemmQ6KF32xDxil;
             size = kGgmlD3d12GemmQ6KF32xDxilSize;
@@ -1851,8 +1703,8 @@ bool attn_f32_available(const Gpu& g, const ggml_tensor* node) {
 // ADD / FA Q), `with_fa` adds SRVs t2/t3/t4 for K/V/mask. With no knobs the
 // signature is the original four-parameter one the other kernels were built on.
 ComPtr<ID3D12RootSignature> make_root_sig(ID3D12Device* device, bool with_rope, bool with_t1,
-                                          bool with_fa, bool with_partial, std::string* err) {
-    D3D12_ROOT_PARAMETER p[10] = {};
+                                          bool with_fa, std::string* err) {
+    D3D12_ROOT_PARAMETER p[9] = {};
     p[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
     p[0].Constants.ShaderRegister = 0;
     p[0].Constants.Num32BitValues = 16;
@@ -1885,14 +1737,6 @@ ComPtr<ID3D12RootSignature> make_root_sig(ID3D12Device* device, bool with_rope, 
             p[nparams].Descriptor.ShaderRegister = reg; // t3 V, t4 mask
             ++nparams;
         }
-    }
-    // Appended last so every pre-existing parameter index (t1/t2/FA) is
-    // unchanged; only present when the lm_head knob is on, so the
-    // baseline signature (and every baseline PSO) is untouched otherwise.
-    if (with_partial) {
-        p[nparams].ParameterType = D3D12_ROOT_PARAMETER_TYPE_UAV; // u3 lm_head partials
-        p[nparams].Descriptor.ShaderRegister = 3;
-        ++nparams;
     }
     for (int i = 0; i < nparams; ++i)
         p[i].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
@@ -2027,23 +1871,8 @@ bool init_gpu(Gpu& g) {
     g.ssmconv = d3d12_flag_enabled(read_local_text("d3d12-ssmconv.txt"));
     g.softmax = d3d12_flag_enabled(read_local_text("d3d12-softmax.txt"));
     g.swiglu = d3d12_flag_enabled(read_local_text("d3d12-swiglu.txt"));
-            #ifdef XLLAMA_D3D12_HAS_GATEUP_SWIGLU
-    // A5: master knob enables pairing; the MMV/decode arm additionally needs
-    // its explicit sub-knob (its exp2/rcp epilogue must pass console gate G1
-    // bit-compare first). Pairing also requires g.swiglu_ready (planner), so
-    // the unfused GPU epilogue always exists as the exact rollback path.
-    g.gateup_swiglu = d3d12_flag_enabled(read_local_text("d3d12-gateup-swiglu.txt"));
-    g.gateup_decode =
-        g.gateup_swiglu && d3d12_flag_enabled(read_local_text("d3d12-gateup-swiglu-decode.txt"));
-            #endif
         #endif
-    // A6: decode-only MMV RoPE epilogue. Pairing additionally requires
-    // g.rope (u2 table slot in the root sig), g.t1_param (table SRV) and a
-    // probed-ready epilogue PSO per type/width; knob off or any missing
-    // piece leaves the exact current rope/set_rows path.
-    g.rope_epi = d3d12_flag_enabled(read_local_text("d3d12-rope-epilogue.txt"));
     g.vision = d3d12_flag_enabled(read_local_text("d3d12-vision.txt"));
-    g.lmhead = d3d12_flag_enabled(read_local_text("d3d12-lmhead.txt"));
     g.gemm_v2 = d3d12_flag_enabled(read_local_text("d3d12-gemm-v2.txt"));
     g.attn_noflush = d3d12_flag_enabled(read_local_text("d3d12-attn-noflush.txt"));
     g.vision_norm_cpu = d3d12_flag_enabled(read_local_text("d3d12-vision-norm-cpu.txt"));
@@ -2063,9 +1892,9 @@ bool init_gpu(Gpu& g) {
                 g.vision_max_ops = static_cast<int>(v);
         }
     }
-    const bool need_t1 = g.elementwise || g.ssmconv || g.softmax || g.swiglu || g.flash_attn ||
-                         g.kv_ops || g.vision || g.gateup_swiglu || g.rope_epi;
-    g.root = make_root_sig(g.device.Get(), g.rope, need_t1, g.flash_attn, g.lmhead, &err);
+    const bool need_t1 =
+        g.elementwise || g.ssmconv || g.softmax || g.swiglu || g.flash_attn || g.kv_ops || g.vision;
+    g.root = make_root_sig(g.device.Get(), g.rope, need_t1, g.flash_attn, &err);
     if (!g.root && need_t1) {
         // Lose the optional SRVs before losing the backend altogether.
         log_output("[xllama] d3d12: elementwise/FA signature unavailable: " + err + "\n");
@@ -2074,22 +1903,19 @@ bool init_gpu(Gpu& g) {
         g.softmax = false;
         g.flash_attn = false;
         g.kv_ops = false;
-        g.gateup_swiglu = false; // A5: no t1 root param -> knob must not survive
-        g.gateup_decode = false;
-        g.rope_epi = false; // A6: no t1 root param -> knob must not survive
         err.clear();
-        g.root = make_root_sig(g.device.Get(), g.rope, false, false, g.lmhead, &err);
+        g.root = make_root_sig(g.device.Get(), g.rope, false, false, &err);
     }
     if (!g.root && g.rope) {
         log_output("[xllama] d3d12: ROPE unavailable: " + err + "\n");
         g.rope = false;
         err.clear();
-        g.root = make_root_sig(g.device.Get(), false, false, false, g.lmhead, &err);
+        g.root = make_root_sig(g.device.Get(), false, false, false, &err);
     }
     if (!g.root)
         return false;
     if (g.elementwise || g.ssmconv || g.softmax || g.swiglu || g.flash_attn || g.kv_ops ||
-        g.vision || g.gateup_swiglu || g.rope_epi) {
+        g.vision) {
         g.t1_param = g.rope ? 5 : 4;
         g.t2_param = g.t1_param + 1;
         if (g.flash_attn) {
@@ -2098,13 +1924,6 @@ bool init_gpu(Gpu& g) {
             g.fa_mask_param = g.t1_param + 3;
         }
     }
-    g.partial_param = g.lmhead ? (4 + (g.rope ? 1 : 0) +
-                                  ((g.elementwise || g.ssmconv || g.softmax || g.swiglu ||
-                                    g.flash_attn || g.kv_ops || g.vision)
-                                       ? 2
-                                       : 0) +
-                                  (g.flash_attn ? 2 : 0))
-                               : -1;
     const void* blobs[kPsoCount][2] = {{kGgmlD3d12MmvQ40T64Dxil, kGgmlD3d12MmvQ40T128Dxil},
                                        {kGgmlD3d12MmvQ4KT64Dxil, kGgmlD3d12MmvQ4KT128Dxil},
                                        {kGgmlD3d12MmvQ6KT64Dxil, kGgmlD3d12MmvQ6KT128Dxil},
@@ -2224,12 +2043,6 @@ bool init_gpu(Gpu& g) {
     g.q4k_f32x = !q4k_f32x_knob.empty() ? d3d12_flag_enabled(q4k_f32x_knob)
                                         : d3d12_default_q4k_f32x(g.f32x, g.shader_model);
     g.repack_q6k = d3d12_flag_enabled(read_local_text("d3d12-repack-q6k.txt"));
-    g.mmv_persist = d3d12_flag_enabled(read_local_text("d3d12-mmv-persist.txt"));
-    {
-        const int groups = std::atoi(read_local_text("d3d12-mmv-persist-groups.txt").c_str());
-        if (groups >= 12 && groups <= 384)
-            g.mmv_persist_groups = static_cast<std::uint32_t>(groups);
-    }
         #ifdef XLLAMA_D3D12_HAS_F32X
     if (g.f32x) {
         const void* fx_blobs[3] = {kGgmlD3d12GemmQ4_0F32xDxil, kGgmlD3d12MmvQ4_0F32xT64Dxil,
@@ -2288,34 +2101,6 @@ bool init_gpu(Gpu& g) {
                    (g.pso_gemm_q4k_f32x ? "1" : "0") +
                    " mmv64=" + (g.pso_mmv_q4k_f32x[0] ? "1" : "0") +
                    " mmv128=" + (g.pso_mmv_q4k_f32x[1] ? "1" : "0") + "\n");
-            #ifdef XLLAMA_D3D12_HAS_GATEUP_SWIGLU
-        if (g.gateup_swiglu) {
-            ID3D12PipelineState* gu = nullptr;
-            g.gateup_mmv_ready[0] = raw_f32x_pso(g, GGML_TYPE_Q4_K, 7, &gu);
-            g.gateup_mmv_ready[1] = raw_f32x_pso(g, GGML_TYPE_Q4_K, 8, &gu);
-            g.gateup_gemm_ready = raw_f32x_pso(g, GGML_TYPE_Q4_K, 9, &gu);
-            log_output(std::string("[xllama] d3d12: gateup gemm=") +
-                       (g.gateup_gemm_ready ? "1" : "0") +
-                       " mmv64=" + (g.gateup_mmv_ready[0] ? "1" : "0") +
-                       " mmv128=" + (g.gateup_mmv_ready[1] ? "1" : "0") + "\n");
-        }
-            #endif
-        if (g.rope_epi) {
-            // Probe at init (like gateup): a driver-rejected blob leaves the
-            // ready flag false and the collector simply never pairs, so the
-            // fallback is the bit-identical current path with no dispatch
-            // failure mode.
-            ID3D12PipelineState* epi_pso = nullptr;
-            g.rope_epi_q4k_ready[0] = raw_f32x_pso(g, GGML_TYPE_Q4_K, 12, &epi_pso);
-            g.rope_epi_q4k_ready[1] = raw_f32x_pso(g, GGML_TYPE_Q4_K, 13, &epi_pso);
-            g.rope_epi_q6k_ready[0] = raw_f32x_pso(g, GGML_TYPE_Q6_K, 6, &epi_pso);
-            g.rope_epi_q6k_ready[1] = raw_f32x_pso(g, GGML_TYPE_Q6_K, 7, &epi_pso);
-            log_output(std::string("[xllama] d3d12: rope_epi q4k=") +
-                       (g.rope_epi_q4k_ready[0] ? "1" : "0") + "/" +
-                       (g.rope_epi_q4k_ready[1] ? "1" : "0") +
-                       " q6k=" + (g.rope_epi_q6k_ready[0] ? "1" : "0") + "/" +
-                       (g.rope_epi_q6k_ready[1] ? "1" : "0") + "\n");
-        }
         const auto make_named = [&](const void* blob, std::size_t size, const char* name,
                                     ComPtr<ID3D12PipelineState>& out) {
             D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
@@ -2387,28 +2172,6 @@ bool init_gpu(Gpu& g) {
         g.f32x_gemm_q6k_n32_ready =
             make_named(kGgmlD3d12GemmQ6KF32xN32Dxil, kGgmlD3d12GemmQ6KF32xN32DxilSize,
                        "gemm_q6_k_f32x_n32", g.pso_gemm_q6k_n32);
-                #ifdef XLLAMA_D3D12_HAS_LMHEAD
-        if (g.lmhead) {
-            g.lmhead_ready =
-                make_named(kGgmlD3d12MmvQ6KF32xLmheadDxil, kGgmlD3d12MmvQ6KF32xLmheadDxilSize,
-                           "mmv_q6_k_f32x_lmhead", g.pso_lmhead_q6k_f32x);
-            if (g.lmhead_ready) {
-                std::string perr;
-                g.lmhead_partial =
-                    d3d12c::create_buffer(g.device.Get(), 512 * 1024, D3D12_HEAP_TYPE_DEFAULT,
-                                          D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
-                                          D3D12_RESOURCE_STATE_COMMON, "lmhead_partial", &perr);
-                if (!g.lmhead_partial) {
-                    log_output("[xllama] d3d12: lmhead partial buffer unavailable: " + perr +
-                               " - baseline kept\n");
-                    g.pso_lmhead_q6k_f32x.Reset();
-                    g.lmhead_ready = false;
-                } else {
-                    g.lmhead_partial_va = g.lmhead_partial->GetGPUVirtualAddress();
-                }
-            }
-        }
-                #endif
             #endif
             #ifdef XLLAMA_D3D12_HAS_VISION_MM
         if (g.vision) {
@@ -2497,10 +2260,6 @@ bool init_gpu(Gpu& g) {
             raw_f32x_pso(g, GGML_TYPE_Q6_K, i, &p);
             raw_f32x_pso(g, GGML_TYPE_Q8_0, i, &p);
         }
-        if (g.mmv_persist) {
-            ID3D12PipelineState* p = nullptr;
-            g.mmv_persist_ready = raw_f32x_pso(g, GGML_TYPE_Q4_K, 10, &p);
-        }
         for (int i : {0, 1, 4}) {
             ID3D12PipelineState* p = nullptr;
             raw_f32x_pso(g, GGML_TYPE_F16, i, &p);
@@ -2512,24 +2271,20 @@ bool init_gpu(Gpu& g) {
     g.f32x = false;
         #endif
     g.pso_guard = 0x51A7C0DE12345678ull;
-    log_output(std::string("[xllama] d3d12: vision=") + (g.vision ? "1" : "0") +
-               " f32x=" + (g.f32x ? "1" : "0") + " q4k32=" + (g.q4k_f32x ? "1" : "0") + " gemm=" +
-               (g.f32x_gemm_ready ? "1" : "0") + " mmv64=" + (g.f32x_mmv_ready[0] ? "1" : "0") +
-               " mmv128=" + (g.f32x_mmv_ready[1] ? "1" : "0") +
-               " q4k_gemm=" + (g.f32x_gemm_q4k_ready ? "1" : "0") +
-
-               " q4k_mmv64=" + (g.f32x_mmv_q4k_ready[0] ? "1" : "0") +
-               " q4k_mmv128=" + (g.f32x_mmv_q4k_ready[1] ? "1" : "0") +
-               " q6k_mmv64=" + (g.f32x_mmv_q6k_ready[0] ? "1" : "0") +
-               " q6k_mmv128=" + (g.f32x_mmv_q6k_ready[1] ? "1" : "0") +
-               " q80_gemm=" + (g.f32x_gemm_q80_ready ? "1" : "0") +
-               " q80_mmv64=" + (g.f32x_mmv_q80_ready[0] ? "1" : "0") +
-               " q80_mmv128=" + (g.f32x_mmv_q80_ready[1] ? "1" : "0") +
-               " f16_gemm=" + (g.f32x_gemm_f16_ready ? "1" : "0") +
-               " f16_mmv64=" + (g.f32x_mmv_f16_ready[0] ? "1" : "0") +
-               " f16_mmv128=" + (g.f32x_mmv_f16_ready[1] ? "1" : "0") + " mmv_persist=" +
-               (g.mmv_persist_ready ? "1" : "0") + " lmhead=" + (g.lmhead_ready ? "1" : "0") +
-               " elem_mask=" + std::to_string(g.elem_mask) + "\n");
+    log_output(
+        std::string("[xllama] d3d12: vision=") + (g.vision ? "1" : "0") +
+        " f32x=" + (g.f32x ? "1" : "0") + " q4k32=" + (g.q4k_f32x ? "1" : "0") +
+        " gemm=" + (g.f32x_gemm_ready ? "1" : "0") + " mmv64=" + (g.f32x_mmv_ready[0] ? "1" : "0") +
+        " mmv128=" + (g.f32x_mmv_ready[1] ? "1" : "0") +
+        " q4k_gemm=" + (g.f32x_gemm_q4k_ready ? "1" : "0") +
+        " q4k_mmv64=" + (g.f32x_mmv_q4k_ready[0] ? "1" : "0") +
+        " q4k_mmv128=" + (g.f32x_mmv_q4k_ready[1] ? "1" : "0") +
+        " q6k_mmv64=" + (g.f32x_mmv_q6k_ready[0] ? "1" : "0") + " q6k_mmv128=" +
+        (g.f32x_mmv_q6k_ready[1] ? "1" : "0") + " q80_gemm=" + (g.f32x_gemm_q80_ready ? "1" : "0") +
+        " q80_mmv64=" + (g.f32x_mmv_q80_ready[0] ? "1" : "0") + " q80_mmv128=" +
+        (g.f32x_mmv_q80_ready[1] ? "1" : "0") + " f16_gemm=" + (g.f32x_gemm_f16_ready ? "1" : "0") +
+        " f16_mmv64=" + (g.f32x_mmv_f16_ready[0] ? "1" : "0") + " f16_mmv128=" +
+        (g.f32x_mmv_f16_ready[1] ? "1" : "0") + " elem_mask=" + std::to_string(g.elem_mask) + "\n");
         #ifdef XLLAMA_D3D12_HAS_VISION_OPS
     if (g.vision) {
         const auto make_v = [&](const void* code, std::size_t size, const char* name,
@@ -3234,41 +2989,17 @@ int32_t xllama_argmax(const float* logits, int32_t n) {
     }
     if (!pso)
         return -1;
-    // lm_head partials from the preceding decode, when present: same
-    // first-maximum result over the same stored logits (see the partial
-    // kernel), but the reduction reads ngroups pairs instead of n floats.
-    const bool use_partial = g.lmhead_partial_valid && g.lmhead_partial_n == n &&
-                             g.lmhead_partial_va != 0 && g.partial_param >= 0;
-    static ID3D12PipelineState* pso_partial = nullptr;
-        #ifdef XLLAMA_D3D12_HAS_ARGMAX_PARTIAL
-    if (use_partial && !pso_partial)
-        pso_partial =
-            create_raw_pso(g, kGgmlD3d12ArgmaxPartialDxil, kGgmlD3d12ArgmaxPartialDxilSize);
-        #endif
-    const bool fast_partial = use_partial && pso_partial != nullptr;
-    if (fast_partial)
-        g.lmhead_partial_valid = false; // consumed below, whatever the outcome
     const std::size_t off =
         static_cast<std::size_t>(reinterpret_cast<const std::uint8_t*>(logits) - host->host);
     const D3D12_GPU_VIRTUAL_ADDRESS va = host->va + off;
-    std::uint32_t c[8] = {
-        static_cast<std::uint32_t>(fast_partial ? (n + static_cast<std::int32_t>(kLmheadRows) - 1) /
-                                                      static_cast<std::int32_t>(kLmheadRows)
-                                                : n),
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0};
+    std::uint32_t c[8] = {static_cast<std::uint32_t>(n), 0, 0, 0, 0, 0, 0, 0};
     D3D12_RESOURCE_BARRIER uav = {};
     uav.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
     const bool ok = run_now(g, [&](ID3D12GraphicsCommandList* cl) {
         cl->SetComputeRootSignature(g.root.Get());
-        cl->SetPipelineState(fast_partial ? pso_partial : pso);
+        cl->SetPipelineState(pso);
         cl->SetComputeRoot32BitConstants(0, 8, c, 0);
-        cl->SetComputeRootShaderResourceView(1, fast_partial ? g.lmhead_partial_va : va);
+        cl->SetComputeRootShaderResourceView(1, va);
         cl->SetComputeRootUnorderedAccessView(2, g.argmax_out_va);
         cl->Dispatch(1, 1, 1);
         cl->ResourceBarrier(1, &uav);
@@ -3549,16 +3280,6 @@ struct Op {
     bool norm_w = false;   // fused RMSNorm+MUL: multiply by the weight in t1
     bool norm_add = false; // fused ADD+RMSNorm: read b in t2, write the sum to u1
     D3D12_GPU_VIRTUAL_ADDRESS add_b_va = 0, add_sum_va = 0;
-    bool gateup = false;                   // fused gate+up+swiglu Q4_K f32x (elem==0 matmul)
-    D3D12_GPU_VIRTUAL_ADDRESS w2_va = 0;   // up weight, bound at t1 when gateup
-    const ggml_tensor* gateup_y = nullptr; // GLU output tensor when gateup
-    // A6 rope epilogue (elem==0 matmul): 1 = Q rotate->rope dst, 2 = K
-    // rotate+RNE->F16 KV cache slot. Table is staged in xq (epi_tab_off).
-    int epi_mode = 0;
-    std::size_t epi_tab_off = 0;
-    std::uint32_t epi_dk = 0, epi_slot = 0, epi_kv_tok_b = 0, epi_kv_head_b = 0;
-    D3D12_GPU_VIRTUAL_ADDRESS epi_dst_va = 0; // rope dst VA (mode 1) / cache VA (mode 2)
-    const ggml_tensor* epi_rope = nullptr;    // folded ROPE node (produced tracking)
     // Batched F32 attention GEMM (CLIP): W/X strides and the 12-head batch.
     std::uint32_t af_k = 0, af_n = 0, af_m = 0, af_h = 0;
     std::uint32_t af_w1 = 0, af_w2 = 0, af_x1 = 0, af_x2 = 0;
@@ -3572,7 +3293,6 @@ struct Op {
     bool fa_split = false;
     // GQA variant: gid.x is the KV head and each group serves RATIO Q heads.
     bool fa_gqa = false;
-    // PV float4 variant (N > 1 only): same dispatch as generic, vec4 PSO.
     std::uint32_t fa_splits = 0;
     // elem 16: b is a per-token [1,1,N] scale (Ministral inp_attn_scale).
     bool bcast_tok = false;
@@ -4496,19 +4216,18 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops) {
                                : static_cast<std::uint32_t>(w->nb[1]);
                 const D3d12Dispatch d =
                     gemm ? D3d12Dispatch{} : d3d12_mm_dispatch(node->ne[0], node->ne[1], cols2);
-                std::uint32_t c[16] = {static_cast<std::uint32_t>(w->ne[1]),
-                                       static_cast<std::uint32_t>(w->ne[0]),
-                                       gemm ? static_cast<std::uint32_t>(node->ne[1])
-                                            : static_cast<std::uint32_t>(w->ne[0] / kD3d12Chunk),
-                                       w_row_bytes,
-                                       op.xq_row,
-                                       static_cast<std::uint32_t>(node->nb[1] / sizeof(float)),
-                                       gemm ? static_cast<std::uint32_t>(w->ne[0] / kD3d12Chunk)
-                                            : (cols2 ? static_cast<std::uint32_t>(node->ne[1])
-                                                     : 0), // pad0 = ncols for cols2
-                                       0};
+                std::uint32_t c[8] = {static_cast<std::uint32_t>(w->ne[1]),
+                                      static_cast<std::uint32_t>(w->ne[0]),
+                                      gemm ? static_cast<std::uint32_t>(node->ne[1])
+                                           : static_cast<std::uint32_t>(w->ne[0] / kD3d12Chunk),
+                                      w_row_bytes,
+                                      op.xq_row,
+                                      static_cast<std::uint32_t>(node->nb[1] / sizeof(float)),
+                                      gemm ? static_cast<std::uint32_t>(w->ne[0] / kD3d12Chunk)
+                                           : (cols2 ? static_cast<std::uint32_t>(node->ne[1])
+                                                    : 0), // pad0 = ncols for cols2
+                                      0};
                 const bool fx_q4k = fx && w->type == GGML_TYPE_Q4_K;
-                bool lmhead_sel = false; // set in the Q6_K f32x branch below
                 if (fx) {
                     // F32X: x_stride is bytes. The q4_0 MMV loops 256-element
                     // chunks and indexes their eight 32-weight blocks; the q4_K
@@ -4525,103 +4244,37 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops) {
                     else
                         c[6] = fx_gemm ? static_cast<std::uint32_t>(w->ne[0] / 32) : 0;
                 }
-                // A7 persist plan (Q4_K F32X t64, decode only). pad0/pad1 are
-                // spare for the live F32X MMV (c2 carries nchunk), so persist
-                // reuses them as tile stride / tile count. op.gateup excluded:
-                // gateup landed after this design and shares the Dispatch
-                // below; its kernel is not persistent. Knob off / PSO absent
-                // / !use leaves c[] untouched (live path, bit-identical).
-                const D3d12MmvPersistPlan mmv_persist =
-                    fx_q4k && !fx_gemm && !gemm && !op.gateup && op.epi_mode == 0
-                        ? d3d12_mmv_persist_plan(node->ne[1], w->ne[0], node->ne[1],
-                                                 g.mmv_persist && g.mmv_persist_ready,
-                                                 g.mmv_persist_groups)
-                        : D3d12MmvPersistPlan{};
-                if (mmv_persist.use) {
-                    c[6] = mmv_persist.groups_x;
-                    c[7] = mmv_persist.tiles_x; // == d.groups_x by construction
-                }
-                const bool rope_epi = op.epi_mode != 0;
-                if (rope_epi) {
-                    // 16-const epilogue layout: c[6]=mode, c[7]=dk,
-                    // c[8]=kv token stride B, c[9]=kv head stride B,
-                    // c[10]=kv slot. Collector gates epi to decode MMV, so
-                    // fx_gemm is false here by construction.
-                    c[6] = static_cast<std::uint32_t>(op.epi_mode);
-                    c[7] = op.epi_dk;
-                    c[8] = op.epi_kv_tok_b;
-                    c[9] = op.epi_kv_head_b;
-                    c[10] = op.epi_slot;
-                }
                 const int wide = d3d12_mm_threads(w->ne[0]) == kD3d12MmvThreadsLong ? 1 : 0;
                 const int pi = fx ? -1 : pso_for(w->type);
                 if (!fx && (pi < 0 || !g.pso[pi][wide])) {
                     missing_pso = true;
                     return;
                 }
-                if (rope_epi) {
-                    // A6: epilogue PSO (q4k 12/13, q6k 6/7 by width). The
-                    // collector only pairs with a probed-ready PSO, so a
-                    // miss here is a logic error: fail loudly, never fall
-                    // through to a kernel that writes unrotated values.
-                    ID3D12PipelineState* epi_pso = nullptr;
-                    const int epi_idx = fx_q4k ? (wide ? 13 : 12) : (wide ? 7 : 6);
-                    if (fx_gemm || g.t1_param < 0 ||
-                        !raw_f32x_pso(g, fx_q4k ? GGML_TYPE_Q4_K : GGML_TYPE_Q6_K, epi_idx,
-                                      &epi_pso)) {
-                        log_output("[xllama] d3d12: rope-epilogue PSO missing at dispatch\n");
-                        missing_pso = true;
-                        return;
-                    }
-                    cl->SetPipelineState(epi_pso);
-                } else if (op.gateup) {
-                    // A5: gateup wins over the regpipe variant for paired
-                    // nodes (planner only pairs with a ready gateup PSO).
-                    ID3D12PipelineState* gu_pso = nullptr;
-                    const int gu_idx = fx_gemm ? 9 : (wide ? 8 : 7);
-                    if (g.t1_param < 0 || !raw_f32x_pso(g, GGML_TYPE_Q4_K, gu_idx, &gu_pso)) {
-                        missing_pso = true;
-                        return;
-                    }
-                    cl->SetPipelineState(gu_pso);
-                } else if (fx) {
+                if (fx) {
                     if (fx_q4k) {
-                        const int idx = mmv_persist.use ? 10
-                                        : fx_cols == 8  ? 2
+                        const int idx = fx_cols == 8    ? 2
                                         : fx_cols == 16 ? 3
                                         : fx_cols == 32 ? 5
                                         : fx_cols == 64 ? 4
                                                         : wide;
                         ID3D12PipelineState* pso = nullptr;
-                        bool pso_ok = raw_f32x_pso(g, GGML_TYPE_Q4_K, idx, &pso);
-                        if (!pso_ok) {
+                        if (!raw_f32x_pso(g, GGML_TYPE_Q4_K, idx, &pso)) {
                             missing_pso = true;
                             return;
                         }
                         cl->SetPipelineState(pso);
                     } else if (w->type == GGML_TYPE_Q6_K) {
-                        // lm_head decode (d3d12-lmhead.txt): single column,
-                        // extreme N. 16 rows/group amortises activation
-                        // loads; partials feed the greedy argmax. Any
-                        // other Q6_K shape keeps the baseline selection.
-                        if (gpu().lmhead_ready && gpu().pso_lmhead_q6k_f32x &&
-                            gpu().partial_param >= 0 && node->ne[1] == 1 && w->ne[1] >= 16384 &&
-                            w->ne[1] <= 1048576 && !fx_gemm) {
-                            lmhead_sel = true;
-                            cl->SetPipelineState(gpu().pso_lmhead_q6k_f32x.Get());
-                        } else {
-                            const int idx = fx_cols == 8    ? 2
-                                            : fx_cols == 16 ? 3
-                                            : fx_cols == 32 ? 5
-                                            : fx_cols == 64 ? 4
-                                                            : wide;
-                            ID3D12PipelineState* pso = nullptr;
-                            if (!raw_f32x_pso(g, GGML_TYPE_Q6_K, idx, &pso)) {
-                                missing_pso = true;
-                                return;
-                            }
-                            cl->SetPipelineState(pso);
+                        const int idx = fx_cols == 8    ? 2
+                                        : fx_cols == 16 ? 3
+                                        : fx_cols == 32 ? 5
+                                        : fx_cols == 64 ? 4
+                                                        : wide;
+                        ID3D12PipelineState* pso = nullptr;
+                        if (!raw_f32x_pso(g, GGML_TYPE_Q6_K, idx, &pso)) {
+                            missing_pso = true;
+                            return;
                         }
+                        cl->SetPipelineState(pso);
                     } else if (w->type == GGML_TYPE_Q8_0) {
                         const int idx = fx_cols == 8    ? 2
                                         : fx_cols == 16 ? 3
@@ -4650,30 +4303,11 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops) {
                 else
                     cl->SetPipelineState(cols2 ? g.pso_cols2[pi][wide].Get()
                                                : g.pso[pi][wide].Get());
-                cl->SetComputeRoot32BitConstants(0, rope_epi ? 16u : 8u, c, 0);
+                cl->SetComputeRoot32BitConstants(0, 8, c, 0);
                 cl->SetComputeRootShaderResourceView(1, tensor_va(w));
-                if (op.gateup)
-                    cl->SetComputeRootShaderResourceView(static_cast<UINT>(g.t1_param), op.w2_va);
-                if (rope_epi) {
-                    // t1 = staged cos/sin table (SRV). u2 (root param 4,
-                    // present iff g.rope, which the collector requires) =
-                    // KV cache UAV in mode 2; dummy valid view in mode 1
-                    // (the shader declares u2, so it must be bound).
-                    cl->SetComputeRootShaderResourceView(static_cast<UINT>(g.t1_param),
-                                                         xq_va + op.epi_tab_off);
-                    cl->SetComputeRootUnorderedAccessView(4, op.epi_mode == 2 ? op.epi_dst_va
-                                                                              : tensor_va(node));
-                }
-                cl->SetComputeRootUnorderedAccessView(
-                    2, rope_epi ? op.epi_dst_va : tensor_va(op.gateup ? op.gateup_y : node));
+                cl->SetComputeRootUnorderedAccessView(2, tensor_va(node));
                 cl->SetComputeRootUnorderedAccessView(3, op.staged ? xq_va + op.xq_off
                                                                    : tensor_va(node->src[1]));
-                if (lmhead_sel) {
-                    cl->SetComputeRootUnorderedAccessView(gpu().partial_param,
-                                                          gpu().lmhead_partial_va);
-                    gpu().lmhead_partial_n = static_cast<std::int32_t>(w->ne[1]);
-                    gpu().lmhead_partial_valid = true;
-                }
                 if (gemm || fx_gemm) {
                     // Q4_0/F16 have no narrow variant: fx_cols is 0 there and
                     // the 64-column tile is the one the PSO expects.
@@ -4683,11 +4317,7 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops) {
                         static_cast<UINT>((w->ne[1] + kD3d12GemmTile - 1) / kD3d12GemmTile),
                         static_cast<UINT>((node->ne[1] + col_tile - 1) / col_tile), 1);
                 } else
-                    cl->Dispatch(lmhead_sel
-                                     ? static_cast<UINT>((w->ne[1] + kLmheadRows - 1) / kLmheadRows)
-                                 : mmv_persist.use ? mmv_persist.groups_x
-                                                   : d.groups_x,
-                                 d.groups_y, 1);
+                    cl->Dispatch(d.groups_x, d.groups_y, 1);
                 after_dispatch();
             }
             if (dt)
@@ -5036,238 +4666,6 @@ ggml_status backend_graph_compute(ggml_backend_t, ggml_cgraph* cgraph) {
         }
     }
 
-    // R8/F1 gate+up+swiglu (A5 final): one Q4_K f32x dispatch computes gate
-    // and up and applies the swiglu epilogue, replacing the gate+up+GLU
-    // dispatches (-2 dispatches per FFN block per token). Pairing is refused
-    // -- the current three dispatches run bit-identically -- unless ALL hold:
-    // GLU is SWIGLU over two direct MUL_MAT outputs sharing one activation
-    // tensor; gate/up adjacent in mm (same FFN block) with no graph node
-    // between them touching the activation or either output; shapes, weight
-    // type/K/rows/row-bytes identical, all three tensors contiguous F32 with
-    // equal row stride; every reference to gate/up in the whole graph (views
-    // resolved via base_of, direct reference required) is the GLU alone;
-    // f32x available on both with the same GEMM width; 64-col GEMM arm under
-    // the master knob, MMV arm only for ncols==1 under the decode sub-knob;
-    // a ready gateup PSO for the geometry; and the unfused swiglu elem PSO
-    // exists, so rollback (knobs off) always has its exact current path.
-    // A paired gate also wins over the regpipe GEMM variant (dispatch checks
-    // gateup first); unpaired matmuls are untouched.
-    struct GateupPair {
-        const ggml_tensor* glu;
-        const ggml_tensor* up_mm;
-    };
-    std::unordered_map<const ggml_tensor*, GateupPair> gateup_pair; // gate mm -> pair
-    std::unordered_set<const ggml_tensor*> gateup_skip;             // up mm + GLU nodes
-    if (g.gateup_swiglu && g.t1_param >= 0 && g.swiglu_ready) {
-        std::unordered_map<const ggml_tensor*, int> mm_pos;
-        std::unordered_map<const ggml_tensor*, int> graph_pos;
-        for (int i = 0; i < static_cast<int>(mm.size()); ++i)
-            mm_pos.emplace(mm[static_cast<std::size_t>(i)], i);
-        for (int i = 0; i < ggml_graph_n_nodes(cgraph); ++i)
-            graph_pos.emplace(ggml_graph_node(cgraph, i), i);
-        const auto only_glu_uses = [&](const ggml_tensor* t, const ggml_tensor* glu) {
-            int uses = 0;
-            for (int i = 0; i < ggml_graph_n_nodes(cgraph); ++i) {
-                const ggml_tensor* m = ggml_graph_node(cgraph, i);
-                for (int s = 0; s < 4; ++s) {
-                    const ggml_tensor* src = m->src[s];
-                    if (!src || base_of(src) != t)
-                        continue;
-                    ++uses;
-                    if (m != glu || src != t)
-                        return false; // other consumer, or a view of t
-                }
-            }
-            return uses == 1;
-        };
-        for (const ggml_tensor* node : mm) {
-            if (node->op != GGML_OP_GLU || !node->src[0] || !node->src[1] ||
-                ggml_get_glu_op(node) != GGML_GLU_OP_SWIGLU)
-                continue;
-            const ggml_tensor* gate = node->src[0];
-            const ggml_tensor* up = node->src[1];
-            if (gate->op != GGML_OP_MUL_MAT || up->op != GGML_OP_MUL_MAT || !gate->src[0] ||
-                !up->src[0] || !gate->src[1] || gate->src[1] != up->src[1] ||
-                gate->src[1] == gate || gate->src[1] == up)
-                continue;
-            const ggml_tensor* wg = gate->src[0];
-            const ggml_tensor* wu = up->src[0];
-            const ggml_tensor* x = gate->src[1];
-            if (wg->type != GGML_TYPE_Q4_K || wu->type != GGML_TYPE_Q4_K ||
-                wg->ne[0] != wu->ne[0] || wg->ne[1] != wu->ne[1] || wg->nb[1] != wu->nb[1] ||
-                wg->ne[1] != gate->ne[0] || gate->ne[0] != up->ne[0] ||
-                node->ne[0] != gate->ne[0] || node->ne[1] != gate->ne[1] || gate->ne[2] != 1 ||
-                gate->ne[3] != 1 || up->ne[2] != 1 || up->ne[3] != 1 || node->ne[2] != 1 ||
-                node->ne[3] != 1 || gate->type != GGML_TYPE_F32 || up->type != GGML_TYPE_F32 ||
-                node->type != GGML_TYPE_F32 || !ggml_is_contiguous(gate) ||
-                !ggml_is_contiguous(up) || !ggml_is_contiguous(node) ||
-                gate->nb[0] != sizeof(float) || up->nb[0] != sizeof(float) ||
-                node->nb[0] != sizeof(float) || node->nb[1] != gate->nb[1] ||
-                up->nb[1] != gate->nb[1] || !f32x_available(g, gate) || !f32x_available(g, up))
-                continue;
-            const auto gp = mm_pos.find(gate);
-            const auto upos = mm_pos.find(up);
-            if (gp == mm_pos.end() || upos == mm_pos.end() || upos->second != gp->second + 1)
-                continue; // not the adjacent gate/up pair of one FFN block
-            const auto gg0 = graph_pos.find(gate);
-            const auto gg1 = graph_pos.find(up);
-            if (gg0 == graph_pos.end() || gg1 == graph_pos.end())
-                continue;
-            bool between_ok = true;
-            for (int i = gg0->second + 1; i < gg1->second && between_ok; ++i) {
-                const ggml_tensor* m = ggml_graph_node(cgraph, i);
-                for (int s = 0; s < 4; ++s) {
-                    const ggml_tensor* src = m->src[s];
-                    if (src && (base_of(src) == x || base_of(src) == gate || base_of(src) == up))
-                        between_ok = false;
-                }
-                if (base_of(m) == x)
-                    between_ok = false;
-            }
-            if (!between_ok || !only_glu_uses(gate, node) || !only_glu_uses(up, node))
-                continue;
-            const int wide_gu = d3d12_mm_threads(wg->ne[0]) == kD3d12MmvThreadsLong ? 1 : 0;
-            const int fc = f32x_gemm_cols(g, gate);
-            if (fc != f32x_gemm_cols(g, up) || (fc != 0 && fc != 64))
-                continue; // narrow GEMM tiles (8/16/32) have no gateup variant
-            if (fc == 64 ? !g.gateup_gemm_ready
-                         : (gate->ne[1] != 1 || !g.gateup_decode || !g.gateup_mmv_ready[wide_gu]))
-                continue;
-            gateup_pair.emplace(gate, GateupPair{node, up});
-            gateup_skip.insert(up);
-            gateup_skip.insert(node);
-        }
-        if (!gateup_pair.empty()) {
-            static bool gateup_logged = false;
-            if (!gateup_logged) {
-                gateup_logged = true;
-                char msg[128];
-                std::snprintf(msg, sizeof(msg), "[xllama] d3d12: gateup_swiglu pairs=%zu\n",
-                              gateup_pair.size());
-                log_output(msg);
-            }
-        }
-    }
-
-    // A6 rope-epilogue pairing (decode only; r3 F-mega stage 1): a
-    // MUL_MAT whose output feeds exactly one ROPE (NORMAL, n_dims == dk),
-    // whose output in turn feeds exactly one FLASH_ATTN_EXT as Q (mode 1)
-    // or exactly one F16 SET_ROWS into the KV cache (mode 2). The fused
-    // MMV writes rotated values itself; rope (+set_rows) nodes are
-    // skipped below. QKV as a single dispatch is stage 2 (r3 F1b) and is
-    // deliberately not done here. Any gate failure leaves the exact
-    // current ops untouched (bit-identical fallback).
-    struct RopeEpiPair {
-        const ggml_tensor* rope;
-        const ggml_tensor* set_rows; // K only, else nullptr
-        int mode;                    // 1 Q, 2 KV
-    };
-    std::unordered_map<const ggml_tensor*, RopeEpiPair> rope_epi_pair; // MUL_MAT -> pair
-    std::unordered_set<const ggml_tensor*> rope_epi_skip;              // rope (+set_rows) nodes
-    if (g.rope_epi && g.rope && g.t1_param >= 0) {
-        const auto consumer_of = [&](const ggml_tensor* t) {
-            const ggml_tensor* found = nullptr;
-            int uses = 0;
-            for (const ggml_tensor* m : mm) {
-                for (int s = 0; s < 4; ++s) {
-                    if (m->src[s] && base_of(m->src[s]) == t) {
-                        ++uses;
-                        found = m;
-                    }
-                }
-            }
-            return uses == 1 ? found : nullptr;
-        };
-        for (const ggml_tensor* node : mm) {
-            if (node->op != GGML_OP_ROPE || !node->src[0] || !node->src[1] || !node->src[0]->buffer)
-                continue;
-            const ggml_tensor* msrc = node->src[0];
-            const ggml_tensor* mmv = base_of(msrc);
-            const ggml_tensor* pos = node->src[1];
-            if (mmv->op != GGML_OP_MUL_MAT || !mmv->src[0] || !mmv->src[1] ||
-                !f32x_available(g, mmv) || mmv->src[1]->ne[1] != 1 || node->ne[2] != 1 ||
-                (mmv->src[0]->type != GGML_TYPE_Q4_K && mmv->src[0]->type != GGML_TYPE_Q6_K) ||
-                mmv->type != GGML_TYPE_F32 || node->type != GGML_TYPE_F32 ||
-                !ggml_is_contiguous(mmv) || !ggml_is_contiguous(node) || !node->buffer ||
-                !is_ours(node->buffer->buft) || !pos->buffer ||
-                !ggml_backend_buffer_is_host(pos->buffer))
-                continue;
-            const std::int64_t dk = msrc->ne[0];
-            const std::int32_t* rop = node->op_params;
-            if (dk <= 0 || dk % 4 != 0 || rop[1] != dk || rop[2] != 0)
-                continue; // NORMAL only, every dim rotated (no rope tail)
-            {             // same support gate as dev_supports_op ROPE
-                D3d12RopeDesc d;
-                d.src0_type = msrc->type;
-                d.ne0 = msrc->ne[0];
-                d.ne1 = msrc->ne[1];
-                d.ne2 = msrc->ne[2];
-                d.ne3 = msrc->ne[3];
-                d.dst_type = node->type;
-                d.same_shape = ggml_are_same_shape(msrc, node);
-                d.src0_contiguous = ggml_is_contiguous(msrc);
-                d.dst_contiguous = ggml_is_contiguous(node);
-                d.src0_in_weight_buffer = msrc->buffer && msrc->buffer->buft == &kWeightsBuft;
-                d.src0_in_non_host_buffer =
-                    msrc->buffer && !ggml_backend_buffer_is_host(msrc->buffer);
-                d.pos_in_non_host_buffer = pos->buffer && !ggml_backend_buffer_is_host(pos->buffer);
-                d.pos_type = pos->type;
-                d.ne_pos = pos->ne[0] * pos->ne[1] * pos->ne[2] * pos->ne[3];
-                d.has_freq_factors = node->src[2] != nullptr;
-                d.n_dims = rop[1];
-                d.mode = rop[2];
-                d.n_offs = rop[15];
-                std::memcpy(&d.ext_factor, rop + 7, sizeof(float));
-                if (!d3d12_rope_supported(d) || (d.ext_factor != 0.0f && !g.rope_yarn))
-                    continue;
-            }
-            if (consumer_of(mmv) != node)
-                continue; // mmv output (through its reshape view) feeds only this rope
-            const int wide = d3d12_mm_threads(mmv->src[0]->ne[0]) == kD3d12MmvThreadsLong ? 1 : 0;
-            const bool ready = mmv->src[0]->type == GGML_TYPE_Q4_K ? g.rope_epi_q4k_ready[wide]
-                                                                   : g.rope_epi_q6k_ready[wide];
-            if (!ready)
-                continue;
-            const ggml_tensor* cons = consumer_of(node);
-            if (!cons)
-                continue;
-            if (cons->op == GGML_OP_FLASH_ATTN_EXT && cons->src[0] &&
-                base_of(cons->src[0]) == node) {
-                rope_epi_pair.emplace(mmv, RopeEpiPair{node, nullptr, 1});
-                rope_epi_skip.insert(node);
-            } else if (cons->op == GGML_OP_SET_ROWS && cons->src[0] &&
-                       base_of(cons->src[0]) == node) {
-                // K direct cache write. Layout gates are exactly what the
-                // SET_ROWS writer (set_rows_f32_f16.hlsl:71, dst_row =
-                // dst nb[1]/4 from the collector SET_ROWS branch) and the
-                // FA reader (flash_attn_f16.hlsl:190, strides via
-                // collector fa_c[8..9] after the permute at
-                // llama-graph.cpp build_attn_mha:2713) already assume:
-                // merged token row of dk*n_head F16, token stride nb[1].
-                const ggml_tensor* sr = cons;
-                const ggml_tensor* ids = sr->src[1];
-                if (sr->type != GGML_TYPE_F16 || sr->nb[0] != sizeof(std::uint16_t) ||
-                    sr->ne[0] != dk * node->ne[1] || sr->nb[1] % 4 != 0 || !ids || !ids->buffer ||
-                    !ggml_backend_buffer_is_host(ids->buffer) ||
-                    (ids->type != GGML_TYPE_I32 && ids->type != GGML_TYPE_I64) || sr->ne[1] <= 0)
-                    continue;
-                rope_epi_pair.emplace(mmv, RopeEpiPair{node, sr, 2});
-                rope_epi_skip.insert(node);
-                rope_epi_skip.insert(sr);
-            }
-        }
-        if (!rope_epi_pair.empty()) {
-            static bool epi_logged = false;
-            if (!epi_logged) {
-                epi_logged = true;
-                char msg[128];
-                std::snprintf(msg, sizeof(msg), "[xllama] d3d12: rope_epilogue pairs=%zu\n",
-                              rope_epi_pair.size());
-                log_output(msg);
-            }
-        }
-    }
-
     std::lock_guard<std::mutex> lock(g.mu);
     const auto t0 = std::chrono::steady_clock::now();
     g.last_gpu_ms = 0.0;
@@ -5370,10 +4768,6 @@ ggml_status backend_graph_compute(ggml_backend_t, ggml_cgraph* cgraph) {
             continue; // emitted by the fused RMSNorm below
         if (norm_add_skip.count(node))
             continue; // emitted by the fused ADD+RMSNorm below
-        if (gateup_skip.count(node))
-            continue; // emitted by the fused gate+up+swiglu dispatch at the gate
-        if (rope_epi_skip.count(node))
-            continue; // emitted by the fused MMV epilogue at its MUL_MAT
         {
             const auto nm = norm_mul.find(node);
             if (nm != norm_mul.end()) {
@@ -6105,85 +5499,6 @@ ggml_status backend_graph_compute(ggml_backend_t, ggml_cgraph* cgraph) {
             // barrier before the next dispatch orders this matmul when needed.
             Op o{node, 0, 0, true};
             o.f32x = true;
-            const auto gu_it = gateup_pair.find(node);
-            if (gu_it != gateup_pair.end()) {
-                o.gateup = true;
-                o.w2_va = tensor_va(gu_it->second.up_mm->src[0]);
-                o.gateup_y = gu_it->second.glu;
-            }
-            const auto epi_it = rope_epi_pair.find(node);
-            if (epi_it != rope_epi_pair.end()) {
-                // Stage the cos/sin table exactly like the ROPE collector
-                // (same d3d12_rope_cache, shared via `tables`), reserving
-                // room for the activation staging below so no flush can
-                // strand epi_tab_off into a recycled xq region.
-                const RopeEpiPair& epi = epi_it->second;
-                const ggml_tensor* rope_node = epi.rope;
-                const std::int32_t* rop = rope_node->op_params;
-                D3d12RopeParams rp;
-                rp.n_dims = rop[1];
-                rp.n_ctx_orig = rop[4];
-                std::memcpy(&rp.freq_base, rop + 5, sizeof(float));
-                std::memcpy(&rp.freq_scale, rop + 6, sizeof(float));
-                std::memcpy(&rp.ext_factor, rop + 7, sizeof(float));
-                std::memcpy(&rp.attn_factor, rop + 8, sizeof(float));
-                std::memcpy(&rp.beta_fast, rop + 9, sizeof(float));
-                std::memcpy(&rp.beta_slow, rop + 10, sizeof(float));
-                const ggml_tensor* pos = rope_node->src[1];
-                const std::size_t tab_bytes = static_cast<std::size_t>(rp.n_dims) * sizeof(float);
-                const std::size_t act_bytes =
-                    x->buffer->buft == &kHostBuft ? 0 : static_cast<std::size_t>(ggml_nbytes(x));
-                const RopeTable* tab = nullptr;
-                for (const RopeTable& t : tables) {
-                    if (t.pos == pos->data && t.n == 1 && t.p.n_dims == rp.n_dims &&
-                        t.p.n_ctx_orig == rp.n_ctx_orig && t.p.freq_base == rp.freq_base &&
-                        t.p.freq_scale == rp.freq_scale && t.p.ext_factor == rp.ext_factor &&
-                        t.p.attn_factor == rp.attn_factor && t.p.beta_fast == rp.beta_fast &&
-                        t.p.beta_slow == rp.beta_slow) {
-                        tab = &t;
-                        break;
-                    }
-                }
-                const std::size_t need = ((act_bytes + 255) & ~std::size_t(255)) +
-                                         (tab ? 0 : ((tab_bytes + 255) & ~std::size_t(255)));
-                if (used + need > g.xq_bytes) {
-                    if (!flush_r("rope-epi-table"))
-                        return GGML_STATUS_FAILED;
-                    tab = nullptr; // flush() dropped the staged tables
-                }
-                if (!ensure_xq(g, used + need))
-                    return GGML_STATUS_FAILED;
-                if (!tab) {
-                    const auto* ids0 = static_cast<const std::int32_t*>(pos->data);
-                    auto* t = reinterpret_cast<float*>(g.xq_ptr + used);
-                    d3d12_rope_cache(rp, ids0[0], t);
-                    tables.push_back({pos->data, 1, rp, used});
-                    tab = &tables.back();
-                    used += (tab_bytes + 255) & ~std::size_t(255);
-                }
-                o.epi_mode = epi.mode;
-                o.epi_tab_off = tab->off;
-                o.epi_rope = rope_node;
-                o.epi_dk = static_cast<std::uint32_t>(rp.n_dims);
-                o.epi_dst_va = tensor_va(rope_node);
-                if (epi.mode == 2) {
-                    const ggml_tensor* sr = epi.set_rows;
-                    const ggml_tensor* ids = sr->src[1];
-                    std::int64_t slot = 0;
-                    if (ids->type == GGML_TYPE_I64) {
-                        std::memcpy(&slot, ids->data, sizeof(slot));
-                    } else {
-                        std::int32_t s32 = 0;
-                        std::memcpy(&s32, ids->data, sizeof(s32));
-                        slot = s32;
-                    }
-                    o.epi_slot = static_cast<std::uint32_t>(slot);
-                    o.epi_kv_tok_b = static_cast<std::uint32_t>(sr->nb[1]);
-                    o.epi_kv_head_b =
-                        static_cast<std::uint32_t>(sr->nb[0] * rope_node->src[0]->ne[0]);
-                    o.epi_dst_va = tensor_va(sr);
-                }
-            }
             o.xq_row = static_cast<std::uint32_t>(x->nb[1]); // bytes
             const std::size_t bytes = static_cast<std::size_t>(ggml_nbytes(x));
             if (x->buffer->buft == &kHostBuft) {
@@ -6215,14 +5530,7 @@ ggml_status backend_graph_compute(ggml_backend_t, ggml_cgraph* cgraph) {
                 }
             }
             ops.push_back(o);
-            produced.push_back(base_of(o.gateup ? o.gateup_y : node));
-            if (o.epi_rope) {
-                produced.push_back(base_of(o.epi_rope));
-                if (o.epi_mode == 2) {
-                    produced.push_back(base_of(epi_it->second.set_rows));
-                    done.clear(); // KV cache write: cached q8 may alias (SET_ROWS parity)
-                }
-            }
+            produced.push_back(base_of(node));
             continue;
         }
         const ggml_tensor* xb = base_of(x);
@@ -7257,10 +6565,7 @@ D3d12SelftestRow run_case(ggml_backend_t backend, const SelftestCase& sc) {
     const bool q4k_f32x_case =
         sc.type == GGML_TYPE_Q4_K && gpu().q4k_f32x &&
         (sc.ncols >= 4 ? f32x_gemm_cols_for(gpu(), GGML_TYPE_Q4_K, sc.ncols) != 0
-                       : (gpu().f32x_mmv_q4k_ready[sel_wide] ||
-                          d3d12_mmv_persist_plan(sc.n, sc.k, sc.ncols, gpu().mmv_persist_ready,
-                                                 gpu().mmv_persist_groups)
-                              .use));
+                       : gpu().f32x_mmv_q4k_ready[sel_wide]);
     const bool q6k_f32x_case =
         sc.type == GGML_TYPE_Q6_K && gpu().f32x &&
         (sc.ncols >= 4 ? f32x_gemm_cols_for(gpu(), GGML_TYPE_Q6_K, sc.ncols) != 0
@@ -8063,9 +7368,6 @@ void run_d3d12_selftest(std::vector<D3d12SelftestRow>* out) {
         // cases covered K=3072 or K=9216.
         {GGML_TYPE_Q4_K, "q4_k", 3072, 3072, 1},
         {GGML_TYPE_Q4_K, "q4_k", 9216, 3072, 1},
-        // R9 gate shapes: k/v proj (8 KV heads x 128) and q proj (32 x 128).
-        {GGML_TYPE_Q4_K, "q4_k", 1024, 3072, 1},
-        {GGML_TYPE_Q4_K, "q4_k", 4096, 3072, 1},
         {GGML_TYPE_Q4_K, "q4_k", 3072, 9216, 1},
         {GGML_TYPE_Q4_K, "q4_k", 3072, 3072, 31},
         {GGML_TYPE_Q4_K, "q4_k", 9216, 3072, 31},
@@ -8079,10 +7381,6 @@ void run_d3d12_selftest(std::vector<D3d12SelftestRow>* out) {
         {GGML_TYPE_Q6_K, "q6_k", 3072, 9216, 31},
         // ncols >= kD3d12GemmTile (64) takes the tiled GEMM shader.
         {GGML_TYPE_Q4_K, "q4_k", 3072, 3072, 64},
-        // a1 porteiro shapes: FFN matmuls at the 64-col tile.
-        // Knob off measures shipping; on measures the variant here.
-        {GGML_TYPE_Q4_K, "q4_k", 9216, 3072, 64},
-        {GGML_TYPE_Q4_K, "q4_k", 3072, 9216, 64},
         // Prefill ubatch 256 in the production Ministral shapes (tile-64 GEMM):
         // QKV/O 3072x3072, gate/up 9216x3072, down 3072x9216.
         {GGML_TYPE_Q4_K, "q4_k", 3072, 3072, 256},
@@ -8090,11 +7388,6 @@ void run_d3d12_selftest(std::vector<D3d12SelftestRow>* out) {
         {GGML_TYPE_Q4_K, "q4_k", 3072, 9216, 256},
         {GGML_TYPE_Q6_K, "q6_k", 2048, 11008, 1},
         {GGML_TYPE_Q6_K, "q6_k", 65536, 1024, 1},
-        // lm_head decode shape (gatekeeper for d3d12-lmhead.txt): absent
-        // from the suite until now, so the 131072x3072 matmul was never
-        // isolated. Knob off measures the shipping t64 kernel; on, the
-        // 16-rows/group variant (same reference, same tolerance).
-        {GGML_TYPE_Q6_K, "q6_k", 131072, 3072, 1},
         {GGML_TYPE_Q4_0, "q4_0", 1024, 1024, 7},
         {GGML_TYPE_Q4_K, "q4_k", 1024, 1024, 7},
         {GGML_TYPE_Q6_K, "q6_k", 1024, 1024, 7},
