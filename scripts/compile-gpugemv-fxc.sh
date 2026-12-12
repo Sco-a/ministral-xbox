@@ -141,9 +141,6 @@ compile_one "$ROOT/shaders/ggml_d3d12_gemm_q4_k_f32x_gateup.hlsl" \
 	"shaders/ggml_d3d12_gemm_q4_k_f32x_gateup.hlsl" "kGgmlD3d12GemmQ4KF32xGateupDxil"
 # NOTE: this script has one FXC_OPT and no FastMath split; the shipping
 # path is compile-gpugemv-fxc.ps1 (A5).
-compile_one "$ROOT/shaders/ggml_d3d12_gemm_q4_k_f32x_regpipe.hlsl" \
-	"$ROOT/shaders/generated/ggml_d3d12_gemm_q4_k_f32x_regpipe_dxil.h" \
-	"shaders/ggml_d3d12_gemm_q4_k_f32x_regpipe.hlsl" "kGgmlD3d12GemmQ4KF32xRegPipeDxil"
 compile_one "$ROOT/shaders/ggml_d3d12_gemm_q4_0_f32x.hlsl" \
 	"$ROOT/shaders/generated/ggml_d3d12_gemm_q4_0_f32x_dxil.h" \
 	"shaders/ggml_d3d12_gemm_q4_0_f32x.hlsl" "kGgmlD3d12GemmQ4_0F32xDxil"
