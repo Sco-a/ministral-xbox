@@ -1160,10 +1160,6 @@ void run_d3d12_selftest(std::vector<D3d12SelftestRow>* out) {
             #define XLLAMA_D3D12_HAS_GEMM_REGPIPE 1
             #include "ggml_d3d12_gemm_q4_k_f32x_regpipe_dxil.h"
         #endif
-        #if __has_include("ggml_d3d12_gemm_q4_k_f32x_xf4_dxil.h")
-            #define XLLAMA_D3D12_HAS_GEMM_XF4 1
-            #include "ggml_d3d12_gemm_q4_k_f32x_xf4_dxil.h"
-        #endif
         #if __has_include("ggml_d3d12_mmv_q4_k_f32x_persist_t64_dxil.h")
             #define XLLAMA_D3D12_HAS_MMV_PERSIST 1
             #include "ggml_d3d12_mmv_q4_k_f32x_persist_t64_dxil.h"
@@ -1341,7 +1337,6 @@ struct Gpu {
     bool f32x_mmv_ready[2] = {false, false};
     bool f32x_gemm_q4k_ready = false;
     bool gemm_regpipe = false; // d3d12-gemm-regpipe.txt: a1 Q4_K F32X GEMM variant
-    bool gemm_xf4 = false;     // d3d12-gemm-xf4.txt: a2 Q4_K F32X GEMM variant (idx 11)
     bool f32x_mmv_q4k_ready[2] = {false, false};
     unsigned optional_mmv = 0;                // kD3d12OptionalMmv* bits that created
     ComPtr<ID3D12PipelineState> pso_get_rows; // Q6_K
@@ -1521,11 +1516,11 @@ ID3D12PipelineState* create_raw_pso(Gpu& g, const void* blob, std::size_t size) 
         #ifdef XLLAMA_D3D12_HAS_F32X
 // Index: 0 mmv64, 1 mmv128, 2 n8, 3 n16, 4 gemm64, 5 n32, 6 regpipe variant,
 // 7 gateup mmv64, 8 gateup mmv128, 9 gateup gemm64 (A5; Q4_K only),
-// 10 mmv persist t64 (A7 rebase), 11 xf4-swizzle GEMM (A2).
+// 10 mmv persist t64 (A7 rebase).
 // 12/13 rope-epilogue mmv64/128 (A6; q6k cache uses 6/7 for the same).
 ID3D12PipelineState** raw_f32x_cache(ggml_type type) {
     static ID3D12PipelineState* q4k[14] =
-        {}; // +regpipe (6), +gateup (7/8/9), +persist (10), +xf4 (11), +rope-epi (12/13)
+        {}; // +regpipe (6), +gateup (7/8/9), +persist (10), +rope-epi (12/13)
     static ID3D12PipelineState* q6k[8] = {}; // +rope-epi (6/7)
     static ID3D12PipelineState* q80[6] = {};
     static ID3D12PipelineState* f16[6] = {};
@@ -1611,14 +1606,6 @@ bool raw_f32x_pso(Gpu& g, ggml_type type, int idx, ID3D12PipelineState** out) {
             #else
             return false;
             #endif
-        case 11:
-            #ifdef XLLAMA_D3D12_HAS_GEMM_XF4
-            blob = kGgmlD3d12GemmQ4KF32xXf4Dxil;
-            size = kGgmlD3d12GemmQ4KF32xXf4DxilSize;
-            #else
-            return false; // xf4 blob absent: caller falls back to idx 4
-            #endif
-            break;
         case 12:
         case 13: {
             #ifdef XLLAMA_D3D12_HAS_ROPE_EPI
@@ -1632,7 +1619,6 @@ bool raw_f32x_pso(Gpu& g, ggml_type type, int idx, ID3D12PipelineState** out) {
             #endif
             break;
         }
-        // idx 10 intentionally has no case: reserved for A7 persistent.
         default:
             blob = kGgmlD3d12GemmQ4KF32xDxil;
             size = kGgmlD3d12GemmQ4KF32xDxilSize;
@@ -2263,12 +2249,6 @@ bool init_gpu(Gpu& g) {
         log_output("[xllama] d3d12: a1 blob absent; knob ignored\n");
     g.gemm_regpipe = false;
         #endif
-    g.gemm_xf4 = d3d12_flag_enabled(read_local_text("d3d12-gemm-xf4.txt"));
-        #ifndef XLLAMA_D3D12_HAS_GEMM_XF4
-    if (g.gemm_xf4)
-        log_output("[xllama] d3d12: a2 xf4 blob absent; knob ignored\n");
-    g.gemm_xf4 = false;
-        #endif
         #ifdef XLLAMA_D3D12_HAS_F32X
     if (g.f32x) {
         const void* fx_blobs[3] = {kGgmlD3d12GemmQ4_0F32xDxil, kGgmlD3d12MmvQ4_0F32xT64Dxil,
@@ -2555,9 +2535,8 @@ bool init_gpu(Gpu& g) {
         std::string("[xllama] d3d12: vision=") + (g.vision ? "1" : "0") +
         " f32x=" + (g.f32x ? "1" : "0") + " q4k32=" + (g.q4k_f32x ? "1" : "0") +
         " gemm=" + (g.f32x_gemm_ready ? "1" : "0") + " mmv64=" + (g.f32x_mmv_ready[0] ? "1" : "0") +
-        " mmv128=" + (g.f32x_mmv_ready[1] ? "1" : "0") +
-        " q4k_gemm=" + (g.f32x_gemm_q4k_ready ? "1" : "0") +
-        " gemm_regpipe=" + (g.gemm_regpipe ? "1" : "0") + " gemm_xf4=" + (g.gemm_xf4 ? "1" : "0") +
+        " mmv128=" + (g.f32x_mmv_ready[1] ? "1" : "0") + " q4k_gemm=" +
+        (g.f32x_gemm_q4k_ready ? "1" : "0") + " gemm_regpipe=" + (g.gemm_regpipe ? "1" : "0") +
         " q4k_mmv64=" + (g.f32x_mmv_q4k_ready[0] ? "1" : "0") +
         " q4k_mmv128=" + (g.f32x_mmv_q4k_ready[1] ? "1" : "0") +
         " q6k_mmv64=" + (g.f32x_mmv_q6k_ready[0] ? "1" : "0") + " q6k_mmv128=" +
@@ -4550,11 +4529,6 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops) {
                 // or PSO creation failure => shipping idx 4, no rebuild.
                 const bool variant = fx_q4k && g.gemm_regpipe && fx_cols == 64;
                 bool lmhead_sel = false; // set in the Q6_K f32x branch below
-                // a2: xf4-swizzle GEMM behind d3d12-gemm-xf4.txt (idx 11;
-                // 10 reserved for A7). Precedence: gateup (paired, above) >
-                // regpipe (idx 6) > xf4 (idx 11) > shipping (idx 4). Gate is
-                // exactly the idx-4 condition; PSO failure => shipping idx 4.
-                const bool xf4_variant = fx_q4k && g.gemm_xf4 && fx_cols == 64;
                 if (fx) {
                     // F32X: x_stride is bytes. The q4_0 MMV loops 256-element
                     // chunks and indexes their eight 32-weight blocks; the q4_K
@@ -4636,9 +4610,7 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops) {
                                         : fx_cols == 8  ? 2
                                         : fx_cols == 16 ? 3
                                         : fx_cols == 32 ? 5
-                                        : fx_cols == 64 ? (variant       ? 6
-                                                           : xf4_variant ? 11
-                                                                         : 4)
+                                        : fx_cols == 64 ? (variant ? 6 : 4)
                                                         : wide;
                         ID3D12PipelineState* pso = nullptr;
                         bool pso_ok = raw_f32x_pso(g, GGML_TYPE_Q4_K, idx, &pso);
@@ -4647,13 +4619,6 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops) {
                             // the shipping GEMM and stop retrying (caller holds g.mu).
                             log_output("[xllama] d3d12: a1 PSO failed; falling back\n");
                             g.gemm_regpipe = false;
-                            pso_ok = raw_f32x_pso(g, GGML_TYPE_Q4_K, 4, &pso);
-                        }
-                        if (!pso_ok && idx == 11) {
-                            // xf4 blob rejected by the driver: fall back to the
-                            // shipping GEMM and stop retrying (caller holds g.mu).
-                            log_output("[xllama] d3d12: a2 xf4 PSO failed; falling back\n");
-                            g.gemm_xf4 = false;
                             pso_ok = raw_f32x_pso(g, GGML_TYPE_Q4_K, 4, &pso);
                         }
                         if (!pso_ok) {
