@@ -1509,6 +1509,7 @@ ID3D12PipelineState* create_raw_pso(Gpu& g, const void* blob, std::size_t size) 
 }
 
         #ifdef XLLAMA_D3D12_HAS_F32X
+// Index: 0 mmv64, 1 mmv128, 2 n8, 3 n16, 4 gemm64, 5 n32, 6 reserved (regpipe, reverted),
 // 7 gateup mmv64, 8 gateup mmv128, 9 gateup gemm64 (A5; Q4_K only),
 // 10 mmv persist t64 (A7 rebase).
 // 12/13 rope-epilogue mmv64/128 (A6; q6k cache uses 6/7 for the same).
@@ -1604,6 +1605,7 @@ bool raw_f32x_pso(Gpu& g, ggml_type type, int idx, ID3D12PipelineState** out) {
             #endif
             break;
         }
+        // idx 10 intentionally has no case: reserved for A7 persistent.
         default:
             blob = kGgmlD3d12GemmQ4KF32xDxil;
             size = kGgmlD3d12GemmQ4KF32xDxilSize;
@@ -2228,708 +2230,721 @@ bool init_gpu(Gpu& g) {
         if (groups >= 12 && groups <= 384)
             g.mmv_persist_groups = static_cast<std::uint32_t>(groups);
     }
-    #endif
-    #ifdef XLLAMA_D3D12_HAS_F32X
-if (g.f32x) {
-    const void* fx_blobs[3] = {kGgmlD3d12GemmQ4_0F32xDxil, kGgmlD3d12MmvQ4_0F32xT64Dxil,
-                               kGgmlD3d12MmvQ4_0F32xT128Dxil};
-    const std::size_t fx_sizes[3] = {kGgmlD3d12GemmQ4_0F32xDxilSize,
-                                     kGgmlD3d12MmvQ4_0F32xT64DxilSize,
-                                     kGgmlD3d12MmvQ4_0F32xT128DxilSize};
-    const char* fx_names[3] = {"gemm_q4_0_f32x", "mmv_q4_0_f32x_t64", "mmv_q4_0_f32x_t128"};
-    const auto make_f32x = [&](int i, ComPtr<ID3D12PipelineState>& out) {
-        D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
-        pd.pRootSignature = g.root.Get();
-        pd.CS.pShaderBytecode = fx_blobs[i];
-        pd.CS.BytecodeLength = fx_sizes[i];
-        const HRESULT xhr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&out));
-        if (FAILED(xhr)) {
-            log_output(std::string("[xllama] d3d12: F32X PSO ") + fx_names[i] + " unavailable: " +
-                       d3d12c::hr_message("CreateComputePipelineState", xhr) + "\n");
-            out.Reset();
-            return false;
-        }
-        return true;
-    };
-    g.f32x_gemm_ready = make_f32x(0, g.pso_gemm_q40_f32x);
-    g.f32x_mmv_ready[0] = make_f32x(1, g.pso_mmv_q40_f32x[0]);
-    g.f32x_mmv_ready[1] = make_f32x(2, g.pso_mmv_q40_f32x[1]);
-    const void* qk_blobs[3] = {kGgmlD3d12GemmQ4KF32xDxil, kGgmlD3d12MmvQ4KF32xT64Dxil,
-                               kGgmlD3d12MmvQ4KF32xT128Dxil};
-    const std::size_t qk_sizes[3] = {kGgmlD3d12GemmQ4KF32xDxilSize, kGgmlD3d12MmvQ4KF32xT64DxilSize,
-                                     kGgmlD3d12MmvQ4KF32xT128DxilSize};
-    const char* qk_names[3] = {"gemm_q4_k_f32x", "mmv_q4_k_f32x_t64", "mmv_q4_k_f32x_t128"};
-    const auto make_qk = [&](int i, ComPtr<ID3D12PipelineState>& out) {
-        D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
-        pd.pRootSignature = g.root.Get();
-        pd.CS.pShaderBytecode = qk_blobs[i];
-        pd.CS.BytecodeLength = qk_sizes[i];
-        // Raw out + Attach: IID_PPV_ARGS(&ComPtr) under /GL is the one
-        // difference between the 169 and 172 PSO creations, and the 172
-        // q4_k MMV pointer came out null while the flag said ready.
-        ID3D12PipelineState* raw = nullptr;
-        const HRESULT xhr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&raw));
-        if (FAILED(xhr)) {
-            log_output(std::string("[xllama] d3d12: F32X PSO ") + qk_names[i] + " unavailable: " +
-                       d3d12c::hr_message("CreateComputePipelineState", xhr) + "\n");
-            return false;
-        }
-        out.Attach(raw);
-        return true;
-    };
-    g.f32x_gemm_q4k_ready = make_qk(0, g.pso_gemm_q4k_f32x);
-    g.f32x_mmv_q4k_ready[0] = make_qk(1, g.pso_mmv_q4k_f32x[0]);
-    g.f32x_mmv_q4k_ready[1] = make_qk(2, g.pso_mmv_q4k_f32x[1]);
-    log_output(std::string("[xllama] d3d12: q4k pso after make_qk gemm=") +
-               (g.pso_gemm_q4k_f32x ? "1" : "0") + " mmv64=" + (g.pso_mmv_q4k_f32x[0] ? "1" : "0") +
-               " mmv128=" + (g.pso_mmv_q4k_f32x[1] ? "1" : "0") + "\n");
-        #ifdef XLLAMA_D3D12_HAS_GATEUP_SWIGLU
-    if (g.gateup_swiglu) {
-        ID3D12PipelineState* gu = nullptr;
-        g.gateup_mmv_ready[0] = raw_f32x_pso(g, GGML_TYPE_Q4_K, 7, &gu);
-        g.gateup_mmv_ready[1] = raw_f32x_pso(g, GGML_TYPE_Q4_K, 8, &gu);
-        g.gateup_gemm_ready = raw_f32x_pso(g, GGML_TYPE_Q4_K, 9, &gu);
-        log_output(std::string("[xllama] d3d12: gateup gemm=") + (g.gateup_gemm_ready ? "1" : "0") +
-                   " mmv64=" + (g.gateup_mmv_ready[0] ? "1" : "0") +
-                   " mmv128=" + (g.gateup_mmv_ready[1] ? "1" : "0") + "\n");
-    }
-        #endif
-    if (g.rope_epi) {
-        // Probe at init (like gateup): a driver-rejected blob leaves the
-        // ready flag false and the collector simply never pairs, so the
-        // fallback is the bit-identical current path with no dispatch
-        // failure mode.
-        ID3D12PipelineState* epi_pso = nullptr;
-        g.rope_epi_q4k_ready[0] = raw_f32x_pso(g, GGML_TYPE_Q4_K, 12, &epi_pso);
-        g.rope_epi_q4k_ready[1] = raw_f32x_pso(g, GGML_TYPE_Q4_K, 13, &epi_pso);
-        g.rope_epi_q6k_ready[0] = raw_f32x_pso(g, GGML_TYPE_Q6_K, 6, &epi_pso);
-        g.rope_epi_q6k_ready[1] = raw_f32x_pso(g, GGML_TYPE_Q6_K, 7, &epi_pso);
-        log_output(std::string("[xllama] d3d12: rope_epi q4k=") +
-                   (g.rope_epi_q4k_ready[0] ? "1" : "0") + "/" +
-                   (g.rope_epi_q4k_ready[1] ? "1" : "0") +
-                   " q6k=" + (g.rope_epi_q6k_ready[0] ? "1" : "0") + "/" +
-                   (g.rope_epi_q6k_ready[1] ? "1" : "0") + "\n");
-    }
-    const auto make_named = [&](const void* blob, std::size_t size, const char* name,
-                                ComPtr<ID3D12PipelineState>& out) {
-        D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
-        pd.pRootSignature = g.root.Get();
-        pd.CS.pShaderBytecode = blob;
-        pd.CS.BytecodeLength = size;
-        ID3D12PipelineState* raw = nullptr;
-        const HRESULT xhr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&raw));
-        if (FAILED(xhr)) {
-            log_output(std::string("[xllama] d3d12: F32X PSO ") + name + " unavailable: " +
-                       d3d12c::hr_message("CreateComputePipelineState", xhr) + "\n");
-            return false;
-        }
-        out.Attach(raw);
-        return true;
-    };
-    g.f32x_gemm_q4k_n8_ready =
-        make_named(kGgmlD3d12GemmQ4KF32xN8Dxil, kGgmlD3d12GemmQ4KF32xN8DxilSize,
-                   "gemm_q4_k_f32x_n8", g.pso_gemm_q4k_n8);
-    g.f32x_gemm_q4k_n16_ready =
-        make_named(kGgmlD3d12GemmQ4KF32xN16Dxil, kGgmlD3d12GemmQ4KF32xN16DxilSize,
-                   "gemm_q4_k_f32x_n16", g.pso_gemm_q4k_n16);
-    g.f32x_gemm_q4k_n32_ready =
-        make_named(kGgmlD3d12GemmQ4KF32xN32Dxil, kGgmlD3d12GemmQ4KF32xN32DxilSize,
-                   "gemm_q4_k_f32x_n32", g.pso_gemm_q4k_n32);
-    log_output(std::string("[xllama] d3d12: q4k pso after narrow gemm=") +
-               (g.pso_gemm_q4k_f32x ? "1" : "0") + " mmv64=" + (g.pso_mmv_q4k_f32x[0] ? "1" : "0") +
-               " mmv128=" + (g.pso_mmv_q4k_f32x[1] ? "1" : "0") + " n8=" +
-               (g.pso_gemm_q4k_n8 ? "1" : "0") + " n16=" + (g.pso_gemm_q4k_n16 ? "1" : "0") + "\n");
-    {
-        char ab[256];
-        std::snprintf(ab, sizeof(ab), "[xllama] d3d12: q4k pso addr g=%p arr=%p v0=%p v1=%p\n",
-                      static_cast<void*>(&g),
-                      static_cast<void*>(std::addressof(g.pso_mmv_q4k_f32x[0])),
-                      static_cast<void*>(g.pso_mmv_q4k_f32x[0].Get()),
-                      static_cast<void*>(g.pso_mmv_q4k_f32x[1].Get()));
-        log_output(ab);
-    }
-        #ifdef XLLAMA_D3D12_HAS_Q6K_F32X
-    const auto make_q6k = [&](int i, ComPtr<ID3D12PipelineState>& out) {
-        D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
-        pd.pRootSignature = g.root.Get();
-        pd.CS.pShaderBytecode = i == 0 ? static_cast<const void*>(kGgmlD3d12MmvQ6KF32xT64Dxil)
-                                       : static_cast<const void*>(kGgmlD3d12MmvQ6KF32xT128Dxil);
-        pd.CS.BytecodeLength =
-            i == 0 ? kGgmlD3d12MmvQ6KF32xT64DxilSize : kGgmlD3d12MmvQ6KF32xT128DxilSize;
-        ID3D12PipelineState* raw = nullptr;
-        const HRESULT xhr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&raw));
-        if (FAILED(xhr)) {
-            log_output(
-                std::string("[xllama] d3d12: F32X PSO mmv_q6_k_f32x_t") + (i == 0 ? "64" : "128") +
-                " unavailable: " + d3d12c::hr_message("CreateComputePipelineState", xhr) + "\n");
-            return false;
-        }
-        out.Attach(raw);
-        return true;
-    };
-    g.f32x_mmv_q6k_ready[0] = make_q6k(0, g.pso_mmv_q6k_f32x[0]);
-    g.f32x_mmv_q6k_ready[1] = make_q6k(1, g.pso_mmv_q6k_f32x[1]);
-    g.f32x_gemm_q6k_ready = make_named(kGgmlD3d12GemmQ6KF32xDxil, kGgmlD3d12GemmQ6KF32xDxilSize,
-                                       "gemm_q6_k_f32x", g.pso_gemm_q6k_f32x);
-    g.f32x_gemm_q6k_n8_ready =
-        make_named(kGgmlD3d12GemmQ6KF32xN8Dxil, kGgmlD3d12GemmQ6KF32xN8DxilSize,
-                   "gemm_q6_k_f32x_n8", g.pso_gemm_q6k_n8);
-    g.f32x_gemm_q6k_n16_ready =
-        make_named(kGgmlD3d12GemmQ6KF32xN16Dxil, kGgmlD3d12GemmQ6KF32xN16DxilSize,
-                   "gemm_q6_k_f32x_n16", g.pso_gemm_q6k_n16);
-    g.f32x_gemm_q6k_n32_ready =
-        make_named(kGgmlD3d12GemmQ6KF32xN32Dxil, kGgmlD3d12GemmQ6KF32xN32DxilSize,
-                   "gemm_q6_k_f32x_n32", g.pso_gemm_q6k_n32);
-            #ifdef XLLAMA_D3D12_HAS_LMHEAD
-    if (g.lmhead) {
-        g.lmhead_ready =
-            make_named(kGgmlD3d12MmvQ6KF32xLmheadDxil, kGgmlD3d12MmvQ6KF32xLmheadDxilSize,
-                       "mmv_q6_k_f32x_lmhead", g.pso_lmhead_q6k_f32x);
-        if (g.lmhead_ready) {
-            std::string perr;
-            g.lmhead_partial =
-                d3d12c::create_buffer(g.device.Get(), 512 * 1024, D3D12_HEAP_TYPE_DEFAULT,
-                                      D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
-                                      D3D12_RESOURCE_STATE_COMMON, "lmhead_partial", &perr);
-            if (!g.lmhead_partial) {
-                log_output("[xllama] d3d12: lmhead partial buffer unavailable: " + perr +
-                           " - baseline kept\n");
-                g.pso_lmhead_q6k_f32x.Reset();
-                g.lmhead_ready = false;
-            } else {
-                g.lmhead_partial_va = g.lmhead_partial->GetGPUVirtualAddress();
-            }
-        }
-    }
-            #endif
-        #endif
-        #ifdef XLLAMA_D3D12_HAS_VISION_MM
-    if (g.vision) {
-        struct VisionSet {
-            const void* blob[3];
-            std::size_t size[3];
-            const char* name[3];
-            ComPtr<ID3D12PipelineState>* gemm;
-            ComPtr<ID3D12PipelineState>* mmv;
-            bool* gemm_ready;
-            bool* mmv_ready;
-        };
-        const VisionSet sets[2] = {
-            {{kGgmlD3d12GemmQ80Dxil, kGgmlD3d12MmvQ80T64Dxil, kGgmlD3d12MmvQ80T128Dxil},
-             {kGgmlD3d12GemmQ80DxilSize, kGgmlD3d12MmvQ80T64DxilSize, kGgmlD3d12MmvQ80T128DxilSize},
-             {"gemm_q8_0", "mmv_q8_0_t64", "mmv_q8_0_t128"},
-             &g.pso_gemm_q80_f32x,
-             g.pso_mmv_q80_f32x,
-             &g.f32x_gemm_q80_ready,
-             g.f32x_mmv_q80_ready},
-            { {kGgmlD3d12GemmF16Dxil, kGgmlD3d12MmvF16T64Dxil, kGgmlD3d12MmvF16T128Dxil},
-              {kGgmlD3d12GemmF16DxilSize, kGgmlD3d12MmvF16T64DxilSize,
-               kGgmlD3d12MmvF16T128DxilSize},
-              {"gemm_f16", "mmv_f16_t64", "mmv_f16_t128"},
-              &g.pso_gemm_f16_f32x,
-              g.pso_mmv_f16_f32x,
-              &g.f32x_gemm_f16_ready,
-              g.f32x_mmv_f16_ready }};
-        for (const VisionSet& set : sets) {
-            const auto make = [&](int i, ComPtr<ID3D12PipelineState>& out) {
-                D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
-                pd.pRootSignature = g.root.Get();
-                pd.CS.pShaderBytecode = set.blob[i];
-                pd.CS.BytecodeLength = set.size[i];
-                const HRESULT xhr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&out));
-                if (FAILED(xhr)) {
-                    log_output(std::string("[xllama] d3d12: vision PSO ") + set.name[i] +
-                               " unavailable: " +
-                               d3d12c::hr_message("CreateComputePipelineState", xhr) + "\n");
-                    out.Reset();
-                    return false;
-                }
-                return true;
-            };
-            *set.gemm_ready = make(0, *set.gemm);
-            set.mmv_ready[0] = make(1, set.mmv[0]);
-            set.mmv_ready[1] = make(2, set.mmv[1]);
-        }
-            #ifdef XLLAMA_D3D12_HAS_Q80_NARROW
-        const auto make_q80_n = [&](const void* blob, std::size_t size, const char* name,
-                                    ComPtr<ID3D12PipelineState>& out) {
+        #ifdef XLLAMA_D3D12_HAS_F32X
+    if (g.f32x) {
+        const void* fx_blobs[3] = {kGgmlD3d12GemmQ4_0F32xDxil, kGgmlD3d12MmvQ4_0F32xT64Dxil,
+                                   kGgmlD3d12MmvQ4_0F32xT128Dxil};
+        const std::size_t fx_sizes[3] = {kGgmlD3d12GemmQ4_0F32xDxilSize,
+                                         kGgmlD3d12MmvQ4_0F32xT64DxilSize,
+                                         kGgmlD3d12MmvQ4_0F32xT128DxilSize};
+        const char* fx_names[3] = {"gemm_q4_0_f32x", "mmv_q4_0_f32x_t64", "mmv_q4_0_f32x_t128"};
+        const auto make_f32x = [&](int i, ComPtr<ID3D12PipelineState>& out) {
             D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
             pd.pRootSignature = g.root.Get();
-            pd.CS.pShaderBytecode = blob;
-            pd.CS.BytecodeLength = size;
-            const HRESULT nhr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&out));
-            if (FAILED(nhr)) {
-                log_output(std::string("[xllama] d3d12: vision PSO ") + name + " unavailable: " +
-                           d3d12c::hr_message("CreateComputePipelineState", nhr) + "\n");
+            pd.CS.pShaderBytecode = fx_blobs[i];
+            pd.CS.BytecodeLength = fx_sizes[i];
+            const HRESULT xhr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&out));
+            if (FAILED(xhr)) {
+                log_output(std::string("[xllama] d3d12: F32X PSO ") + fx_names[i] +
+                           " unavailable: " +
+                           d3d12c::hr_message("CreateComputePipelineState", xhr) + "\n");
                 out.Reset();
                 return false;
             }
             return true;
         };
-        g.f32x_gemm_q80_n8_ready =
-            make_q80_n(kGgmlD3d12GemmQ8_0F32xN8Dxil, kGgmlD3d12GemmQ8_0F32xN8DxilSize,
-                       "gemm_q8_0_n8", g.pso_gemm_q80_n8);
-        g.f32x_gemm_q80_n16_ready =
-            make_q80_n(kGgmlD3d12GemmQ8_0F32xN16Dxil, kGgmlD3d12GemmQ8_0F32xN16DxilSize,
-                       "gemm_q8_0_n16", g.pso_gemm_q80_n16);
-        g.f32x_gemm_q80_n32_ready =
-            make_q80_n(kGgmlD3d12GemmQ8_0F32xN32Dxil, kGgmlD3d12GemmQ8_0F32xN32DxilSize,
-                       "gemm_q8_0_n32", g.pso_gemm_q80_n32);
+        g.f32x_gemm_ready = make_f32x(0, g.pso_gemm_q40_f32x);
+        g.f32x_mmv_ready[0] = make_f32x(1, g.pso_mmv_q40_f32x[0]);
+        g.f32x_mmv_ready[1] = make_f32x(2, g.pso_mmv_q40_f32x[1]);
+        const void* qk_blobs[3] = {kGgmlD3d12GemmQ4KF32xDxil, kGgmlD3d12MmvQ4KF32xT64Dxil,
+                                   kGgmlD3d12MmvQ4KF32xT128Dxil};
+        const std::size_t qk_sizes[3] = {kGgmlD3d12GemmQ4KF32xDxilSize,
+                                         kGgmlD3d12MmvQ4KF32xT64DxilSize,
+                                         kGgmlD3d12MmvQ4KF32xT128DxilSize};
+        const char* qk_names[3] = {"gemm_q4_k_f32x", "mmv_q4_k_f32x_t64", "mmv_q4_k_f32x_t128"};
+        const auto make_qk = [&](int i, ComPtr<ID3D12PipelineState>& out) {
+            D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
+            pd.pRootSignature = g.root.Get();
+            pd.CS.pShaderBytecode = qk_blobs[i];
+            pd.CS.BytecodeLength = qk_sizes[i];
+            // Raw out + Attach: IID_PPV_ARGS(&ComPtr) under /GL is the one
+            // difference between the 169 and 172 PSO creations, and the 172
+            // q4_k MMV pointer came out null while the flag said ready.
+            ID3D12PipelineState* raw = nullptr;
+            const HRESULT xhr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&raw));
+            if (FAILED(xhr)) {
+                log_output(std::string("[xllama] d3d12: F32X PSO ") + qk_names[i] +
+                           " unavailable: " +
+                           d3d12c::hr_message("CreateComputePipelineState", xhr) + "\n");
+                return false;
+            }
+            out.Attach(raw);
+            return true;
+        };
+        g.f32x_gemm_q4k_ready = make_qk(0, g.pso_gemm_q4k_f32x);
+        g.f32x_mmv_q4k_ready[0] = make_qk(1, g.pso_mmv_q4k_f32x[0]);
+        g.f32x_mmv_q4k_ready[1] = make_qk(2, g.pso_mmv_q4k_f32x[1]);
+        log_output(std::string("[xllama] d3d12: q4k pso after make_qk gemm=") +
+                   (g.pso_gemm_q4k_f32x ? "1" : "0") +
+                   " mmv64=" + (g.pso_mmv_q4k_f32x[0] ? "1" : "0") +
+                   " mmv128=" + (g.pso_mmv_q4k_f32x[1] ? "1" : "0") + "\n");
+            #ifdef XLLAMA_D3D12_HAS_GATEUP_SWIGLU
+        if (g.gateup_swiglu) {
+            ID3D12PipelineState* gu = nullptr;
+            g.gateup_mmv_ready[0] = raw_f32x_pso(g, GGML_TYPE_Q4_K, 7, &gu);
+            g.gateup_mmv_ready[1] = raw_f32x_pso(g, GGML_TYPE_Q4_K, 8, &gu);
+            g.gateup_gemm_ready = raw_f32x_pso(g, GGML_TYPE_Q4_K, 9, &gu);
+            log_output(std::string("[xllama] d3d12: gateup gemm=") +
+                       (g.gateup_gemm_ready ? "1" : "0") +
+                       " mmv64=" + (g.gateup_mmv_ready[0] ? "1" : "0") +
+                       " mmv128=" + (g.gateup_mmv_ready[1] ? "1" : "0") + "\n");
+        }
             #endif
-    }
-        #endif
-    // The dispatch binds the raw caches; creating them on first use put
-    // ~0.5 s of driver compile inside the first prefill (record_ms 458 on
-    // the 183). Pay it in the load phase instead.
-    for (int i = 0; i < 6; ++i) {
-        ID3D12PipelineState* p = nullptr;
-        raw_f32x_pso(g, GGML_TYPE_Q4_K, i, &p);
-        raw_f32x_pso(g, GGML_TYPE_Q6_K, i, &p);
-        raw_f32x_pso(g, GGML_TYPE_Q8_0, i, &p);
-    }
-    if (g.mmv_persist) {
-        ID3D12PipelineState* p = nullptr;
-        g.mmv_persist_ready = raw_f32x_pso(g, GGML_TYPE_Q4_K, 10, &p);
-    }
-    for (int i : {0, 1, 4}) {
-        ID3D12PipelineState* p = nullptr;
-        raw_f32x_pso(g, GGML_TYPE_F16, i, &p);
-    }
-}
-    #else
-    if (g.f32x)
-        log_output("[xllama] d3d12: F32X blobs absent; knob ignored\n");
-    g.f32x = false;
-    #endif
-g.pso_guard = 0x51A7C0DE12345678ull;
-log_output(std::string("[xllama] d3d12: vision=") + (g.vision ? "1" : "0") +
-           " f32x=" + (g.f32x ? "1" : "0") + " q4k32=" + (g.q4k_f32x ? "1" : "0") + " gemm=" +
-           (g.f32x_gemm_ready ? "1" : "0") + " mmv64=" + (g.f32x_mmv_ready[0] ? "1" : "0") +
-           " mmv128=" + (g.f32x_mmv_ready[1] ? "1" : "0") +
-           " q4k_gemm=" + (g.f32x_gemm_q4k_ready ? "1" : "0") +
-           " q4k_mmv64=" + (g.f32x_mmv_q4k_ready[0] ? "1" : "0") +
-           " q4k_mmv128=" + (g.f32x_mmv_q4k_ready[1] ? "1" : "0") +
-           " q6k_mmv64=" + (g.f32x_mmv_q6k_ready[0] ? "1" : "0") +
-           " q6k_mmv128=" + (g.f32x_mmv_q6k_ready[1] ? "1" : "0") +
-           " q80_gemm=" + (g.f32x_gemm_q80_ready ? "1" : "0") +
-           " q80_mmv64=" + (g.f32x_mmv_q80_ready[0] ? "1" : "0") +
-           " q80_mmv128=" + (g.f32x_mmv_q80_ready[1] ? "1" : "0") +
-           " f16_gemm=" + (g.f32x_gemm_f16_ready ? "1" : "0") +
-           " f16_mmv64=" + (g.f32x_mmv_f16_ready[0] ? "1" : "0") +
-           " f16_mmv128=" + (g.f32x_mmv_f16_ready[1] ? "1" : "0") + " mmv_persist=" +
-           (g.mmv_persist_ready ? "1" : "0") + " lmhead=" + (g.lmhead_ready ? "1" : "0") +
-           " elem_mask=" + std::to_string(g.elem_mask) + "\n");
-    #ifdef XLLAMA_D3D12_HAS_VISION_OPS
-if (g.vision) {
-    const auto make_v = [&](const void* code, std::size_t size, const char* name,
-                            ComPtr<ID3D12PipelineState>& out) {
-        D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
-        pd.pRootSignature = g.root.Get();
-        pd.CS.pShaderBytecode = code;
-        pd.CS.BytecodeLength = size;
-        const HRESULT vhr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&out));
-        if (FAILED(vhr)) {
-            log_output(std::string("[xllama] d3d12: vision op PSO ") + name + " unavailable: " +
-                       d3d12c::hr_message("CreateComputePipelineState", vhr) + "\n");
-            out.Reset();
-            return false;
+        if (g.rope_epi) {
+            // Probe at init (like gateup): a driver-rejected blob leaves the
+            // ready flag false and the collector simply never pairs, so the
+            // fallback is the bit-identical current path with no dispatch
+            // failure mode.
+            ID3D12PipelineState* epi_pso = nullptr;
+            g.rope_epi_q4k_ready[0] = raw_f32x_pso(g, GGML_TYPE_Q4_K, 12, &epi_pso);
+            g.rope_epi_q4k_ready[1] = raw_f32x_pso(g, GGML_TYPE_Q4_K, 13, &epi_pso);
+            g.rope_epi_q6k_ready[0] = raw_f32x_pso(g, GGML_TYPE_Q6_K, 6, &epi_pso);
+            g.rope_epi_q6k_ready[1] = raw_f32x_pso(g, GGML_TYPE_Q6_K, 7, &epi_pso);
+            log_output(std::string("[xllama] d3d12: rope_epi q4k=") +
+                       (g.rope_epi_q4k_ready[0] ? "1" : "0") + "/" +
+                       (g.rope_epi_q4k_ready[1] ? "1" : "0") +
+                       " q6k=" + (g.rope_epi_q6k_ready[0] ? "1" : "0") + "/" +
+                       (g.rope_epi_q6k_ready[1] ? "1" : "0") + "\n");
         }
-        return true;
-    };
-    g.ln_ready =
-        make_v(kGgmlD3d12LayerNormF32Dxil, kGgmlD3d12LayerNormF32DxilSize, "layernorm", g.pso_ln);
-    g.gelu_ready = make_v(kGgmlD3d12GeluF32Dxil, kGgmlD3d12GeluF32DxilSize, "gelu", g.pso_gelu);
-    g.mulbcast_ready = make_v(kGgmlD3d12MulBcastF32Dxil, kGgmlD3d12MulBcastF32DxilSize,
-                              "mul_broadcast", g.pso_mulbcast);
-    g.addbcast_ready = make_v(kGgmlD3d12AddBcastF32Dxil, kGgmlD3d12AddBcastF32DxilSize,
-                              "add_broadcast", g.pso_addbcast);
-        #ifdef XLLAMA_D3D12_HAS_MUL_BCAST_TOK
-    if (g.elementwise)
-        g.mulbcast_tok_ready =
-            make_v(kGgmlD3d12MulBcastTokF32Dxil, kGgmlD3d12MulBcastTokF32DxilSize,
-                   "mul_broadcast_tok", g.pso_mulbcast_tok);
-        #endif
-        #ifdef XLLAMA_D3D12_HAS_ATTN_F32
-    g.attn_f32_ready = make_v(kGgmlD3d12GemmF32AttnDxil, kGgmlD3d12GemmF32AttnDxilSize,
-                              "gemm_f32_attn", g.pso_attn_f32);
-        #endif
-        #ifdef XLLAMA_D3D12_HAS_IM2COL
-    g.im2col_ready =
-        make_v(kGgmlD3d12Im2colF16Dxil, kGgmlD3d12Im2colF16DxilSize, "im2col_f16", g.pso_im2col);
-        #endif
-        #ifdef XLLAMA_D3D12_HAS_UPSCALE
-    g.upscale_ready =
-        make_v(kGgmlD3d12UpscaleF32Dxil, kGgmlD3d12UpscaleF32DxilSize, "upscale", g.pso_upscale);
-        #endif
-}
-    #endif
-    #if defined(XLLAMA_D3D12_HAS_GEMM_Q80_V2) || defined(XLLAMA_D3D12_HAS_ATTN_F32_V2)
-if (g.vision && g.gemm_v2) {
-    const auto make_v2 = [&](const void* code, std::size_t size, const char* name,
-                             ComPtr<ID3D12PipelineState>& out) {
-        D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
-        pd.pRootSignature = g.root.Get();
-        pd.CS.pShaderBytecode = code;
-        pd.CS.BytecodeLength = size;
-        const HRESULT vhr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&out));
-        if (FAILED(vhr)) {
-            log_output(std::string("[xllama] d3d12: gemm v2 PSO ") + name + " unavailable: " +
-                       d3d12c::hr_message("CreateComputePipelineState", vhr) + "\n");
-            out.Reset();
-            return false;
-        }
-        return true;
-    };
-        #ifdef XLLAMA_D3D12_HAS_GEMM_Q80_V2
-    g.gemm_q80_v2_ready = make_v2(kGgmlD3d12GemmQ80V2Dxil, kGgmlD3d12GemmQ80V2DxilSize,
-                                  "gemm_q8_0_v2", g.pso_gemm_q80_v2);
-        #endif
-        #ifdef XLLAMA_D3D12_HAS_ATTN_F32_V2
-    g.attn_f32_v2_ready = make_v2(kGgmlD3d12GemmF32AttnV2Dxil, kGgmlD3d12GemmF32AttnV2DxilSize,
-                                  "gemm_f32_attn_v2", g.pso_attn_f32_v2);
-        #endif
-}
-    #endif
-log_output(std::string("[xllama] d3d12: gemm_v2=") + (g.gemm_v2 ? "1" : "0") +
-           " q80_v2=" + (g.gemm_q80_v2_ready ? "1" : "0") +
-           " attn_v2=" + (g.attn_f32_v2_ready ? "1" : "0") + "\n");
-    #ifdef XLLAMA_D3D12_HAS_FA
-if (g.flash_attn) {
-    D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
-    pd.pRootSignature = g.root.Get();
-    pd.CS.pShaderBytecode = kGgmlD3d12FlashAttnF16Dxil;
-    pd.CS.BytecodeLength = kGgmlD3d12FlashAttnF16DxilSize;
-    hr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&g.pso_fa));
-    if (FAILED(hr)) {
-        log_output("[xllama] d3d12: FLASH_ATTN PSO unavailable: " +
-                   d3d12c::hr_message("CreateComputePipelineState", hr) + "\n");
-        g.pso_fa.Reset();
-    } else {
-        g.fa_ready = true;
-    }
-        #ifdef XLLAMA_D3D12_HAS_FA_D128
-    if (g.flash_attn && g.fa_d128) {
-        D3D12_COMPUTE_PIPELINE_STATE_DESC pd128 = {};
-        pd128.pRootSignature = g.root.Get();
-        pd128.CS.pShaderBytecode = kGgmlD3d12FlashAttnF16D128Dxil;
-        pd128.CS.BytecodeLength = kGgmlD3d12FlashAttnF16D128DxilSize;
-        const HRESULT hr128 =
-            g.device->CreateComputePipelineState(&pd128, IID_PPV_ARGS(&g.pso_fa_d128));
-        if (FAILED(hr128)) {
-            log_output("[xllama] d3d12: FLASH_ATTN d128 PSO unavailable: " +
-                       d3d12c::hr_message("CreateComputePipelineState", hr128) + "\n");
-            g.pso_fa_d128.Reset();
-        } else {
-            g.fa_d128_ready = true;
-        }
-    }
-        #endif
-        #ifdef XLLAMA_D3D12_HAS_FA_F32
-    if (g.flash_attn) {
-        D3D12_COMPUTE_PIPELINE_STATE_DESC pd32 = {};
-        pd32.pRootSignature = g.root.Get();
-        pd32.CS.pShaderBytecode = kGgmlD3d12FlashAttnF32Dxil;
-        pd32.CS.BytecodeLength = kGgmlD3d12FlashAttnF32DxilSize;
-        const HRESULT hr32 =
-            g.device->CreateComputePipelineState(&pd32, IID_PPV_ARGS(&g.pso_fa_f32));
-        if (FAILED(hr32)) {
-            log_output("[xllama] d3d12: FLASH_ATTN F32 PSO unavailable: " +
-                       d3d12c::hr_message("CreateComputePipelineState", hr32) + "\n");
-            g.pso_fa_f32.Reset();
-        } else {
-            g.fa_f32_ready = true;
-        }
-    }
-        #endif
-        #ifdef XLLAMA_D3D12_HAS_FA_Q8
-    if (g.flash_attn) {
-        const auto make_fa_q8 = [&](const void* blob, std::size_t size, const char* name,
+        const auto make_named = [&](const void* blob, std::size_t size, const char* name,
                                     ComPtr<ID3D12PipelineState>& out) {
             D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
             pd.pRootSignature = g.root.Get();
             pd.CS.pShaderBytecode = blob;
             pd.CS.BytecodeLength = size;
             ID3D12PipelineState* raw = nullptr;
-            const HRESULT qhr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&raw));
-            if (FAILED(qhr)) {
-                log_output(std::string("[xllama] d3d12: FLASH_ATTN ") + name +
-                           " PSO unavailable: " +
-                           d3d12c::hr_message("CreateComputePipelineState", qhr) + "\n");
+            const HRESULT xhr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&raw));
+            if (FAILED(xhr)) {
+                log_output(std::string("[xllama] d3d12: F32X PSO ") + name + " unavailable: " +
+                           d3d12c::hr_message("CreateComputePipelineState", xhr) + "\n");
                 return false;
             }
             out.Attach(raw);
             return true;
         };
-        g.fa_q8_ready = make_fa_q8(kGgmlD3d12FlashAttnF16Q8Dxil, kGgmlD3d12FlashAttnF16Q8DxilSize,
-                                   "q8 d64", g.pso_fa_q8);
-        g.fa_d128_q8_ready =
-            make_fa_q8(kGgmlD3d12FlashAttnF16D128Q8Dxil, kGgmlD3d12FlashAttnF16D128Q8DxilSize,
-                       "q8 d128", g.pso_fa_d128_q8);
+        g.f32x_gemm_q4k_n8_ready =
+            make_named(kGgmlD3d12GemmQ4KF32xN8Dxil, kGgmlD3d12GemmQ4KF32xN8DxilSize,
+                       "gemm_q4_k_f32x_n8", g.pso_gemm_q4k_n8);
+        g.f32x_gemm_q4k_n16_ready =
+            make_named(kGgmlD3d12GemmQ4KF32xN16Dxil, kGgmlD3d12GemmQ4KF32xN16DxilSize,
+                       "gemm_q4_k_f32x_n16", g.pso_gemm_q4k_n16);
+        g.f32x_gemm_q4k_n32_ready =
+            make_named(kGgmlD3d12GemmQ4KF32xN32Dxil, kGgmlD3d12GemmQ4KF32xN32DxilSize,
+                       "gemm_q4_k_f32x_n32", g.pso_gemm_q4k_n32);
+        log_output(std::string("[xllama] d3d12: q4k pso after narrow gemm=") +
+                   (g.pso_gemm_q4k_f32x ? "1" : "0") +
+                   " mmv64=" + (g.pso_mmv_q4k_f32x[0] ? "1" : "0") + " mmv128=" +
+                   (g.pso_mmv_q4k_f32x[1] ? "1" : "0") + " n8=" + (g.pso_gemm_q4k_n8 ? "1" : "0") +
+                   " n16=" + (g.pso_gemm_q4k_n16 ? "1" : "0") + "\n");
+        {
+            char ab[256];
+            std::snprintf(ab, sizeof(ab), "[xllama] d3d12: q4k pso addr g=%p arr=%p v0=%p v1=%p\n",
+                          static_cast<void*>(&g),
+                          static_cast<void*>(std::addressof(g.pso_mmv_q4k_f32x[0])),
+                          static_cast<void*>(g.pso_mmv_q4k_f32x[0].Get()),
+                          static_cast<void*>(g.pso_mmv_q4k_f32x[1].Get()));
+            log_output(ab);
+        }
+            #ifdef XLLAMA_D3D12_HAS_Q6K_F32X
+        const auto make_q6k = [&](int i, ComPtr<ID3D12PipelineState>& out) {
+            D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
+            pd.pRootSignature = g.root.Get();
+            pd.CS.pShaderBytecode = i == 0 ? static_cast<const void*>(kGgmlD3d12MmvQ6KF32xT64Dxil)
+                                           : static_cast<const void*>(kGgmlD3d12MmvQ6KF32xT128Dxil);
+            pd.CS.BytecodeLength =
+                i == 0 ? kGgmlD3d12MmvQ6KF32xT64DxilSize : kGgmlD3d12MmvQ6KF32xT128DxilSize;
+            ID3D12PipelineState* raw = nullptr;
+            const HRESULT xhr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&raw));
+            if (FAILED(xhr)) {
+                log_output(std::string("[xllama] d3d12: F32X PSO mmv_q6_k_f32x_t") +
+                           (i == 0 ? "64" : "128") + " unavailable: " +
+                           d3d12c::hr_message("CreateComputePipelineState", xhr) + "\n");
+                return false;
+            }
+            out.Attach(raw);
+            return true;
+        };
+        g.f32x_mmv_q6k_ready[0] = make_q6k(0, g.pso_mmv_q6k_f32x[0]);
+        g.f32x_mmv_q6k_ready[1] = make_q6k(1, g.pso_mmv_q6k_f32x[1]);
+        g.f32x_gemm_q6k_ready = make_named(kGgmlD3d12GemmQ6KF32xDxil, kGgmlD3d12GemmQ6KF32xDxilSize,
+                                           "gemm_q6_k_f32x", g.pso_gemm_q6k_f32x);
+        g.f32x_gemm_q6k_n8_ready =
+            make_named(kGgmlD3d12GemmQ6KF32xN8Dxil, kGgmlD3d12GemmQ6KF32xN8DxilSize,
+                       "gemm_q6_k_f32x_n8", g.pso_gemm_q6k_n8);
+        g.f32x_gemm_q6k_n16_ready =
+            make_named(kGgmlD3d12GemmQ6KF32xN16Dxil, kGgmlD3d12GemmQ6KF32xN16DxilSize,
+                       "gemm_q6_k_f32x_n16", g.pso_gemm_q6k_n16);
+        g.f32x_gemm_q6k_n32_ready =
+            make_named(kGgmlD3d12GemmQ6KF32xN32Dxil, kGgmlD3d12GemmQ6KF32xN32DxilSize,
+                       "gemm_q6_k_f32x_n32", g.pso_gemm_q6k_n32);
+                #ifdef XLLAMA_D3D12_HAS_LMHEAD
+        if (g.lmhead) {
+            g.lmhead_ready =
+                make_named(kGgmlD3d12MmvQ6KF32xLmheadDxil, kGgmlD3d12MmvQ6KF32xLmheadDxilSize,
+                           "mmv_q6_k_f32x_lmhead", g.pso_lmhead_q6k_f32x);
+            if (g.lmhead_ready) {
+                std::string perr;
+                g.lmhead_partial =
+                    d3d12c::create_buffer(g.device.Get(), 512 * 1024, D3D12_HEAP_TYPE_DEFAULT,
+                                          D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+                                          D3D12_RESOURCE_STATE_COMMON, "lmhead_partial", &perr);
+                if (!g.lmhead_partial) {
+                    log_output("[xllama] d3d12: lmhead partial buffer unavailable: " + perr +
+                               " - baseline kept\n");
+                    g.pso_lmhead_q6k_f32x.Reset();
+                    g.lmhead_ready = false;
+                } else {
+                    g.lmhead_partial_va = g.lmhead_partial->GetGPUVirtualAddress();
+                }
+            }
+        }
+                #endif
+            #endif
+            #ifdef XLLAMA_D3D12_HAS_VISION_MM
+        if (g.vision) {
+            struct VisionSet {
+                const void* blob[3];
+                std::size_t size[3];
+                const char* name[3];
+                ComPtr<ID3D12PipelineState>* gemm;
+                ComPtr<ID3D12PipelineState>* mmv;
+                bool* gemm_ready;
+                bool* mmv_ready;
+            };
+            const VisionSet sets[2] = {
+                {{kGgmlD3d12GemmQ80Dxil, kGgmlD3d12MmvQ80T64Dxil, kGgmlD3d12MmvQ80T128Dxil},
+                 {kGgmlD3d12GemmQ80DxilSize, kGgmlD3d12MmvQ80T64DxilSize,
+                  kGgmlD3d12MmvQ80T128DxilSize},
+                 {"gemm_q8_0", "mmv_q8_0_t64", "mmv_q8_0_t128"},
+                 &g.pso_gemm_q80_f32x,
+                 g.pso_mmv_q80_f32x,
+                 &g.f32x_gemm_q80_ready,
+                 g.f32x_mmv_q80_ready},
+                {{kGgmlD3d12GemmF16Dxil, kGgmlD3d12MmvF16T64Dxil, kGgmlD3d12MmvF16T128Dxil},
+                 {kGgmlD3d12GemmF16DxilSize, kGgmlD3d12MmvF16T64DxilSize,
+                  kGgmlD3d12MmvF16T128DxilSize},
+                 {"gemm_f16", "mmv_f16_t64", "mmv_f16_t128"},
+                 &g.pso_gemm_f16_f32x,
+                 g.pso_mmv_f16_f32x,
+                 &g.f32x_gemm_f16_ready,
+                 g.f32x_mmv_f16_ready}};
+            for (const VisionSet& set : sets) {
+                const auto make = [&](int i, ComPtr<ID3D12PipelineState>& out) {
+                    D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
+                    pd.pRootSignature = g.root.Get();
+                    pd.CS.pShaderBytecode = set.blob[i];
+                    pd.CS.BytecodeLength = set.size[i];
+                    const HRESULT xhr =
+                        g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&out));
+                    if (FAILED(xhr)) {
+                        log_output(std::string("[xllama] d3d12: vision PSO ") + set.name[i] +
+                                   " unavailable: " +
+                                   d3d12c::hr_message("CreateComputePipelineState", xhr) + "\n");
+                        out.Reset();
+                        return false;
+                    }
+                    return true;
+                };
+                *set.gemm_ready = make(0, *set.gemm);
+                set.mmv_ready[0] = make(1, set.mmv[0]);
+                set.mmv_ready[1] = make(2, set.mmv[1]);
+            }
+                #ifdef XLLAMA_D3D12_HAS_Q80_NARROW
+            const auto make_q80_n = [&](const void* blob, std::size_t size, const char* name,
+                                        ComPtr<ID3D12PipelineState>& out) {
+                D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
+                pd.pRootSignature = g.root.Get();
+                pd.CS.pShaderBytecode = blob;
+                pd.CS.BytecodeLength = size;
+                const HRESULT nhr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&out));
+                if (FAILED(nhr)) {
+                    log_output(std::string("[xllama] d3d12: vision PSO ") + name +
+                               " unavailable: " +
+                               d3d12c::hr_message("CreateComputePipelineState", nhr) + "\n");
+                    out.Reset();
+                    return false;
+                }
+                return true;
+            };
+            g.f32x_gemm_q80_n8_ready =
+                make_q80_n(kGgmlD3d12GemmQ8_0F32xN8Dxil, kGgmlD3d12GemmQ8_0F32xN8DxilSize,
+                           "gemm_q8_0_n8", g.pso_gemm_q80_n8);
+            g.f32x_gemm_q80_n16_ready =
+                make_q80_n(kGgmlD3d12GemmQ8_0F32xN16Dxil, kGgmlD3d12GemmQ8_0F32xN16DxilSize,
+                           "gemm_q8_0_n16", g.pso_gemm_q80_n16);
+            g.f32x_gemm_q80_n32_ready =
+                make_q80_n(kGgmlD3d12GemmQ8_0F32xN32Dxil, kGgmlD3d12GemmQ8_0F32xN32DxilSize,
+                           "gemm_q8_0_n32", g.pso_gemm_q80_n32);
+                #endif
+        }
+            #endif
+        // The dispatch binds the raw caches; creating them on first use put
+        // ~0.5 s of driver compile inside the first prefill (record_ms 458 on
+        // the 183). Pay it in the load phase instead.
+        for (int i = 0; i < 6; ++i) {
+            ID3D12PipelineState* p = nullptr;
+            raw_f32x_pso(g, GGML_TYPE_Q4_K, i, &p);
+            raw_f32x_pso(g, GGML_TYPE_Q6_K, i, &p);
+            raw_f32x_pso(g, GGML_TYPE_Q8_0, i, &p);
+        }
+        if (g.mmv_persist) {
+            ID3D12PipelineState* p = nullptr;
+            g.mmv_persist_ready = raw_f32x_pso(g, GGML_TYPE_Q4_K, 10, &p);
+        }
+        for (int i : {0, 1, 4}) {
+            ID3D12PipelineState* p = nullptr;
+            raw_f32x_pso(g, GGML_TYPE_F16, i, &p);
+        }
+    }
+        #else
+    if (g.f32x)
+        log_output("[xllama] d3d12: F32X blobs absent; knob ignored\n");
+    g.f32x = false;
+        #endif
+    g.pso_guard = 0x51A7C0DE12345678ull;
+    log_output(std::string("[xllama] d3d12: vision=") + (g.vision ? "1" : "0") +
+               " f32x=" + (g.f32x ? "1" : "0") + " q4k32=" + (g.q4k_f32x ? "1" : "0") + " gemm=" +
+               (g.f32x_gemm_ready ? "1" : "0") + " mmv64=" + (g.f32x_mmv_ready[0] ? "1" : "0") +
+               " mmv128=" + (g.f32x_mmv_ready[1] ? "1" : "0") +
+               " q4k_gemm=" + (g.f32x_gemm_q4k_ready ? "1" : "0") +
+
+               " q4k_mmv64=" + (g.f32x_mmv_q4k_ready[0] ? "1" : "0") +
+               " q4k_mmv128=" + (g.f32x_mmv_q4k_ready[1] ? "1" : "0") +
+               " q6k_mmv64=" + (g.f32x_mmv_q6k_ready[0] ? "1" : "0") +
+               " q6k_mmv128=" + (g.f32x_mmv_q6k_ready[1] ? "1" : "0") +
+               " q80_gemm=" + (g.f32x_gemm_q80_ready ? "1" : "0") +
+               " q80_mmv64=" + (g.f32x_mmv_q80_ready[0] ? "1" : "0") +
+               " q80_mmv128=" + (g.f32x_mmv_q80_ready[1] ? "1" : "0") +
+               " f16_gemm=" + (g.f32x_gemm_f16_ready ? "1" : "0") +
+               " f16_mmv64=" + (g.f32x_mmv_f16_ready[0] ? "1" : "0") +
+               " f16_mmv128=" + (g.f32x_mmv_f16_ready[1] ? "1" : "0") + " mmv_persist=" +
+               (g.mmv_persist_ready ? "1" : "0") + " lmhead=" + (g.lmhead_ready ? "1" : "0") +
+               " elem_mask=" + std::to_string(g.elem_mask) + "\n");
+        #ifdef XLLAMA_D3D12_HAS_VISION_OPS
+    if (g.vision) {
+        const auto make_v = [&](const void* code, std::size_t size, const char* name,
+                                ComPtr<ID3D12PipelineState>& out) {
+            D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
+            pd.pRootSignature = g.root.Get();
+            pd.CS.pShaderBytecode = code;
+            pd.CS.BytecodeLength = size;
+            const HRESULT vhr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&out));
+            if (FAILED(vhr)) {
+                log_output(std::string("[xllama] d3d12: vision op PSO ") + name + " unavailable: " +
+                           d3d12c::hr_message("CreateComputePipelineState", vhr) + "\n");
+                out.Reset();
+                return false;
+            }
+            return true;
+        };
+        g.ln_ready = make_v(kGgmlD3d12LayerNormF32Dxil, kGgmlD3d12LayerNormF32DxilSize, "layernorm",
+                            g.pso_ln);
+        g.gelu_ready = make_v(kGgmlD3d12GeluF32Dxil, kGgmlD3d12GeluF32DxilSize, "gelu", g.pso_gelu);
+        g.mulbcast_ready = make_v(kGgmlD3d12MulBcastF32Dxil, kGgmlD3d12MulBcastF32DxilSize,
+                                  "mul_broadcast", g.pso_mulbcast);
+        g.addbcast_ready = make_v(kGgmlD3d12AddBcastF32Dxil, kGgmlD3d12AddBcastF32DxilSize,
+                                  "add_broadcast", g.pso_addbcast);
+            #ifdef XLLAMA_D3D12_HAS_MUL_BCAST_TOK
+        if (g.elementwise)
+            g.mulbcast_tok_ready =
+                make_v(kGgmlD3d12MulBcastTokF32Dxil, kGgmlD3d12MulBcastTokF32DxilSize,
+                       "mul_broadcast_tok", g.pso_mulbcast_tok);
+            #endif
+            #ifdef XLLAMA_D3D12_HAS_ATTN_F32
+        g.attn_f32_ready = make_v(kGgmlD3d12GemmF32AttnDxil, kGgmlD3d12GemmF32AttnDxilSize,
+                                  "gemm_f32_attn", g.pso_attn_f32);
+            #endif
+            #ifdef XLLAMA_D3D12_HAS_IM2COL
+        g.im2col_ready = make_v(kGgmlD3d12Im2colF16Dxil, kGgmlD3d12Im2colF16DxilSize, "im2col_f16",
+                                g.pso_im2col);
+            #endif
+            #ifdef XLLAMA_D3D12_HAS_UPSCALE
+        g.upscale_ready = make_v(kGgmlD3d12UpscaleF32Dxil, kGgmlD3d12UpscaleF32DxilSize, "upscale",
+                                 g.pso_upscale);
+            #endif
     }
         #endif
-        #ifdef XLLAMA_D3D12_HAS_FA_SPLIT
-    if (g.fa_split) {
-        std::string perr;
-        g.fa_partial = d3d12c::create_buffer(
-            g.device.Get(), 16ull * 32ull * 130ull * 4ull, D3D12_HEAP_TYPE_DEFAULT,
-            D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
-            "fa_partial", &perr);
-        g.fa_split_ready = static_cast<bool>(g.fa_partial);
-        if (g.fa_split_ready)
-            g.fa_partial_va = g.fa_partial->GetGPUVirtualAddress();
-        else
-            log_output("[xllama] d3d12: FA split partial buffer unavailable: " + perr + "\n");
+        #if defined(XLLAMA_D3D12_HAS_GEMM_Q80_V2) || defined(XLLAMA_D3D12_HAS_ATTN_F32_V2)
+    if (g.vision && g.gemm_v2) {
+        const auto make_v2 = [&](const void* code, std::size_t size, const char* name,
+                                 ComPtr<ID3D12PipelineState>& out) {
+            D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
+            pd.pRootSignature = g.root.Get();
+            pd.CS.pShaderBytecode = code;
+            pd.CS.BytecodeLength = size;
+            const HRESULT vhr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&out));
+            if (FAILED(vhr)) {
+                log_output(std::string("[xllama] d3d12: gemm v2 PSO ") + name + " unavailable: " +
+                           d3d12c::hr_message("CreateComputePipelineState", vhr) + "\n");
+                out.Reset();
+                return false;
+            }
+            return true;
+        };
+            #ifdef XLLAMA_D3D12_HAS_GEMM_Q80_V2
+        g.gemm_q80_v2_ready = make_v2(kGgmlD3d12GemmQ80V2Dxil, kGgmlD3d12GemmQ80V2DxilSize,
+                                      "gemm_q8_0_v2", g.pso_gemm_q80_v2);
+            #endif
+            #ifdef XLLAMA_D3D12_HAS_ATTN_F32_V2
+        g.attn_f32_v2_ready = make_v2(kGgmlD3d12GemmF32AttnV2Dxil, kGgmlD3d12GemmF32AttnV2DxilSize,
+                                      "gemm_f32_attn_v2", g.pso_attn_f32_v2);
+            #endif
     }
         #endif
-}
-    #else
+    log_output(std::string("[xllama] d3d12: gemm_v2=") + (g.gemm_v2 ? "1" : "0") +
+               " q80_v2=" + (g.gemm_q80_v2_ready ? "1" : "0") +
+               " attn_v2=" + (g.attn_f32_v2_ready ? "1" : "0") + "\n");
+        #ifdef XLLAMA_D3D12_HAS_FA
+    if (g.flash_attn) {
+        D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
+        pd.pRootSignature = g.root.Get();
+        pd.CS.pShaderBytecode = kGgmlD3d12FlashAttnF16Dxil;
+        pd.CS.BytecodeLength = kGgmlD3d12FlashAttnF16DxilSize;
+        hr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&g.pso_fa));
+        if (FAILED(hr)) {
+            log_output("[xllama] d3d12: FLASH_ATTN PSO unavailable: " +
+                       d3d12c::hr_message("CreateComputePipelineState", hr) + "\n");
+            g.pso_fa.Reset();
+        } else {
+            g.fa_ready = true;
+        }
+            #ifdef XLLAMA_D3D12_HAS_FA_D128
+        if (g.flash_attn && g.fa_d128) {
+            D3D12_COMPUTE_PIPELINE_STATE_DESC pd128 = {};
+            pd128.pRootSignature = g.root.Get();
+            pd128.CS.pShaderBytecode = kGgmlD3d12FlashAttnF16D128Dxil;
+            pd128.CS.BytecodeLength = kGgmlD3d12FlashAttnF16D128DxilSize;
+            const HRESULT hr128 =
+                g.device->CreateComputePipelineState(&pd128, IID_PPV_ARGS(&g.pso_fa_d128));
+            if (FAILED(hr128)) {
+                log_output("[xllama] d3d12: FLASH_ATTN d128 PSO unavailable: " +
+                           d3d12c::hr_message("CreateComputePipelineState", hr128) + "\n");
+                g.pso_fa_d128.Reset();
+            } else {
+                g.fa_d128_ready = true;
+            }
+        }
+            #endif
+            #ifdef XLLAMA_D3D12_HAS_FA_F32
+        if (g.flash_attn) {
+            D3D12_COMPUTE_PIPELINE_STATE_DESC pd32 = {};
+            pd32.pRootSignature = g.root.Get();
+            pd32.CS.pShaderBytecode = kGgmlD3d12FlashAttnF32Dxil;
+            pd32.CS.BytecodeLength = kGgmlD3d12FlashAttnF32DxilSize;
+            const HRESULT hr32 =
+                g.device->CreateComputePipelineState(&pd32, IID_PPV_ARGS(&g.pso_fa_f32));
+            if (FAILED(hr32)) {
+                log_output("[xllama] d3d12: FLASH_ATTN F32 PSO unavailable: " +
+                           d3d12c::hr_message("CreateComputePipelineState", hr32) + "\n");
+                g.pso_fa_f32.Reset();
+            } else {
+                g.fa_f32_ready = true;
+            }
+        }
+            #endif
+            #ifdef XLLAMA_D3D12_HAS_FA_Q8
+        if (g.flash_attn) {
+            const auto make_fa_q8 = [&](const void* blob, std::size_t size, const char* name,
+                                        ComPtr<ID3D12PipelineState>& out) {
+                D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
+                pd.pRootSignature = g.root.Get();
+                pd.CS.pShaderBytecode = blob;
+                pd.CS.BytecodeLength = size;
+                ID3D12PipelineState* raw = nullptr;
+                const HRESULT qhr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&raw));
+                if (FAILED(qhr)) {
+                    log_output(std::string("[xllama] d3d12: FLASH_ATTN ") + name +
+                               " PSO unavailable: " +
+                               d3d12c::hr_message("CreateComputePipelineState", qhr) + "\n");
+                    return false;
+                }
+                out.Attach(raw);
+                return true;
+            };
+            g.fa_q8_ready = make_fa_q8(kGgmlD3d12FlashAttnF16Q8Dxil,
+                                       kGgmlD3d12FlashAttnF16Q8DxilSize, "q8 d64", g.pso_fa_q8);
+            g.fa_d128_q8_ready =
+                make_fa_q8(kGgmlD3d12FlashAttnF16D128Q8Dxil, kGgmlD3d12FlashAttnF16D128Q8DxilSize,
+                           "q8 d128", g.pso_fa_d128_q8);
+        }
+            #endif
+            #ifdef XLLAMA_D3D12_HAS_FA_SPLIT
+        if (g.fa_split) {
+            std::string perr;
+            g.fa_partial = d3d12c::create_buffer(
+                g.device.Get(), 16ull * 32ull * 130ull * 4ull, D3D12_HEAP_TYPE_DEFAULT,
+                D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                "fa_partial", &perr);
+            g.fa_split_ready = static_cast<bool>(g.fa_partial);
+            if (g.fa_split_ready)
+                g.fa_partial_va = g.fa_partial->GetGPUVirtualAddress();
+            else
+                log_output("[xllama] d3d12: FA split partial buffer unavailable: " + perr + "\n");
+        }
+            #endif
+    }
+        #else
     if (g.flash_attn)
         log_output("[xllama] d3d12: FLASH_ATTN blob absent; knob ignored\n");
     g.flash_attn = false;
-    #endif
-log_output(std::string("[xllama] d3d12: flash_attn=") + (g.flash_attn ? "1" : "0") +
-           " fa_ready=" + (g.fa_ready ? "1" : "0") + " fa128=" + (g.fa_d128_ready ? "1" : "0") +
-           " fa32=" + (g.fa_f32_ready ? "1" : "0") + " fa_gqa_vec=" + (g.fa_gqa_vec ? "1" : "0") +
-           "\n");
-    #ifdef XLLAMA_D3D12_HAS_KV_OPS
-if (g.kv_ops) {
-    const auto make_kv_pso = [&](const void* blob, std::size_t size, const char* name,
-                                 ComPtr<ID3D12PipelineState>& out) {
-        D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
-        pd.pRootSignature = g.root.Get();
-        pd.CS.pShaderBytecode = blob;
-        pd.CS.BytecodeLength = size;
-        ID3D12PipelineState* raw = nullptr;
-        const HRESULT khr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&raw));
-        if (FAILED(khr)) {
-            log_output(std::string("[xllama] d3d12: KV PSO ") + name + " unavailable: " +
-                       d3d12c::hr_message("CreateComputePipelineState", khr) + "\n");
-            return false;
-        }
-        out.Attach(raw);
-        return true;
-    };
-    const bool sr = make_kv_pso(kGgmlD3d12SetRowsF32F16Dxil, kGgmlD3d12SetRowsF32F16DxilSize,
-                                "set_rows", g.pso_set_rows);
-    const bool cp = make_kv_pso(kGgmlD3d12CopyStridedF32Dxil, kGgmlD3d12CopyStridedF32DxilSize,
-                                "copy_strided", g.pso_copy_strided);
-    const bool cc =
-        make_kv_pso(kGgmlD3d12ConcatF32Dxil, kGgmlD3d12ConcatF32DxilSize, "concat", g.pso_concat);
-    g.kv_ops_ready = sr && cp && cc;
-        #ifdef XLLAMA_D3D12_HAS_SET_ROWS_Q8
-    g.set_rows_q8_ready = make_kv_pso(kGgmlD3d12SetRowsF32Q80Dxil, kGgmlD3d12SetRowsF32Q80DxilSize,
-                                      "set_rows_q8_0", g.pso_set_rows_q8);
         #endif
-        #ifdef XLLAMA_D3D12_HAS_COPY3D
-    g.copy3d_ready = make_kv_pso(kGgmlD3d12CopyStrided3dF32Dxil, kGgmlD3d12CopyStrided3dF32DxilSize,
-                                 "copy_strided3d", g.pso_copy_strided3d);
-        #endif
-}
-    #else
+    log_output(std::string("[xllama] d3d12: flash_attn=") + (g.flash_attn ? "1" : "0") +
+               " fa_ready=" + (g.fa_ready ? "1" : "0") + " fa128=" + (g.fa_d128_ready ? "1" : "0") +
+               " fa32=" + (g.fa_f32_ready ? "1" : "0") +
+               " fa_gqa_vec=" + (g.fa_gqa_vec ? "1" : "0") + "\n");
+        #ifdef XLLAMA_D3D12_HAS_KV_OPS
+    if (g.kv_ops) {
+        const auto make_kv_pso = [&](const void* blob, std::size_t size, const char* name,
+                                     ComPtr<ID3D12PipelineState>& out) {
+            D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
+            pd.pRootSignature = g.root.Get();
+            pd.CS.pShaderBytecode = blob;
+            pd.CS.BytecodeLength = size;
+            ID3D12PipelineState* raw = nullptr;
+            const HRESULT khr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&raw));
+            if (FAILED(khr)) {
+                log_output(std::string("[xllama] d3d12: KV PSO ") + name + " unavailable: " +
+                           d3d12c::hr_message("CreateComputePipelineState", khr) + "\n");
+                return false;
+            }
+            out.Attach(raw);
+            return true;
+        };
+        const bool sr = make_kv_pso(kGgmlD3d12SetRowsF32F16Dxil, kGgmlD3d12SetRowsF32F16DxilSize,
+                                    "set_rows", g.pso_set_rows);
+        const bool cp = make_kv_pso(kGgmlD3d12CopyStridedF32Dxil, kGgmlD3d12CopyStridedF32DxilSize,
+                                    "copy_strided", g.pso_copy_strided);
+        const bool cc = make_kv_pso(kGgmlD3d12ConcatF32Dxil, kGgmlD3d12ConcatF32DxilSize, "concat",
+                                    g.pso_concat);
+        g.kv_ops_ready = sr && cp && cc;
+            #ifdef XLLAMA_D3D12_HAS_SET_ROWS_Q8
+        g.set_rows_q8_ready =
+            make_kv_pso(kGgmlD3d12SetRowsF32Q80Dxil, kGgmlD3d12SetRowsF32Q80DxilSize,
+                        "set_rows_q8_0", g.pso_set_rows_q8);
+            #endif
+            #ifdef XLLAMA_D3D12_HAS_COPY3D
+        g.copy3d_ready =
+            make_kv_pso(kGgmlD3d12CopyStrided3dF32Dxil, kGgmlD3d12CopyStrided3dF32DxilSize,
+                        "copy_strided3d", g.pso_copy_strided3d);
+            #endif
+    }
+        #else
     if (g.kv_ops)
         log_output("[xllama] d3d12: KV op blobs absent; knob ignored\n");
     g.kv_ops = false;
-    #endif
-log_output(std::string("[xllama] d3d12: kv_ops=") + (g.kv_ops ? "1" : "0") +
-           " kv_ready=" + (g.kv_ops_ready ? "1" : "0") + " copy3d=" + (g.copy3d_ready ? "1" : "0") +
-           " attn32=" + (g.attn_f32_ready ? "1" : "0") + " im2col=" + (g.im2col_ready ? "1" : "0") +
-           " attn_cpu=" + (g.vision_attn_cpu ? "1" : "0") +
-           " norm_cpu=" + (g.vision_norm_cpu ? "1" : "0") + "\n");
-    #ifdef XLLAMA_D3D12_HAS_SHORTCONV_FUSED
-if (g.shortconv_fused && g.kv_ops_ready && g.ssmconv) {
-    const auto make_sc_pso = [&](const void* blob, std::size_t size, const char* name,
-                                 ComPtr<ID3D12PipelineState>& out) {
-        D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
-        pd.pRootSignature = g.root.Get();
-        pd.CS.pShaderBytecode = blob;
-        pd.CS.BytecodeLength = size;
-        const HRESULT shr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&out));
-        if (FAILED(shr)) {
-            log_output(std::string("[xllama] d3d12: shortconv PSO ") + name + " unavailable: " +
-                       d3d12c::hr_message("CreateComputePipelineState", shr) + "\n");
-            out.Reset();
-            return false;
-        }
-        return true;
-    };
-    const bool fc =
-        make_sc_pso(kGgmlD3d12ShortconvFusedF32Dxil, kGgmlD3d12ShortconvFusedF32DxilSize, "fused",
-                    g.pso_shortconv_fused);
-    const bool st =
-        make_sc_pso(kGgmlD3d12ShortconvStateF32Dxil, kGgmlD3d12ShortconvStateF32DxilSize, "state",
-                    g.pso_shortconv_state);
-    g.shortconv_fused_ready = fc && st;
-} else if (g.shortconv_fused) {
-    log_output("[xllama] d3d12: shortconv fuse needs d3d12-kv-ops.txt=1 and "
-               "d3d12-ssmconv.txt=1\n");
-    g.shortconv_fused = false;
-}
-    #else
+        #endif
+    log_output(
+        std::string("[xllama] d3d12: kv_ops=") + (g.kv_ops ? "1" : "0") +
+        " kv_ready=" + (g.kv_ops_ready ? "1" : "0") + " copy3d=" + (g.copy3d_ready ? "1" : "0") +
+        " attn32=" + (g.attn_f32_ready ? "1" : "0") + " im2col=" + (g.im2col_ready ? "1" : "0") +
+        " attn_cpu=" + (g.vision_attn_cpu ? "1" : "0") +
+        " norm_cpu=" + (g.vision_norm_cpu ? "1" : "0") + "\n");
+        #ifdef XLLAMA_D3D12_HAS_SHORTCONV_FUSED
+    if (g.shortconv_fused && g.kv_ops_ready && g.ssmconv) {
+        const auto make_sc_pso = [&](const void* blob, std::size_t size, const char* name,
+                                     ComPtr<ID3D12PipelineState>& out) {
+            D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
+            pd.pRootSignature = g.root.Get();
+            pd.CS.pShaderBytecode = blob;
+            pd.CS.BytecodeLength = size;
+            const HRESULT shr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&out));
+            if (FAILED(shr)) {
+                log_output(std::string("[xllama] d3d12: shortconv PSO ") + name + " unavailable: " +
+                           d3d12c::hr_message("CreateComputePipelineState", shr) + "\n");
+                out.Reset();
+                return false;
+            }
+            return true;
+        };
+        const bool fc =
+            make_sc_pso(kGgmlD3d12ShortconvFusedF32Dxil, kGgmlD3d12ShortconvFusedF32DxilSize,
+                        "fused", g.pso_shortconv_fused);
+        const bool st =
+            make_sc_pso(kGgmlD3d12ShortconvStateF32Dxil, kGgmlD3d12ShortconvStateF32DxilSize,
+                        "state", g.pso_shortconv_state);
+        g.shortconv_fused_ready = fc && st;
+    } else if (g.shortconv_fused) {
+        log_output("[xllama] d3d12: shortconv fuse needs d3d12-kv-ops.txt=1 and "
+                   "d3d12-ssmconv.txt=1\n");
+        g.shortconv_fused = false;
+    }
+        #else
     if (g.shortconv_fused)
         log_output("[xllama] d3d12: shortconv blobs absent; knob ignored\n");
     g.shortconv_fused = false;
-    #endif
-log_output(std::string("[xllama] d3d12: shortconv_fused=") + (g.shortconv_fused ? "1" : "0") +
-           " ready=" + (g.shortconv_fused_ready ? "1" : "0") + "\n");
-{
-    D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
-    pd.pRootSignature = g.root.Get();
-    pd.CS.pShaderBytecode = kGgmlD3d12GetRowsQ6KDxil;
-    pd.CS.BytecodeLength = kGgmlD3d12GetRowsQ6KDxilSize;
-    hr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&g.pso_get_rows));
-    if (FAILED(hr)) {
-        err = d3d12c::hr_message("CreateComputePipelineState", hr);
-        return false;
-    }
-}
-{
-    #ifdef XLLAMA_D3D12_HAS_GET_ROWS_F32
+        #endif
+    log_output(std::string("[xllama] d3d12: shortconv_fused=") + (g.shortconv_fused ? "1" : "0") +
+               " ready=" + (g.shortconv_fused_ready ? "1" : "0") + "\n");
     {
-        D3D12_COMPUTE_PIPELINE_STATE_DESC f32pd = {};
-        f32pd.pRootSignature = g.root.Get();
-        f32pd.CS.pShaderBytecode = kGgmlD3d12GetRowsF32Dxil;
-        f32pd.CS.BytecodeLength = kGgmlD3d12GetRowsF32DxilSize;
-        const HRESULT f32hr =
-            g.device->CreateComputePipelineState(&f32pd, IID_PPV_ARGS(&g.pso_get_rows_f32));
-        if (FAILED(f32hr)) {
-            log_output("[xllama] d3d12: GET_ROWS F32 PSO unavailable: " +
-                       d3d12c::hr_message("CreateComputePipelineState", f32hr) + "\n");
-            g.pso_get_rows_f32.Reset();
-        } else {
-            g.get_rows_f32_ready = true;
-        }
-    }
-    #endif
-    D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
-    pd.pRootSignature = g.root.Get();
-    pd.CS.pShaderBytecode = kGgmlD3d12GetRowsQ8_0Dxil;
-    pd.CS.BytecodeLength = kGgmlD3d12GetRowsQ8_0DxilSize;
-    hr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&g.pso_get_rows_q8_0));
-    if (FAILED(hr)) {
-        err = d3d12c::hr_message("CreateComputePipelineState", hr);
-        return false;
-    }
-}
-g.bias_add = d3d12_flag_enabled(read_local_text("d3d12-bias-add.txt"));
-if (g.bias_add) {
-    D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
-    pd.pRootSignature = g.root.Get();
-    pd.CS.pShaderBytecode = kGgmlD3d12AddBiasF32Dxil;
-    pd.CS.BytecodeLength = kGgmlD3d12AddBiasF32DxilSize;
-    hr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&g.pso_add_bias));
-    if (FAILED(hr)) {
-        log_output("[xllama] d3d12: bias ADD unavailable: " +
-                   d3d12c::hr_message("CreateComputePipelineState", hr) + "\n");
-        g.bias_add = false;
-    }
-}
-log_output(std::string("[xllama] d3d12: bias_add=") + (g.bias_add ? "1" : "0") + "\n");
-if (g.rope) { // knob read before the root signature, which it shapes
-    D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
-    pd.pRootSignature = g.root.Get();
-    pd.CS.pShaderBytecode = kGgmlD3d12RopeF32Dxil;
-    pd.CS.BytecodeLength = kGgmlD3d12RopeF32DxilSize;
-    hr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&g.pso_rope));
-    if (FAILED(hr)) {
-        log_output("[xllama] d3d12: ROPE unavailable: " +
-                   d3d12c::hr_message("CreateComputePipelineState", hr) + "\n");
-        g.rope = false;
-    }
-}
-log_output(std::string("[xllama] d3d12: rope=") + (g.rope ? "1" : "0") + "\n");
-    #ifdef XLLAMA_D3D12_HAS_ELEM
-if (g.elementwise || g.ssmconv || g.softmax || g.swiglu) {
-    const auto try_elem_pso = [&](const char* name, const void* blob, std::size_t size,
-                                  ComPtr<ID3D12PipelineState>& out) {
         D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
         pd.pRootSignature = g.root.Get();
-        pd.CS.pShaderBytecode = blob;
-        pd.CS.BytecodeLength = size;
-        const HRESULT ehr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&out));
-        if (FAILED(ehr)) {
-            log_output(std::string("[xllama] d3d12: elementwise PSO ") + name + " unavailable: " +
-                       d3d12c::hr_message("CreateComputePipelineState", ehr) + "\n");
-            out.Reset();
+        pd.CS.pShaderBytecode = kGgmlD3d12GetRowsQ6KDxil;
+        pd.CS.BytecodeLength = kGgmlD3d12GetRowsQ6KDxilSize;
+        hr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&g.pso_get_rows));
+        if (FAILED(hr)) {
+            err = d3d12c::hr_message("CreateComputePipelineState", hr);
             return false;
         }
-        return true;
-    };
-    g.rmsnorm_ready = try_elem_pso("rmsnorm", kGgmlD3d12RmsNormF32Dxil,
-                                   kGgmlD3d12RmsNormF32DxilSize, g.pso_rmsnorm);
-    g.silu_ready =
-        try_elem_pso("silu", kGgmlD3d12SiluF32Dxil, kGgmlD3d12SiluF32DxilSize, g.pso_silu);
-    g.elem_add_ready =
-        try_elem_pso("add", kGgmlD3d12AddF32Dxil, kGgmlD3d12AddF32DxilSize, g.pso_elem_add);
-    if (g.elementwise)
-        g.mul_ready =
-            try_elem_pso("mul", kGgmlD3d12MulF32Dxil, kGgmlD3d12MulF32DxilSize, g.pso_mul);
-    if (g.ssmconv)
-        g.ssmconv_ready = try_elem_pso("ssm_conv", kGgmlD3d12SsmConvF32Dxil,
-                                       kGgmlD3d12SsmConvF32DxilSize, g.pso_ssm_conv);
-        #ifdef XLLAMA_D3D12_HAS_SOFTMAX
-    if (g.softmax)
-        g.softmax_ready = try_elem_pso("softmax", kGgmlD3d12SoftmaxF32Dxil,
-                                       kGgmlD3d12SoftmaxF32DxilSize, g.pso_softmax);
-        #else
-    if (g.softmax)
-        log_output("[xllama] d3d12: softmax blob absent; knob ignored\n");
-    g.softmax = false;
-        #endif
-        #ifdef XLLAMA_D3D12_HAS_SWIGLU
-    if (g.swiglu)
-        g.swiglu_ready = try_elem_pso("swiglu", kGgmlD3d12SwigluF32Dxil,
-                                      kGgmlD3d12SwigluF32DxilSize, g.pso_swiglu);
-        #else
-    if (g.swiglu)
-        log_output("[xllama] d3d12: swiglu blob absent; knob ignored\n");
-    g.swiglu = false;
-        #endif
-}
-    #endif
-log_output(std::string("[xllama] d3d12: elementwise=") + (g.elementwise ? "1" : "0") +
-           " ssmconv=" + (g.ssmconv ? "1" : "0") + " softmax=" + (g.softmax ? "1" : "0") +
-           " rmsnorm=" + (g.rmsnorm_ready ? "1" : "0") + " silu=" + (g.silu_ready ? "1" : "0") +
-           " elem_add=" + (g.elem_add_ready ? "1" : "0") + " mul=" + (g.mul_ready ? "1" : "0") +
-           " ssm_conv=" + (g.ssmconv_ready ? "1" : "0") + " softmax=" +
-           (g.softmax_ready ? "1" : "0") + " swiglu=" + (g.swiglu_ready ? "1" : "0") + "\n");
-if (SUCCEEDED(g.queue->GetTimestampFrequency(&g.ts_freq)) && g.ts_freq > 0) {
-    D3D12_QUERY_HEAP_DESC qhd = {};
-    qhd.Type = D3D12_QUERY_HEAP_TYPE_TIMESTAMP;
-    qhd.Count = 2;
-    g.device->CreateQueryHeap(&qhd, IID_PPV_ARGS(&g.ts));
-    g.ts_rb = d3d12c::create_buffer(g.device.Get(), 256, D3D12_HEAP_TYPE_READBACK,
-                                    D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COPY_DEST,
-                                    "ts_rb", &err);
-    if (!g.ts || !g.ts_rb) {
-        g.ts.Reset();
-        g.ts_rb.Reset();
-        err.clear();
     }
-}
-g.dispatch_timing = d3d12_flag_enabled(read_local_text("d3d12-dispatch-timing.txt"));
-log_output(std::string("[xllama] d3d12: dispatch_timing=") + (g.dispatch_timing ? "1" : "0") +
-           "\n");
-g.profile = d3d12_flag_enabled(read_local_text("d3d12-backend-profile.txt"));
-g.fence_spin = !d3d12_flag_enabled(read_local_text("d3d12-fence-event.txt"));
-log_output(std::string("[xllama] d3d12: backend_profile=") + (g.profile ? "1" : "0") +
-           " fence_spin=" + (g.fence_spin ? "1" : "0") + " fence_timeout_ms=" +
-           std::to_string(g.fence_timeout_ms) + " cols2=" + (g.cols2 ? "1" : "0") + "\n");
-g.staging = d3d12c::create_buffer(g.device.Get(), kStagingBytes, D3D12_HEAP_TYPE_UPLOAD,
-                                  D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_GENERIC_READ,
-                                  "staging", &err);
-g.readback = d3d12c::create_buffer(g.device.Get(), kStagingBytes, D3D12_HEAP_TYPE_READBACK,
-                                   D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COPY_DEST,
-                                   "readback", &err);
-if (!g.staging || !g.readback)
-    return false;
-void* p = nullptr;
-if (FAILED(g.staging->Map(0, nullptr, &p)))
-    return false;
-g.staging_ptr = static_cast<std::uint8_t*>(p);
-if (FAILED(g.readback->Map(0, nullptr, &p)))
-    return false;
-g.readback_ptr = static_cast<std::uint8_t*>(p);
-return true;
+    {
+        #ifdef XLLAMA_D3D12_HAS_GET_ROWS_F32
+        {
+            D3D12_COMPUTE_PIPELINE_STATE_DESC f32pd = {};
+            f32pd.pRootSignature = g.root.Get();
+            f32pd.CS.pShaderBytecode = kGgmlD3d12GetRowsF32Dxil;
+            f32pd.CS.BytecodeLength = kGgmlD3d12GetRowsF32DxilSize;
+            const HRESULT f32hr =
+                g.device->CreateComputePipelineState(&f32pd, IID_PPV_ARGS(&g.pso_get_rows_f32));
+            if (FAILED(f32hr)) {
+                log_output("[xllama] d3d12: GET_ROWS F32 PSO unavailable: " +
+                           d3d12c::hr_message("CreateComputePipelineState", f32hr) + "\n");
+                g.pso_get_rows_f32.Reset();
+            } else {
+                g.get_rows_f32_ready = true;
+            }
+        }
+        #endif
+        D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
+        pd.pRootSignature = g.root.Get();
+        pd.CS.pShaderBytecode = kGgmlD3d12GetRowsQ8_0Dxil;
+        pd.CS.BytecodeLength = kGgmlD3d12GetRowsQ8_0DxilSize;
+        hr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&g.pso_get_rows_q8_0));
+        if (FAILED(hr)) {
+            err = d3d12c::hr_message("CreateComputePipelineState", hr);
+            return false;
+        }
+    }
+    g.bias_add = d3d12_flag_enabled(read_local_text("d3d12-bias-add.txt"));
+    if (g.bias_add) {
+        D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
+        pd.pRootSignature = g.root.Get();
+        pd.CS.pShaderBytecode = kGgmlD3d12AddBiasF32Dxil;
+        pd.CS.BytecodeLength = kGgmlD3d12AddBiasF32DxilSize;
+        hr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&g.pso_add_bias));
+        if (FAILED(hr)) {
+            log_output("[xllama] d3d12: bias ADD unavailable: " +
+                       d3d12c::hr_message("CreateComputePipelineState", hr) + "\n");
+            g.bias_add = false;
+        }
+    }
+    log_output(std::string("[xllama] d3d12: bias_add=") + (g.bias_add ? "1" : "0") + "\n");
+    if (g.rope) { // knob read before the root signature, which it shapes
+        D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
+        pd.pRootSignature = g.root.Get();
+        pd.CS.pShaderBytecode = kGgmlD3d12RopeF32Dxil;
+        pd.CS.BytecodeLength = kGgmlD3d12RopeF32DxilSize;
+        hr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&g.pso_rope));
+        if (FAILED(hr)) {
+            log_output("[xllama] d3d12: ROPE unavailable: " +
+                       d3d12c::hr_message("CreateComputePipelineState", hr) + "\n");
+            g.rope = false;
+        }
+    }
+    log_output(std::string("[xllama] d3d12: rope=") + (g.rope ? "1" : "0") + "\n");
+        #ifdef XLLAMA_D3D12_HAS_ELEM
+    if (g.elementwise || g.ssmconv || g.softmax || g.swiglu) {
+        const auto try_elem_pso = [&](const char* name, const void* blob, std::size_t size,
+                                      ComPtr<ID3D12PipelineState>& out) {
+            D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
+            pd.pRootSignature = g.root.Get();
+            pd.CS.pShaderBytecode = blob;
+            pd.CS.BytecodeLength = size;
+            const HRESULT ehr = g.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&out));
+            if (FAILED(ehr)) {
+                log_output(std::string("[xllama] d3d12: elementwise PSO ") + name +
+                           " unavailable: " +
+                           d3d12c::hr_message("CreateComputePipelineState", ehr) + "\n");
+                out.Reset();
+                return false;
+            }
+            return true;
+        };
+        g.rmsnorm_ready = try_elem_pso("rmsnorm", kGgmlD3d12RmsNormF32Dxil,
+                                       kGgmlD3d12RmsNormF32DxilSize, g.pso_rmsnorm);
+        g.silu_ready =
+            try_elem_pso("silu", kGgmlD3d12SiluF32Dxil, kGgmlD3d12SiluF32DxilSize, g.pso_silu);
+        g.elem_add_ready =
+            try_elem_pso("add", kGgmlD3d12AddF32Dxil, kGgmlD3d12AddF32DxilSize, g.pso_elem_add);
+        if (g.elementwise)
+            g.mul_ready =
+                try_elem_pso("mul", kGgmlD3d12MulF32Dxil, kGgmlD3d12MulF32DxilSize, g.pso_mul);
+        if (g.ssmconv)
+            g.ssmconv_ready = try_elem_pso("ssm_conv", kGgmlD3d12SsmConvF32Dxil,
+                                           kGgmlD3d12SsmConvF32DxilSize, g.pso_ssm_conv);
+            #ifdef XLLAMA_D3D12_HAS_SOFTMAX
+        if (g.softmax)
+            g.softmax_ready = try_elem_pso("softmax", kGgmlD3d12SoftmaxF32Dxil,
+                                           kGgmlD3d12SoftmaxF32DxilSize, g.pso_softmax);
+            #else
+        if (g.softmax)
+            log_output("[xllama] d3d12: softmax blob absent; knob ignored\n");
+        g.softmax = false;
+            #endif
+            #ifdef XLLAMA_D3D12_HAS_SWIGLU
+        if (g.swiglu)
+            g.swiglu_ready = try_elem_pso("swiglu", kGgmlD3d12SwigluF32Dxil,
+                                          kGgmlD3d12SwigluF32DxilSize, g.pso_swiglu);
+            #else
+        if (g.swiglu)
+            log_output("[xllama] d3d12: swiglu blob absent; knob ignored\n");
+        g.swiglu = false;
+            #endif
+    }
+        #endif
+    log_output(std::string("[xllama] d3d12: elementwise=") + (g.elementwise ? "1" : "0") +
+               " ssmconv=" + (g.ssmconv ? "1" : "0") + " softmax=" + (g.softmax ? "1" : "0") +
+               " rmsnorm=" + (g.rmsnorm_ready ? "1" : "0") + " silu=" + (g.silu_ready ? "1" : "0") +
+               " elem_add=" + (g.elem_add_ready ? "1" : "0") + " mul=" + (g.mul_ready ? "1" : "0") +
+               " ssm_conv=" + (g.ssmconv_ready ? "1" : "0") + " softmax=" +
+               (g.softmax_ready ? "1" : "0") + " swiglu=" + (g.swiglu_ready ? "1" : "0") + "\n");
+    if (SUCCEEDED(g.queue->GetTimestampFrequency(&g.ts_freq)) && g.ts_freq > 0) {
+        D3D12_QUERY_HEAP_DESC qhd = {};
+        qhd.Type = D3D12_QUERY_HEAP_TYPE_TIMESTAMP;
+        qhd.Count = 2;
+        g.device->CreateQueryHeap(&qhd, IID_PPV_ARGS(&g.ts));
+        g.ts_rb = d3d12c::create_buffer(g.device.Get(), 256, D3D12_HEAP_TYPE_READBACK,
+                                        D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COPY_DEST,
+                                        "ts_rb", &err);
+        if (!g.ts || !g.ts_rb) {
+            g.ts.Reset();
+            g.ts_rb.Reset();
+            err.clear();
+        }
+    }
+    g.dispatch_timing = d3d12_flag_enabled(read_local_text("d3d12-dispatch-timing.txt"));
+    log_output(std::string("[xllama] d3d12: dispatch_timing=") + (g.dispatch_timing ? "1" : "0") +
+               "\n");
+    g.profile = d3d12_flag_enabled(read_local_text("d3d12-backend-profile.txt"));
+    g.fence_spin = !d3d12_flag_enabled(read_local_text("d3d12-fence-event.txt"));
+    log_output(std::string("[xllama] d3d12: backend_profile=") + (g.profile ? "1" : "0") +
+               " fence_spin=" + (g.fence_spin ? "1" : "0") + " fence_timeout_ms=" +
+               std::to_string(g.fence_timeout_ms) + " cols2=" + (g.cols2 ? "1" : "0") + "\n");
+    g.staging = d3d12c::create_buffer(g.device.Get(), kStagingBytes, D3D12_HEAP_TYPE_UPLOAD,
+                                      D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_GENERIC_READ,
+                                      "staging", &err);
+    g.readback = d3d12c::create_buffer(g.device.Get(), kStagingBytes, D3D12_HEAP_TYPE_READBACK,
+                                       D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COPY_DEST,
+                                       "readback", &err);
+    if (!g.staging || !g.readback)
+        return false;
+    void* p = nullptr;
+    if (FAILED(g.staging->Map(0, nullptr, &p)))
+        return false;
+    g.staging_ptr = static_cast<std::uint8_t*>(p);
+    if (FAILED(g.readback->Map(0, nullptr, &p)))
+        return false;
+    g.readback_ptr = static_cast<std::uint8_t*>(p);
+    return true;
 }
 
 Gpu& gpu() {
@@ -3213,9 +3228,9 @@ int32_t xllama_argmax(const float* logits, int32_t n) {
     }
     static ID3D12PipelineState* pso = nullptr;
     if (!pso) {
-    #ifdef XLLAMA_D3D12_HAS_ARGMAX
+        #ifdef XLLAMA_D3D12_HAS_ARGMAX
         pso = create_raw_pso(g, kGgmlD3d12ArgmaxF32Dxil, kGgmlD3d12ArgmaxF32DxilSize);
-    #endif
+        #endif
     }
     if (!pso)
         return -1;
@@ -3225,11 +3240,11 @@ int32_t xllama_argmax(const float* logits, int32_t n) {
     const bool use_partial = g.lmhead_partial_valid && g.lmhead_partial_n == n &&
                              g.lmhead_partial_va != 0 && g.partial_param >= 0;
     static ID3D12PipelineState* pso_partial = nullptr;
-    #ifdef XLLAMA_D3D12_HAS_ARGMAX_PARTIAL
+        #ifdef XLLAMA_D3D12_HAS_ARGMAX_PARTIAL
     if (use_partial && !pso_partial)
         pso_partial =
             create_raw_pso(g, kGgmlD3d12ArgmaxPartialDxil, kGgmlD3d12ArgmaxPartialDxilSize);
-    #endif
+        #endif
     const bool fast_partial = use_partial && pso_partial != nullptr;
     if (fast_partial)
         g.lmhead_partial_valid = false; // consumed below, whatever the outcome
@@ -3557,6 +3572,7 @@ struct Op {
     bool fa_split = false;
     // GQA variant: gid.x is the KV head and each group serves RATIO Q heads.
     bool fa_gqa = false;
+    // PV float4 variant (N > 1 only): same dispatch as generic, vec4 PSO.
     std::uint32_t fa_splits = 0;
     // elem 16: b is a per-token [1,1,N] scale (Ministral inp_attn_scale).
     bool bcast_tok = false;
@@ -4020,7 +4036,7 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops) {
                         const bool f32kv = kvt == GGML_TYPE_F32;
                         const bool q8kv = kvt == GGML_TYPE_Q8_0;
                         if (q8kv) {
-    #ifdef XLLAMA_D3D12_HAS_FA_Q8
+        #ifdef XLLAMA_D3D12_HAS_FA_Q8
                             static ID3D12PipelineState* fa_q8_raw[2] = {};
                             const int idx = op.fa_c[4] == 128u ? 1 : 0;
                             if (!fa_q8_raw[idx]) {
@@ -4036,19 +4052,19 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops) {
                                 return;
                             }
                             cl->SetPipelineState(fa_q8_raw[idx]);
-    #else
+        #else
                             missing_pso = true;
                             return;
-    #endif
-                        } else if (op.fa_gqa) {
-    #ifdef XLLAMA_D3D12_HAS_FA_GQA
-                            static ID3D12PipelineState* fa_gqa_raw[2] = {};
-        #ifdef XLLAMA_D3D12_HAS_FA_GQA_VEC
-                            static ID3D12PipelineState* fa_gqa_vec_raw[2] = {};
         #endif
+                        } else if (op.fa_gqa) {
+        #ifdef XLLAMA_D3D12_HAS_FA_GQA
+                            static ID3D12PipelineState* fa_gqa_raw[2] = {};
+            #ifdef XLLAMA_D3D12_HAS_FA_GQA_VEC
+                            static ID3D12PipelineState* fa_gqa_vec_raw[2] = {};
+            #endif
                             const int gidx = op.fa_c[4] == 128u ? 1 : 0;
                             bool bound = false;
-        #ifdef XLLAMA_D3D12_HAS_FA_GQA_VEC
+            #ifdef XLLAMA_D3D12_HAS_FA_GQA_VEC
                             // Decode-only vec sibling (PerfGPU2 0005):
                             // op.fa_gqa already implies N == 1 (planner
                             // split_ok requires node->ne[2] == 1); fa_c[1]
@@ -4072,7 +4088,7 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops) {
                                     bound = true;
                                 }
                             }
-        #endif
+            #endif
                             if (!bound) {
                                 if (!fa_gqa_raw[gidx]) {
                                     const void* blob = gidx ? static_cast<const void*>(
@@ -4090,12 +4106,12 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops) {
                                 }
                                 cl->SetPipelineState(fa_gqa_raw[gidx]);
                             }
-    #else
+        #else
                             missing_pso = true;
                             return;
-    #endif
+        #endif
                         } else if (op.fa_split) {
-    #ifdef XLLAMA_D3D12_HAS_FA_SPLIT
+        #ifdef XLLAMA_D3D12_HAS_FA_SPLIT
                             const int sidx = op.fa_c[4] == 128u ? 1 : 0;
                             if (!fa_split_raw[sidx]) {
                                 const void* blob = sidx ? static_cast<const void*>(
@@ -4112,10 +4128,10 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops) {
                                 return;
                             }
                             cl->SetPipelineState(fa_split_raw[sidx]);
-    #else
+        #else
                             missing_pso = true;
                             return;
-    #endif
+        #endif
                         } else {
                             cl->SetPipelineState(
                                 op.fa_c[4] == 128u
@@ -4124,7 +4140,7 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops) {
                         }
                     } else if (op.elem == 9) {
                         if (node->type == GGML_TYPE_Q8_0) {
-    #ifdef XLLAMA_D3D12_HAS_SET_ROWS_Q8
+        #ifdef XLLAMA_D3D12_HAS_SET_ROWS_Q8
                             static ID3D12PipelineState* sr_q8_raw = nullptr;
                             if (!sr_q8_raw)
                                 sr_q8_raw = create_raw_pso(g, kGgmlD3d12SetRowsF32Q80Dxil,
@@ -4134,10 +4150,10 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops) {
                                 return;
                             }
                             cl->SetPipelineState(sr_q8_raw);
-    #else
+        #else
                             missing_pso = true;
                             return;
-    #endif
+        #endif
                         } else {
                             cl->SetPipelineState(g.pso_set_rows.Get());
                         }
@@ -4308,7 +4324,7 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops) {
                         cl->Dispatch(static_cast<UINT>((op.total + 255) / 256), 1, 1);
                     else if (op.elem == 8) {
                         if (op.fa_split || op.fa_gqa) {
-    #if defined(XLLAMA_D3D12_HAS_FA_SPLIT) && defined(XLLAMA_D3D12_HAS_FA_GQA)
+        #if defined(XLLAMA_D3D12_HAS_FA_SPLIT) && defined(XLLAMA_D3D12_HAS_FA_GQA)
                             if (!fa_split_raw[2])
                                 fa_split_raw[2] = create_raw_pso(g, kGgmlD3d12FlashAttnReduceDxil,
                                                                  kGgmlD3d12FlashAttnReduceDxilSize);
@@ -4333,10 +4349,10 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops) {
                             cl->Dispatch(op.sc_t, 1, 1);
                             cl->ResourceBarrier(1, &uav);
                             after_dispatch();
-    #else
+        #else
                             missing_pso = true;
                             return;
-    #endif
+        #endif
                             (void)fa_split_raw;
                         } else {
                             cl->Dispatch(op.sc_t, static_cast<UINT>((op.sc_e + 15) / 16), 1);
@@ -4492,7 +4508,6 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops) {
                                                      : 0), // pad0 = ncols for cols2
                                        0};
                 const bool fx_q4k = fx && w->type == GGML_TYPE_Q4_K;
-                // or PSO creation failure => shipping idx 4, no rebuild.
                 bool lmhead_sel = false; // set in the Q6_K f32x branch below
                 if (fx) {
                     // F32X: x_stride is bytes. The q4_0 MMV loops 256-element
@@ -4560,8 +4575,8 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops) {
                     }
                     cl->SetPipelineState(epi_pso);
                 } else if (op.gateup) {
-                    // A5: gateup handles paired nodes here (planner only pairs
-                    // with a ready gateup PSO).
+                    // A5: gateup wins over the regpipe variant for paired
+                    // nodes (planner only pairs with a ready gateup PSO).
                     ID3D12PipelineState* gu_pso = nullptr;
                     const int gu_idx = fx_gemm ? 9 : (wide ? 8 : 7);
                     if (g.t1_param < 0 || !raw_f32x_pso(g, GGML_TYPE_Q4_K, gu_idx, &gu_pso)) {
@@ -4578,7 +4593,8 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops) {
                                         : fx_cols == 64 ? 4
                                                         : wide;
                         ID3D12PipelineState* pso = nullptr;
-                        if (!raw_f32x_pso(g, GGML_TYPE_Q4_K, idx, &pso)) {
+                        bool pso_ok = raw_f32x_pso(g, GGML_TYPE_Q4_K, idx, &pso);
+                        if (!pso_ok) {
                             missing_pso = true;
                             return;
                         }
@@ -5034,7 +5050,7 @@ ggml_status backend_graph_compute(ggml_backend_t, ggml_cgraph* cgraph) {
     // the master knob, MMV arm only for ncols==1 under the decode sub-knob;
     // a ready gateup PSO for the geometry; and the unfused swiglu elem PSO
     // exists, so rollback (knobs off) always has its exact current path.
-    // A paired gate also wins over the other GEMM variants (dispatch checks
+    // A paired gate also wins over the regpipe GEMM variant (dispatch checks
     // gateup first); unpaired matmuls are untouched.
     struct GateupPair {
         const ggml_tensor* glu;
@@ -5614,9 +5630,9 @@ ggml_status backend_graph_compute(ggml_backend_t, ggml_cgraph* cgraph) {
                                       q->ne[2] <= 32 && (q->ne[0] == 64 || q->ne[0] == 128) &&
                                       k->ne[1] >= 512 && mask != nullptr;
                 bool gqa_ok = false;
-    #ifdef XLLAMA_D3D12_HAS_FA_GQA
+        #ifdef XLLAMA_D3D12_HAS_FA_GQA
                 gqa_ok = split_ok && k->ne[2] > 0 && q->ne[2] == k->ne[2] * 4 && k->ne[1] >= 1024;
-    #endif
+        #endif
                 o.fa_gqa = gqa_ok;
                 o.fa_split = split_ok && !gqa_ok;
                 o.fa_splits =
@@ -8063,6 +8079,10 @@ void run_d3d12_selftest(std::vector<D3d12SelftestRow>* out) {
         {GGML_TYPE_Q6_K, "q6_k", 3072, 9216, 31},
         // ncols >= kD3d12GemmTile (64) takes the tiled GEMM shader.
         {GGML_TYPE_Q4_K, "q4_k", 3072, 3072, 64},
+        // a1 porteiro shapes: FFN matmuls at the 64-col tile.
+        // Knob off measures shipping; on measures the variant here.
+        {GGML_TYPE_Q4_K, "q4_k", 9216, 3072, 64},
+        {GGML_TYPE_Q4_K, "q4_k", 3072, 9216, 64},
         // Prefill ubatch 256 in the production Ministral shapes (tile-64 GEMM):
         // QKV/O 3072x3072, gate/up 9216x3072, down 3072x9216.
         {GGML_TYPE_Q4_K, "q4_k", 3072, 3072, 256},
@@ -8157,6 +8177,6 @@ void run_d3d12_selftest(std::vector<D3d12SelftestRow>* out) {
 
 } // namespace xllama
 
-#endif // _WIN32
+    #endif // _WIN32
 
 #endif // XLLAMA_USE_LLAMA
