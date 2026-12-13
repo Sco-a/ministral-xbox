@@ -2275,7 +2275,7 @@ bool init_gpu(Gpu& g) {
             raw_f32x_pso(g, GGML_TYPE_Q8_0, i, &p);
         }
             #ifdef XLLAMA_D3D12_HAS_GEMM_DXC
-        if (g.gemm_dxc && g.shader_model >= 0x60) {
+        if (g.gemm_dxc) { // empirical: reported SM is 5.1 here; PSO failure falls back
             ID3D12PipelineState* p = nullptr;
             raw_f32x_pso(g, GGML_TYPE_Q4_K, 6, &p); // failure falls back at selection
         }
@@ -4281,10 +4281,11 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops) {
                         bool got = false;
         #ifdef XLLAMA_D3D12_HAS_GEMM_DXC
                         // DXIL experiment (d3d12-gemm-dxc.txt): same source
-                        // at cs_6_0/-O3. Attempted only where the driver
-                        // reported SM >= 6.0; any failure (old driver,
-                        // rejected DXIL) falls back to the FXC blob below.
-                        if (g.gemm_dxc && fx_cols == 64 && g.shader_model >= 0x60)
+                        // at cs_6_0/-O3. The feature query reports SM 5.1 on
+                        // this device, so attempt creation empirically; any
+                        // failure (old driver, rejected DXIL) falls back to
+                        // the FXC blob below.
+                        if (g.gemm_dxc && fx_cols == 64) // empirical bypass: see init note
                             got = raw_f32x_pso(g, GGML_TYPE_Q4_K, 6, &pso);
         #endif
                         if (!got && !raw_f32x_pso(g, GGML_TYPE_Q4_K, idx, &pso)) {
