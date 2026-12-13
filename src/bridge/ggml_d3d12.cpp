@@ -4309,8 +4309,9 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops) {
                                                    (w->ne[0] == 9216 && w->ne[1] == 3072);
                             const std::int64_t wave_groups =
                                 ((w->ne[1] + 63) / 64) * ((node->ne[1] + 63) / 64);
-                            if (g.gemm_wave && ffn_shape && fx_cols == 64 && wave_groups >= 192 &&
-                                g.shader_model >= 0x60) {
+                            if (g.gemm_wave && ffn_shape && fx_cols == 64 &&
+                                wave_groups >= 192) { // empirical: SM report is 5.1 here; PSO
+                                                      // failure falls back
                                 got = raw_f32x_pso(g, GGML_TYPE_Q4_K, 7, &pso);
                                 if (!got) {
                                     static bool wave_logged = false;
