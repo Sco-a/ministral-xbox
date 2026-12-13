@@ -83,3 +83,11 @@ PerfGPU2 stack above is unchanged. No bit-exact lever found in this
 round moves prefill materially toward 140 tok/s; the shipping GEMM
 kernel remains the fastest measured variant on this
 compiler/hardware pair.
+
+DXC experiment (same round): the One S driver accepts DXIL cs_6_0
+blobs (PSO creation succeeds despite `D3D12_FEATURE_SHADER_MODEL`
+reporting 5.1), but DXC `-O3` codegen ties FXC on both the GEMM
+(prefill 92.04 vs 92.18 tok/s) and the MMV kernels (decode null,
+selftest packed within noise). Compiler swap reverted; the final
+installed package is the PerfGPU2 stack above (prefill spot-check
+92.2 tok/s, chat verified).
