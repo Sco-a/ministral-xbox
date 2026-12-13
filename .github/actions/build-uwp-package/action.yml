@@ -123,6 +123,7 @@ runs:
         SCCACHE_BASEDIRS: ${{ github.workspace }}
         XLLAMA_CCACHE_CL_DIR: ${{ runner.temp }}\sccache-cl
         XLLAMA_DXIL_CACHED: ${{ steps.dxil-cache.outputs.cache-hit == 'true' && '1' || '0' }}
+        XLLAMA_DXC_EXPERIMENT: ${{ vars.XLLAMA_DXC_EXPERIMENT || '0' }}
       run: |
         $buildArgs = @{
           Configuration = 'Release'
