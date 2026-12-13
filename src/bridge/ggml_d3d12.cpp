@@ -1136,6 +1136,16 @@ void run_d3d12_selftest(std::vector<D3d12SelftestRow>* out) {
             #include "ggml_d3d12_mmv_q6_k_f32x_t128_dxil.h"
             #include "ggml_d3d12_mmv_q6_k_f32x_t64_dxil.h"
         #endif
+  // DXC/DXIL blobs (cs_6_0): independent guards, absence leaves
+        // the FXC GEMM as the only path.
+        #if __has_include("ggml_d3d12_gemm_q4_k_f32x_dxc_dxil.h")
+            #define XLLAMA_D3D12_HAS_GEMM_DXC 1
+            #include "ggml_d3d12_gemm_q4_k_f32x_dxc_dxil.h"
+        #endif
+        #if __has_include("ggml_d3d12_gemm_q4_k_wave_dxil.h")
+            #define XLLAMA_D3D12_HAS_GEMM_WAVE 1
+            #include "ggml_d3d12_gemm_q4_k_wave_dxil.h"
+        #endif
         #include "xllama/d3d12_dyn.h"
         #include "xllama/local_knob.h"
         #include "xllama/platform.h"
@@ -1189,6 +1199,8 @@ struct Gpu {
     // Tiled Q4_K GEMM (d3d12-gemm.txt); mutually exclusive with cols2.
     ComPtr<ID3D12PipelineState> pso_gemm_q4k;
     bool gemm = false, gemm_ready = false;
+    bool gemm_dxc = false;  // d3d12-gemm-dxc.txt: DXIL GEMM experiment (SM>=6 only)
+    bool gemm_wave = false; // d3d12-gemm-wave.txt: warp-tile wave-intrinsics GEMM, FFN shapes
     // Q4_0 F32X: X is read as raw F32 from u1; no CPU q8 quantization.
     ComPtr<ID3D12PipelineState> pso_gemm_q40_f32x, pso_mmv_q40_f32x[2];
     ComPtr<ID3D12PipelineState> pso_gemm_q4k_f32x, pso_mmv_q4k_f32x[2];
@@ -1423,9 +1435,9 @@ ID3D12PipelineState* create_raw_pso(Gpu& g, const void* blob, std::size_t size) 
 }
 
         #ifdef XLLAMA_D3D12_HAS_F32X
-// Index: 0 mmv64, 1 mmv128, 2 n8, 3 n16, 4 gemm64.
+// Index: 0 mmv64, 1 mmv128, 2 n8, 3 n16, 4 gemm64, 5 n32, 6 gemm64-dxc, 7 gemm-wave (Q4_K only).
 ID3D12PipelineState** raw_f32x_cache(ggml_type type) {
-    static ID3D12PipelineState* q4k[6] = {};
+    static ID3D12PipelineState* q4k[8] = {};
     static ID3D12PipelineState* q6k[6] = {};
     static ID3D12PipelineState* q80[6] = {};
     static ID3D12PipelineState* f16[6] = {};
@@ -1470,6 +1482,18 @@ bool raw_f32x_pso(Gpu& g, ggml_type type, int idx, ID3D12PipelineState** out) {
         case 5:
             blob = kGgmlD3d12GemmQ4KF32xN32Dxil;
             size = kGgmlD3d12GemmQ4KF32xN32DxilSize;
+            break;
+        case 6:
+            #ifdef XLLAMA_D3D12_HAS_GEMM_DXC
+            blob = kGgmlD3d12GemmQ4KF32xDxcDxil;
+            size = kGgmlD3d12GemmQ4KF32xDxcDxilSize;
+            #endif
+            break;
+        case 7:
+            #ifdef XLLAMA_D3D12_HAS_GEMM_WAVE
+            blob = kGgmlD3d12GemmQ4KWaveDxil;
+            size = kGgmlD3d12GemmQ4KWaveDxilSize;
+            #endif
             break;
         default:
             blob = kGgmlD3d12GemmQ4KF32xDxil;
@@ -2010,6 +2034,9 @@ bool init_gpu(Gpu& g) {
     g.cols2 = false;
         #endif
     g.gemm = d3d12_flag_enabled(read_local_text("d3d12-gemm.txt"));
+    // Opt-in puro: knob ausente = OFF (sem o padrao empty()|| dos vecs).
+    g.gemm_dxc = d3d12_flag_enabled(read_local_text("d3d12-gemm-dxc.txt"));
+    g.gemm_wave = d3d12_flag_enabled(read_local_text("d3d12-gemm-wave.txt"));
         #ifdef XLLAMA_D3D12_HAS_GEMM
     if (g.gemm) {
         D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
@@ -2260,6 +2287,18 @@ bool init_gpu(Gpu& g) {
             raw_f32x_pso(g, GGML_TYPE_Q6_K, i, &p);
             raw_f32x_pso(g, GGML_TYPE_Q8_0, i, &p);
         }
+            #ifdef XLLAMA_D3D12_HAS_GEMM_DXC
+        if (g.gemm_dxc && g.shader_model >= 0x60) {
+            ID3D12PipelineState* p = nullptr;
+            raw_f32x_pso(g, GGML_TYPE_Q4_K, 6, &p); // failure falls back at selection
+        }
+            #endif
+            #ifdef XLLAMA_D3D12_HAS_GEMM_WAVE
+        if (g.gemm_wave && g.shader_model >= 0x60) {
+            ID3D12PipelineState* p = nullptr;
+            raw_f32x_pso(g, GGML_TYPE_Q4_K, 7, &p); // failure falls back at selection
+        }
+            #endif
         for (int i : {0, 1, 4}) {
             ID3D12PipelineState* p = nullptr;
             raw_f32x_pso(g, GGML_TYPE_F16, i, &p);
@@ -4258,7 +4297,41 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops) {
                                         : fx_cols == 64 ? 4
                                                         : wide;
                         ID3D12PipelineState* pso = nullptr;
-                        if (!raw_f32x_pso(g, GGML_TYPE_Q4_K, idx, &pso)) {
+                        bool got = false;
+        #ifdef XLLAMA_D3D12_HAS_GEMM_WAVE
+                        // Warp-tile experiment (d3d12-gemm-wave.txt): FFN
+                        // prefill shapes only (gate/up K=3072,N=9216 and
+                        // down K=9216,N=3072), enough 64x64 tiles to keep
+                        // every CU busy at low occupancy. Any PSO failure
+                        // falls back to the shipping kernel below.
+                        {
+                            const bool ffn_shape = (w->ne[0] == 3072 && w->ne[1] == 9216) ||
+                                                   (w->ne[0] == 9216 && w->ne[1] == 3072);
+                            const std::int64_t wave_groups =
+                                ((w->ne[1] + 63) / 64) * ((node->ne[1] + 63) / 64);
+                            if (g.gemm_wave && ffn_shape && fx_cols == 64 && wave_groups >= 192 &&
+                                g.shader_model >= 0x60) {
+                                got = raw_f32x_pso(g, GGML_TYPE_Q4_K, 7, &pso);
+                                if (!got) {
+                                    static bool wave_logged = false;
+                                    if (!wave_logged) {
+                                        wave_logged = true;
+                                        log_output("[xllama] d3d12: gemm-wave PSO "
+                                                   "unavailable, shipping kernel kept\n");
+                                    }
+                                }
+                            }
+                        }
+        #endif
+        #ifdef XLLAMA_D3D12_HAS_GEMM_DXC
+                        // DXIL experiment (d3d12-gemm-dxc.txt): same source
+                        // at cs_6_0/-O3. Attempted only where the driver
+                        // reported SM >= 6.0; any failure (old driver,
+                        // rejected DXIL) falls back to the FXC blob below.
+                        if (!got && g.gemm_dxc && fx_cols == 64 && g.shader_model >= 0x60)
+                            got = raw_f32x_pso(g, GGML_TYPE_Q4_K, 6, &pso);
+        #endif
+                        if (!got && !raw_f32x_pso(g, GGML_TYPE_Q4_K, idx, &pso)) {
                             missing_pso = true;
                             return;
                         }
