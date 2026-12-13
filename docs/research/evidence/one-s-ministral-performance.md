@@ -91,3 +91,15 @@ reporting 5.1), but DXC `-O3` codegen ties FXC on both the GEMM
 selftest packed within noise). Compiler swap reverted; the final
 installed package is the PerfGPU2 stack above (prefill spot-check
 92.2 tok/s, chat verified).
+
+Tolerance round (owner relaxed bit-exactness; proof = selftest
+rel_err tolerance + coherent text): tree reduction in the FastMath
+branch (prefill 92.27, null), FXC `/O3` (91.97, null, GATE=PASS),
+split-K GEMM and K-outer loop interchange (both refuted on paper by
+traffic/occupancy arithmetic before implementation: accumulator
+traffic 113–1,812 MB vs 12.6 MB of X rereads, GPU L2 = 512 KB).
+With both proof regimes exhausted, 92 tok/s prefill / 12.1 tok/s
+decode is the measured ceiling of the explored design space on this
+compiler/hardware pair; every structural variant of the GEMM, MMV,
+attention, dispatch and memory paths measured slower or null
+against the shipping kernels.
