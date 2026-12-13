@@ -214,22 +214,6 @@ if ($env:XLLAMA_DXC_EXPERIMENT -eq "1") {
         Emit-Header -Bin $tmp -Out (Join-Path $Generated "ggml_d3d12_gemm_q4_k_f32x_dxc_dxil.h") `
             -Source "shaders/ggml_d3d12_gemm_q4_k_f32x.hlsl (DXC cs_6_0 -O3, experiment)" `
             -Symbol "kGgmlD3d12GemmQ4KF32xDxcDxil"
-        # MMV variants (decode path; FXC /Od is the weak baseline here).
-        foreach ($spec in @(
-            @("ggml_d3d12_mmv_q4_k_f32x.hlsl", 64, "kGgmlD3d12MmvQ4KF32xDxcT64Dxil"),
-            @("ggml_d3d12_mmv_q4_k_f32x.hlsl", 128, "kGgmlD3d12MmvQ4KF32xDxcT128Dxil"),
-            @("ggml_d3d12_mmv_q6_k_f32x.hlsl", 64, "kGgmlD3d12MmvQ6KF32xDxcT64Dxil"),
-            @("ggml_d3d12_mmv_q6_k_f32x.hlsl", 128, "kGgmlD3d12MmvQ6KF32xDxcT128Dxil"))) {
-            $src = Join-Path $Shaders $spec[0]
-            $stem = [System.IO.Path]::GetFileNameWithoutExtension($spec[0])
-            $out = Join-Path $Generated ("${stem}_t$($spec[1])_dxc_dxil.h")
-            & $dxcExe @("-nologo", "-T", "cs_6_0", "-E", "CSMain", "-O3", "-I", $Shaders,
-                        "-D", "NUM_THREADS=$($spec[1])", "-Fo", $tmp, $src)
-            if ($LASTEXITCODE -ne 0) { throw "dxc failed for $($spec[0]) t$($spec[1])" }
-            Emit-Header -Bin $tmp -Out $out `
-                -Source "shaders/$($spec[0]) -D NUM_THREADS=$($spec[1]) (DXC cs_6_0 -O3, experiment)" `
-                -Symbol $spec[2]
-        }
     }
     finally {
         Remove-Item -Force $tmp -ErrorAction SilentlyContinue
