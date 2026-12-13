@@ -36,6 +36,9 @@ jobs:
     # llama.cpp/Pithos/vision paths are the same app minus ORT/GenAI.
     runs-on: windows-2022
     timeout-minutes: 60
+    env:
+      # DXC/DXIL GEMM experiment opt-in (repo variable; default off).
+      XLLAMA_DXC_EXPERIMENT: ${{ vars.XLLAMA_DXC_EXPERIMENT || '0' }}
     strategy:
       fail-fast: false
       # The matrix is dynamic so a dispatch can build one lane. The job-level
@@ -62,6 +65,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.store_sku == true && inputs.variant != 'llamacpp'
     runs-on: windows-2022
     timeout-minutes: 45
+    env:
+      XLLAMA_DXC_EXPERIMENT: ${{ vars.XLLAMA_DXC_EXPERIMENT || '0' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
