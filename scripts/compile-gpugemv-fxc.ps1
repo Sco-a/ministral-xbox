@@ -81,7 +81,7 @@ function Compile-One {
         $opt = $Optimization
         $fast = @()
         if ($FastMath) {
-            $opt = "/O3" # T2 experiment: FXC /O3 on FastMath kernels (tolerance-gated)
+            $opt = "/O2"
             $fast = @("/Gfp")
             $safeDefines = @("/D", "FXC_O2_SAFE=1")
         }
