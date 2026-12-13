@@ -92,6 +92,12 @@ selftest packed within noise). Compiler swap reverted; the final
 installed package is the PerfGPU2 stack above (prefill spot-check
 92.2 tok/s, chat verified).
 
+Wave-intrinsic round: a DXC SM6.0 warp-tile GEMM (WaveReadLaneAt
+operands, zero groupshared/barriers) was rejected at PSO creation
+by the device driver (`gemm-wave PSO unavailable, shipping kernel
+kept` in the console log) despite SM6.4 documentation — the DXIL
+avenue is closed on this device/driver combination.
+
 Tolerance round (owner relaxed bit-exactness; proof = selftest
 rel_err tolerance + coherent text): tree reduction in the FastMath
 branch (prefill 92.27, null), FXC `/O3` (91.97, null, GATE=PASS),
