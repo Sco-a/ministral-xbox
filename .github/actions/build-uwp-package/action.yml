@@ -123,8 +123,6 @@ runs:
         SCCACHE_BASEDIRS: ${{ github.workspace }}
         XLLAMA_CCACHE_CL_DIR: ${{ runner.temp }}\sccache-cl
         XLLAMA_DXIL_CACHED: ${{ steps.dxil-cache.outputs.cache-hit == 'true' && '1' || '0' }}
-        # XLLAMA_DXC_EXPERIMENT comes from the calling job env (vars context
-        # is not available inside composite actions).
       run: |
         $buildArgs = @{
           Configuration = 'Release'
