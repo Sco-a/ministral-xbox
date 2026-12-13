@@ -133,22 +133,14 @@ void reduce_store(float acc[NUM_ROWS], uint tid, uint row0, uint col) {
         red[r][tid] = acc[r];
     GroupMemoryBarrierWithGroupSync();
 #ifdef FXC_O2_SAFE
-    // Rolled [loop] tree reduction: parallel tree like the /Od path, but the
-    // stride loop is never unrolled (the unrolled form is what FXC miscompiled
-    // historically). Summation order differs from the old serial form; this
-    // branch is the FastMath GEMM/vision path and is gated by selftest
-    // rel_err tolerance vs the CPU reference, not bit-identity.
-    [loop]
-    for (uint stride = NUM_THREADS / 2u; stride > 0u; stride >>= 1u) {
-        if (tid < stride) {
-            [unroll]
-            for (uint r = 0; r < NUM_ROWS; ++r)
-                red[r][tid] += red[r][tid + stride];
-        }
-        GroupMemoryBarrierWithGroupSync();
+    if (tid < NUM_ROWS) {
+        float sum = 0.0;
+        [loop]
+        for (uint i = 0; i < NUM_THREADS; ++i)
+            sum += red[tid][i];
+        if (row0 + tid < n)
+            Y[col * y_stride + row0 + tid] = sum;
     }
-    if (tid < NUM_ROWS && row0 + tid < n)
-        Y[col * y_stride + row0 + tid] = red[tid][0];
 #else
     for (uint stride = NUM_THREADS / 2u; stride > 0u; stride >>= 1u) {
         if (tid < stride) {
