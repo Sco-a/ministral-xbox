@@ -7,8 +7,7 @@
 // Root constants b0 (8 dwords):
 //   c[0]=n (rows of W), c[1]=k_dim (multiple of 256), c[2]=ncols,
 //   c[3]=w_row_bytes, c[4]=x_stride (BYTES, K*4), c[5]=y_stride (floats),
-//   c[6]=nchunk=k_dim/256, c[7]=group_m (0 = identity dispatch order;
-//   >0 = row-tile group swizzle, see CSMain).
+//   c[6]=nchunk=k_dim/256, c[7]=0.
 // Dispatch(ceil(n/64), ceil(ncols/64), 1).
 //
 // K_TILE=32 with LDS stride 33: two 64x33 f32 matrices are 16896 B total, so
@@ -30,7 +29,7 @@ cbuffer Params : register(b0) {
     uint x_stride;
     uint y_stride;
     uint nchunk;
-    uint group_m;
+    uint pad0;
 };
 
 ByteAddressBuffer W : register(t0);
@@ -68,25 +67,8 @@ void get_scale_min_k4_sub(uint sub, uint4 hdr, out uint sc, out uint m) {
 void CSMain(uint tid : SV_GroupIndex, uint3 gid : SV_GroupID) {
     const uint tx = tid & 15u;
     const uint ty = tid >> 4;
-    uint row0 = gid.x * TILE;
-    uint col0 = gid.y * TILE;
-    // Group swizzle (host knob d3d12-gemm-swizzle.txt passes c[7]=8; 0 keeps
-    // the raster order): remap the linear workgroup id so groups launched
-    // together share one row tile across column tiles, keeping that weight
-    // slice hot. The remap is a bijection over (row_tile, col_tile) and the
-    // per-output k order is unchanged, so results are bit-identical.
-    if (group_m > 0u) {
-        const uint pid_m_total = (n + TILE - 1u) / TILE;
-        const uint pid_n_total = (ncols + TILE - 1u) / TILE;
-        const uint pid = gid.x + gid.y * pid_m_total;
-        const uint num_in_group = group_m * pid_n_total;
-        const uint group_id = pid / num_in_group;
-        const uint first_m = group_id * group_m;
-        const uint group_size = min(pid_m_total - first_m, group_m);
-        const uint pid_in_group = pid - group_id * num_in_group;
-        row0 = (first_m + pid_in_group % group_size) * TILE;
-        col0 = (pid_in_group / group_size) * TILE;
-    }
+    const uint row0 = gid.x * TILE;
+    const uint col0 = gid.y * TILE;
 
     float acc[4][4];
     [unroll]

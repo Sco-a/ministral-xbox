@@ -38,11 +38,6 @@ MINISTRAL = {
     ("q4_k", 3072, 3072, 31),
     ("q4_k", 9216, 3072, 31),
     ("q4_k", 3072, 3072, 64),
-    # FFN/QKV prefill widths (ncols=256): GEMM group-swizzle discriminator
-    # rows. Validated when present, like MINISTRAL.
-    ("q4_k", 3072, 3072, 256),
-    ("q4_k", 9216, 3072, 256),
-    ("q4_k", 3072, 9216, 256),
 }
 # Prefill profile: ncols=256 GEMM rows in the Ministral production shapes
 # plus the generic N>1 flash_attn row. Optional (in EXTRA) for receipts

@@ -85,22 +85,6 @@ class SelftestGate(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exceeds 0.0001"):
             verify(rows + rest + [dict(fa, rel_err="0.0002")], prefill=True)
 
-    def test_gemm256_prefill_rows_accepted_but_optional(self):
-        rows = receipt("off")
-        template = next(r for r in rows if r["type"] == "q4_k")
-        extras = []
-        for typ, n, k, ncols in (("q4_k", 3072, 3072, 256), ("q4_k", 9216, 3072, 256),
-                                 ("q4_k", 3072, 9216, 256)):
-            extras.append(dict(template, type=typ, n=str(n), k=str(k), ncols=str(ncols),
-                               rel_err="1e-7", gpu_ms="20.0", packed_gbs="0.8",
-                               ok="1", d3d12_ran="1", error="-"))
-        # Validated when present (no bandwidth floor at ncols > 1), so older
-        # receipts stay valid.
-        self.assertEqual(verify(rows + extras), len(rows) + len(extras))
-        self.assertEqual(verify(rows), len(rows))
-        with self.assertRaisesRegex(ValueError, "unexpected"):
-            verify(rows + [dict(extras[0], n="9215")])
-
     def test_rope_rows_without_the_strict_cold_proof(self):
         rows = receipt("rope")
         self.assertEqual(verify(rows, allow_rope=True), len(rows))

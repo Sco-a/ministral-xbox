@@ -1251,8 +1251,7 @@ struct Gpu {
     // Q4_K F32X default is device-dependent: the One S (SM 5.1, no dot4
     // intrinsic) is faster on F32X; Series S/X stay on q8_K.
     bool q4k_f32x = false;
-    bool repack_q6k = false;   // d3d12-repack-q6k.txt: 210B -> 212B aligned blocks
-    bool gemm_swizzle = false; // d3d12-gemm-swizzle.txt: Q4_K f32x GEMM group swizzle
+    bool repack_q6k = false; // d3d12-repack-q6k.txt: 210B -> 212B aligned blocks
     unsigned shader_model = 0;
     bool f32x_mmv_ready[2] = {false, false};
     bool f32x_gemm_q4k_ready = false;
@@ -2044,7 +2043,6 @@ bool init_gpu(Gpu& g) {
     g.q4k_f32x = !q4k_f32x_knob.empty() ? d3d12_flag_enabled(q4k_f32x_knob)
                                         : d3d12_default_q4k_f32x(g.f32x, g.shader_model);
     g.repack_q6k = d3d12_flag_enabled(read_local_text("d3d12-repack-q6k.txt"));
-    g.gemm_swizzle = d3d12_flag_enabled(read_local_text("d3d12-gemm-swizzle.txt"));
         #ifdef XLLAMA_D3D12_HAS_F32X
     if (g.f32x) {
         const void* fx_blobs[3] = {kGgmlD3d12GemmQ4_0F32xDxil, kGgmlD3d12MmvQ4_0F32xT64Dxil,
@@ -2273,22 +2271,20 @@ bool init_gpu(Gpu& g) {
     g.f32x = false;
         #endif
     g.pso_guard = 0x51A7C0DE12345678ull;
-    log_output(std::string("[xllama] d3d12: vision=") + (g.vision ? "1" : "0") +
-               " f32x=" + (g.f32x ? "1" : "0") + " q4k32=" + (g.q4k_f32x ? "1" : "0") + " gemm=" +
-               (g.f32x_gemm_ready ? "1" : "0") + " mmv64=" + (g.f32x_mmv_ready[0] ? "1" : "0") +
-               " mmv128=" + (g.f32x_mmv_ready[1] ? "1" : "0") +
-               " q4k_gemm=" + (g.f32x_gemm_q4k_ready ? "1" : "0") +
-               " q4k_mmv64=" + (g.f32x_mmv_q4k_ready[0] ? "1" : "0") +
-               " q4k_mmv128=" + (g.f32x_mmv_q4k_ready[1] ? "1" : "0") +
-               " q6k_mmv64=" + (g.f32x_mmv_q6k_ready[0] ? "1" : "0") +
-               " q6k_mmv128=" + (g.f32x_mmv_q6k_ready[1] ? "1" : "0") +
-               " q80_gemm=" + (g.f32x_gemm_q80_ready ? "1" : "0") +
-               " q80_mmv64=" + (g.f32x_mmv_q80_ready[0] ? "1" : "0") +
-               " q80_mmv128=" + (g.f32x_mmv_q80_ready[1] ? "1" : "0") +
-               " f16_gemm=" + (g.f32x_gemm_f16_ready ? "1" : "0") +
-               " f16_mmv64=" + (g.f32x_mmv_f16_ready[0] ? "1" : "0") + " f16_mmv128=" +
-               (g.f32x_mmv_f16_ready[1] ? "1" : "0") + " elem_mask=" + std::to_string(g.elem_mask) +
-               " gemm_swizzle=" + (g.gemm_swizzle ? "1" : "0") + "\n");
+    log_output(
+        std::string("[xllama] d3d12: vision=") + (g.vision ? "1" : "0") +
+        " f32x=" + (g.f32x ? "1" : "0") + " q4k32=" + (g.q4k_f32x ? "1" : "0") +
+        " gemm=" + (g.f32x_gemm_ready ? "1" : "0") + " mmv64=" + (g.f32x_mmv_ready[0] ? "1" : "0") +
+        " mmv128=" + (g.f32x_mmv_ready[1] ? "1" : "0") +
+        " q4k_gemm=" + (g.f32x_gemm_q4k_ready ? "1" : "0") +
+        " q4k_mmv64=" + (g.f32x_mmv_q4k_ready[0] ? "1" : "0") +
+        " q4k_mmv128=" + (g.f32x_mmv_q4k_ready[1] ? "1" : "0") +
+        " q6k_mmv64=" + (g.f32x_mmv_q6k_ready[0] ? "1" : "0") + " q6k_mmv128=" +
+        (g.f32x_mmv_q6k_ready[1] ? "1" : "0") + " q80_gemm=" + (g.f32x_gemm_q80_ready ? "1" : "0") +
+        " q80_mmv64=" + (g.f32x_mmv_q80_ready[0] ? "1" : "0") + " q80_mmv128=" +
+        (g.f32x_mmv_q80_ready[1] ? "1" : "0") + " f16_gemm=" + (g.f32x_gemm_f16_ready ? "1" : "0") +
+        " f16_mmv64=" + (g.f32x_mmv_f16_ready[0] ? "1" : "0") + " f16_mmv128=" +
+        (g.f32x_mmv_f16_ready[1] ? "1" : "0") + " elem_mask=" + std::to_string(g.elem_mask) + "\n");
         #ifdef XLLAMA_D3D12_HAS_VISION_OPS
     if (g.vision) {
         const auto make_v = [&](const void* code, std::size_t size, const char* name,
@@ -4247,11 +4243,6 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops) {
                         c[6] = 0; // reserved; the q8_0/f16 shaders derive it
                     else
                         c[6] = fx_gemm ? static_cast<std::uint32_t>(w->ne[0] / 32) : 0;
-                    // Group swizzle (c[7]=group_m) applies only to the 64-col
-                    // Q4_K f32x GEMM shader; 0 keeps the raster order. The
-                    // narrow/MMV shaders never see a nonzero c[7].
-                    if (fx_q4k && fx_gemm && fx_cols == 64)
-                        c[7] = g.gemm_swizzle ? 8u : 0u;
                 }
                 const int wide = d3d12_mm_threads(w->ne[0]) == kD3d12MmvThreadsLong ? 1 : 0;
                 const int pi = fx ? -1 : pso_for(w->type);
