@@ -1136,12 +1136,6 @@ void run_d3d12_selftest(std::vector<D3d12SelftestRow>* out) {
             #include "ggml_d3d12_mmv_q6_k_f32x_t128_dxil.h"
             #include "ggml_d3d12_mmv_q6_k_f32x_t64_dxil.h"
         #endif
-  // DXC/DXIL experiment blob (cs_6_0): independent guard, absence
-        // leaves the FXC GEMM as the only path.
-        #if __has_include("ggml_d3d12_gemm_q4_k_f32x_dxc_dxil.h")
-            #define XLLAMA_D3D12_HAS_GEMM_DXC 1
-            #include "ggml_d3d12_gemm_q4_k_f32x_dxc_dxil.h"
-        #endif
         #include "xllama/d3d12_dyn.h"
         #include "xllama/local_knob.h"
         #include "xllama/platform.h"
@@ -1195,7 +1189,6 @@ struct Gpu {
     // Tiled Q4_K GEMM (d3d12-gemm.txt); mutually exclusive with cols2.
     ComPtr<ID3D12PipelineState> pso_gemm_q4k;
     bool gemm = false, gemm_ready = false;
-    bool gemm_dxc = false; // d3d12-gemm-dxc.txt: DXIL GEMM experiment (SM>=6 only)
     // Q4_0 F32X: X is read as raw F32 from u1; no CPU q8 quantization.
     ComPtr<ID3D12PipelineState> pso_gemm_q40_f32x, pso_mmv_q40_f32x[2];
     ComPtr<ID3D12PipelineState> pso_gemm_q4k_f32x, pso_mmv_q4k_f32x[2];
@@ -1430,9 +1423,9 @@ ID3D12PipelineState* create_raw_pso(Gpu& g, const void* blob, std::size_t size) 
 }
 
         #ifdef XLLAMA_D3D12_HAS_F32X
-// Index: 0 mmv64, 1 mmv128, 2 n8, 3 n16, 4 gemm64, 5 n32, 6 gemm64-dxc (Q4_K only).
+// Index: 0 mmv64, 1 mmv128, 2 n8, 3 n16, 4 gemm64.
 ID3D12PipelineState** raw_f32x_cache(ggml_type type) {
-    static ID3D12PipelineState* q4k[7] = {};
+    static ID3D12PipelineState* q4k[6] = {};
     static ID3D12PipelineState* q6k[6] = {};
     static ID3D12PipelineState* q80[6] = {};
     static ID3D12PipelineState* f16[6] = {};
@@ -1477,12 +1470,6 @@ bool raw_f32x_pso(Gpu& g, ggml_type type, int idx, ID3D12PipelineState** out) {
         case 5:
             blob = kGgmlD3d12GemmQ4KF32xN32Dxil;
             size = kGgmlD3d12GemmQ4KF32xN32DxilSize;
-            break;
-        case 6:
-            #ifdef XLLAMA_D3D12_HAS_GEMM_DXC
-            blob = kGgmlD3d12GemmQ4KF32xDxcDxil;
-            size = kGgmlD3d12GemmQ4KF32xDxcDxilSize;
-            #endif
             break;
         default:
             blob = kGgmlD3d12GemmQ4KF32xDxil;
@@ -2023,7 +2010,6 @@ bool init_gpu(Gpu& g) {
     g.cols2 = false;
         #endif
     g.gemm = d3d12_flag_enabled(read_local_text("d3d12-gemm.txt"));
-    g.gemm_dxc = d3d12_flag_enabled(read_local_text("d3d12-gemm-dxc.txt"));
         #ifdef XLLAMA_D3D12_HAS_GEMM
     if (g.gemm) {
         D3D12_COMPUTE_PIPELINE_STATE_DESC pd = {};
@@ -2274,12 +2260,6 @@ bool init_gpu(Gpu& g) {
             raw_f32x_pso(g, GGML_TYPE_Q6_K, i, &p);
             raw_f32x_pso(g, GGML_TYPE_Q8_0, i, &p);
         }
-            #ifdef XLLAMA_D3D12_HAS_GEMM_DXC
-        if (g.gemm_dxc) { // empirical: reported SM is 5.1 here; PSO failure falls back
-            ID3D12PipelineState* p = nullptr;
-            raw_f32x_pso(g, GGML_TYPE_Q4_K, 6, &p); // failure falls back at selection
-        }
-            #endif
         for (int i : {0, 1, 4}) {
             ID3D12PipelineState* p = nullptr;
             raw_f32x_pso(g, GGML_TYPE_F16, i, &p);
@@ -4278,17 +4258,7 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops) {
                                         : fx_cols == 64 ? 4
                                                         : wide;
                         ID3D12PipelineState* pso = nullptr;
-                        bool got = false;
-        #ifdef XLLAMA_D3D12_HAS_GEMM_DXC
-                        // DXIL experiment (d3d12-gemm-dxc.txt): same source
-                        // at cs_6_0/-O3. The feature query reports SM 5.1 on
-                        // this device, so attempt creation empirically; any
-                        // failure (old driver, rejected DXIL) falls back to
-                        // the FXC blob below.
-                        if (g.gemm_dxc && fx_cols == 64) // empirical bypass: see init note
-                            got = raw_f32x_pso(g, GGML_TYPE_Q4_K, 6, &pso);
-        #endif
-                        if (!got && !raw_f32x_pso(g, GGML_TYPE_Q4_K, idx, &pso)) {
+                        if (!raw_f32x_pso(g, GGML_TYPE_Q4_K, idx, &pso)) {
                             missing_pso = true;
                             return;
                         }
