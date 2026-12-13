@@ -57,3 +57,29 @@ Ceiling analysis carried forward: the MMV kernel alone sustains
 decode moves ~23.5 GB/s of weights — the remaining gap is dispatch
 tails/count (~140 dispatches/token) and non-MMV work, not the kernel.
 Prefill at 92 tok/s is ~0.57 TFLOPS against ~1.35 TFLOPS FP32 peak.
+
+## PerfGPU3 round (2026-12-12): every remaining lever measured
+
+Twelve research/implementation fronts; every arm below was integrated
+behind a knob, built in CI and measured on the console (ABAB same
+install where applicable), then reverted on a negative result:
+
+| Arm                          | Axis    | Result vs stack                          |
+| ---------------------------- | ------- | ---------------------------------------- |
+| Register-pipelined GEMM      | prefill | −9.0% (83.96 vs 92.28)                   |
+| Gate+up+SwiGLU fusion (GEMM) | prefill | −2.8%                                    |
+| Gate+up+SwiGLU fusion (MMV)  | decode  | −10.4%                                   |
+| Persistent grid-stride MMV   | decode  | +0.5% (null)                             |
+| RoPE-epilogue (mega stage 1) | decode  | −3.3%                                    |
+| Dedicated lm_head kernel     | decode  | −0.4% (null)                             |
+| xf4-swizzled LDS GEMM        | prefill | −41.2%                                   |
+| FA PV float4 (vec4)          | prefill | −4.3%                                    |
+| 128-thread GEMM variant      | prefill | −21.9%                                   |
+| GEMM group swizzle           | prefill | −0.3% (null; −27% on FFN selftest shape) |
+
+Kept from this round: prefill selftest cases + FA case in the
+selftest (verifier PREFILL set behind `--require-prefill`); the
+PerfGPU2 stack above is unchanged. No bit-exact lever found in this
+round moves prefill materially toward 140 tok/s; the shipping GEMM
+kernel remains the fastest measured variant on this
+compiler/hardware pair.
