@@ -116,10 +116,7 @@ add_library(xllama STATIC
     src/bridge/tool_template.cpp
     src/bridge/vision_session.cpp
     src/bridge/cli.cpp
-    src/bridge/training.cpp
-    src/bridge/device_train.cpp
     src/bridge/preference_capture.cpp
-    src/bridge/personalize.cpp
     src/bridge/autopilot.cpp
     src/bridge/capture_probe.cpp
     src/bridge/d3d12_compute.cpp
@@ -158,7 +155,6 @@ target_link_libraries(xllama PRIVATE llama-common PUBLIC llama)
 target_compile_definitions(xllama PUBLIC
     XLLAMA_LINUX=1
     XLLAMA_USE_LLAMA=1
-    XLLAMA_DEVICE_TRAIN=1
 )
 
 # ------------------------------------------------------------------

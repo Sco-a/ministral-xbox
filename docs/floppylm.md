@@ -4,8 +4,7 @@
 > decision and the historical objective. It does **not** ship an engine, a
 > quality score, or a tok/s number.
 >
-> Product training lanes A/B/C stay in
-> [training-architecture.md](training-architecture.md). Module map:
+> Module map:
 > [architecture.md](architecture.md). Checklist:
 > [`../ROADMAP.md`](../ROADMAP.md) (FloppyLM experimentation).
 
@@ -22,7 +21,7 @@ weights themselves are the experiment, not a catalogue chat tier.
 The native path drafted for this repository (Linux host CLI and Xbox UWP,
 **shared C++**, no Python on device) was:
 
-- a complete CPU training graph (every parameter, not a last-block subset)
+- a complete CPU training graph (every parameter)
 - scalar codecs at **ternary / 2-bit / 4-bit**
 - **quantization-aware training (QAT)** of those codecs
 - **WSD** (warmup–stable–decay) with **isolated cooldowns**
@@ -42,28 +41,19 @@ superseding ADR there.
 
 ## Why the draft existed
 
-xllama already has a training pillar:
-
-| Lane                    | What it is today                                    | Limit relative to FloppyLM                                                          |
-| ----------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| **A** Host PEFT         | Python LoRA on a workstation, then merge to GGUF    | Host-side; not a full-model QAT of a Tiny GPT                                       |
-| **B** Device partial FT | In-process ggml-opt on a **filtered** tensor subset | Last-block class; not every parameter; not the FloppyLM codec/QAT/WSD/FLP2 contract |
-| **C** Serve             | Load merged GGUF / runtime LoRA                     | Inference only                                                                      |
-
-FloppyLM is **not** Lane D and is **not** a rewrite of A/B/C. The draft's
+FloppyLM is **not** a rewrite of xllama's inference product. The draft's
 point was to demonstrate, under the limits below:
 
 1. **Extreme compression** at the `floppy_4mb` budget (scalar low-bit
    codecs, not a second catalogue backend).
 2. **Full-model QAT** of that Tiny GPT (every parameter, random init, tied
-   embeddings) rather than adapter or last-block personalization.
+   embeddings) rather than an adapter.
 3. A **native console training path** — the same CPU engine on Linux and
-   Xbox UWP — **without Python inside the MSIX**, going beyond Lane B's
-   partial fine-tune.
+   Xbox UWP — **without Python inside the MSIX**.
 
 That work left this repository on 2026-10-01. The shipping product remains
 local inference for games and assistants
-([positioning.md](positioning.md)). Lanes A/B/C are unchanged.
+([positioning.md](positioning.md)).
 
 ## What the draft set out to prove
 
@@ -88,24 +78,24 @@ scientific-quality claim, and they are not on `main`.
 
 These bounds belonged to the draft. They are not a live engine in this tree:
 
-| Limit                             | Meaning                                                                                                           |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| **≤16M parameters**               | Tiny GPT class. Not a 350M–3B catalogue model and not Lane B on those sizes.                                      |
-| **CPU only**                      | The rejected draft was a shared host + UWP CPU graph. No GPU / DirectML FloppyLM training here.                   |
-| **8-hour cumulative wall budget** | Experimental compute budget across the campaign, not a per-run SLA and not a speed claim.                         |
-| **No Python in the MSIX**         | Host preparation may use an independent reference; a console path must not require Python/PyTorch.                |
-| **Closed here**                   | Linux checks on #301 are not a merge, not a release, and not Xbox validation in this repository.                  |
-| **Not a shipped lane**            | Lanes A/B/C in [training-architecture.md](training-architecture.md) are unchanged. No FloppyLM runtime on `main`. |
+| Limit                             | Meaning                                                                                            |
+| --------------------------------- | -------------------------------------------------------------------------------------------------- |
+| **≤16M parameters**               | Tiny GPT class. Not a 350M–3B catalogue model.                                                     |
+| **CPU only**                      | The rejected draft was a shared host + UWP CPU graph. No GPU / DirectML FloppyLM training here.    |
+| **8-hour cumulative wall budget** | Experimental compute budget across the campaign, not a per-run SLA and not a speed claim.          |
+| **No Python in the MSIX**         | Host preparation may use an independent reference; a console path must not require Python/PyTorch. |
+| **Closed here**                   | Linux checks on #301 are not a merge, not a release, and not Xbox validation in this repository.   |
+| **Not a shipped lane**            | No FloppyLM runtime on `main`.                                                                     |
 
-Non-goals (same honesty as the training pillar): no pretraining of
+Non-goals (same honesty as the rest of the project): no pretraining of
 catalogue SLMs on Xbox, no Python/PyTorch inside the package, no quality
 or speed headline before measured evidence in the repository that owns the
 experiment.
 
 ## Current status (2026-10-01)
 
-Status is **closed in this repository**. xllama keeps inference and lanes
-A/B/C. It does not keep a FloppyLM engine.
+Status is **closed in this repository**. xllama keeps inference. It does not
+keep a FloppyLM engine.
 
 | Fact                     | State                                                                                                                                                                           |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -116,9 +106,6 @@ A/B/C. It does not keep a FloppyLM engine.
 | ADRs 0004 / 0005         | On the historical branch only (`docs/adr/0004-floppylm-training.md`, `docs/adr/0005-floppylm-numeric-validation.md`). They are not accepted ADRs of this tree.                  |
 | Owning repositories      | floppylm: semantics, FLP2, contracts, scientific gates. xbox-gpu-training: the only native backend.                                                                             |
 | This repository (`main`) | This page and the ROADMAP checklist. No FloppyLM runtime.                                                                                                                       |
-
-For accepted-on-`main` training contracts, stay on
-[training-architecture.md](training-architecture.md).
 
 ## Peer context (historical orientation only)
 
@@ -139,8 +126,6 @@ them here is orientation only.
 
 - Closed draft, history only: [PR #301](https://github.com/gianlucamazza/xllama/pull/301)
 - Boundary: [floppylm ADR 0012](https://github.com/gianlucamazza/floppylm/blob/main/docs/adr/0012-repo-boundaries.md)
-- Training pillar (shipped lanes A/B/C): [training-architecture.md](training-architecture.md)
-- Training ops: `../training/README.md` (upstream)
 - Platform ceilings: [uwp-constraints.md](uwp-constraints.md) §13
 - Product intent: [positioning.md](positioning.md)
 - Checklist: [`../ROADMAP.md`](../ROADMAP.md)

@@ -400,10 +400,10 @@ void MainPageController::Init() {
     // Do not "simplify" this by only handling the running case — that reinstates
     // the accidental exit.
     // Cancelling goes through OnCancelClick and must keep going through it:
-    // SetRunning() is called by inference, image generation AND on-device
-    // training, so m_is_running says "a job is running", not "text is running".
+    // SetRunning() is called by inference and image generation, so
+    // m_is_running says "a job is running", not "text is running".
     // Aborting inline here would set m_abort — which only the text loop reads —
-    // and disable the Cancel button while an image or an epoch kept going.
+    // and disable the Cancel button while an image kept going.
     auto nav = winrt::Windows::UI::Core::SystemNavigationManager::GetForCurrentView();
     nav.BackRequested(
         [self](IInspectable const&, winrt::Windows::UI::Core::BackRequestedEventArgs const& e) {

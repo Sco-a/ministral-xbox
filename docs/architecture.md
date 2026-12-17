@@ -7,28 +7,24 @@ snapshot), the perf SSOT [benchmarks.md](benchmarks.md), and the AppContainer
 constraints SSOT [uwp-constraints.md](uwp-constraints.md) — those own the numbers
 and the sandbox limits; this file owns the structure.
 
-## Two pillars, two targets, one core
+## One pillar, two targets, one core
 
-xllama has two **platform pillars** that share C++ contracts but do not share
-execution loops:
+xllama has one **platform pillar** that runs on two targets sharing the same
+C++ contracts:
 
-| Pillar                     | Role                              | Hot path                                                             |
-| -------------------------- | --------------------------------- | -------------------------------------------------------------------- |
-| **Inference**              | Chat, diffusion, LAN API, benches | `Session` / `run_inference` (forward-only)                           |
-| **Training** (exploration) | Produce adapters / merged GGUF    | `TrainingJob` → host PEFT or bounded ggml-opt partial FT → artefacts |
+| Pillar        | Role                              | Hot path                                   |
+| ------------- | --------------------------------- | ------------------------------------------ |
+| **Inference** | Chat, diffusion, LAN API, benches | `Session` / `run_inference` (forward-only) |
 
-Training never runs inside `generate()`. Inference never runs backward. Artefacts
-flow **training → disk → inference load** (same GGUF path as catalogue models).
+Inference never runs backward. Model artefacts arrive on disk and load through
+the same GGUF path as catalogue models.
 
 The shared core is platform-agnostic C++17; front-ends are thin:
 
 - **Core library** (`src/bridge/`, headers in `include/xllama/`) — Linux + UWP.
   No WinRT in the headers.
-- **Host front-ends** — `xllama-cli` (inference + `--validate-train-job` /
-  `--train-job`), doctest suite, `training/host/` PEFT runner.
-- **UWP app** (`uwp/`) — inference UI and headless bench/diffuse/membw/train
-  drivers. The llamacpp/unified variants compile the ggml-opt partial-FT
-  engine (Lane B, gates PASS); it is not part of the chat hot path.
+- **Host front-ends** — `xllama-cli` (inference), doctest suite.
+- **UWP app** (`uwp/`) — inference UI and headless bench/diffuse/membw drivers.
 
 Header modules (`include/xllama/`), all WinRT-free so they are host-testable:
 
@@ -50,9 +46,6 @@ Header modules (`include/xllama/`), all WinRT-free so they are host-testable:
 | `debug_dashboard.h`                | Optional debug dashboard snapshot: compose real hub / LAN / inference readings; missing sources stay `unavailable`                                                                                    |
 | `sampling.h`                       | `SamplingConfig`, shared defaults; CLI/bench and GUI/API init from it (#125)                                                                                                                          |
 | `model_sampling.h`                 | Per-model sampling (catalogue `sampling`) and the layer order: global < model < user < request                                                                                                        |
-| `training.h` / `training_params.h` | `TrainingJob`/`TrainingResult`, stages, device gates, job JSON                                                                                                                                        |
-| `device_train.h`                   | Lane B engine API: `run_device_train_job`, progress callbacks, filters                                                                                                                                |
-| `personalize.h`                    | Phase 11 helpers: last-block filter, job builder, sample count, manifest JSON                                                                                                                         |
 | `preference_capture.h`             | Preference JSONL format + append (Like/Dislike/Correct + API)                                                                                                                                         |
 | `chat_prompt.h`                    | `ChatFormat`, `chat_format_for`, `apply_stop_sequences`                                                                                                                                               |
 | `reasoning_control.h`              | `decide_reasoning` — per-request reasoning (`reasoning_effort`, `enable_thinking`, Ollama `think`) against what the template allows (#648)                                                            |
@@ -112,7 +105,7 @@ Header modules (`include/xllama/`), all WinRT-free so they are host-testable:
 | `diffusion/residency.h`            | Upstream residency predicate (#548) retained with the contract; unused in this fork (no diffusion pipeline)                                                                                           |
 
 Bridge sources of note under `src/bridge/`: `session.cpp`, `inference.cpp`,
-`training.cpp`, `device_train.cpp`, `personalize.cpp`, `preference_capture.cpp`,
+`preference_capture.cpp`,
 `sampler_chain.h` (one sampler chain),
 `decode_loop.h` (one prefill and one generation loop, shared by
 `run_inference_llama` and `LlamaSession::generate`; prefill/decode progress
@@ -308,11 +301,11 @@ takes no KV snapshot (#170b).
 
 ### Cancel policy (`cancel_policy.h`)
 
-The UI has one Cancel affordance and three jobs that can be running behind it —
-text inference, image generation, and on-device training — each stopped by a
-different mechanism. `cancel_target(image_running, training_running, text_running)`
-returns the correct `CancelTarget` (precedence: image > training > text). The
-decision is pure policy over three booleans, exhaustively tested on the host.
+The UI has one Cancel affordance and two jobs that can be running behind it —
+text inference and image generation — each stopped by a different mechanism.
+`cancel_target(image_running, text_running)` returns the correct `CancelTarget`
+(precedence: image > text). The decision is pure policy over two booleans,
+exhaustively tested on the host.
 
 The **process** keeps one resident session at a time: since PR #161/#164 it
 lives in `xllama::session_hub()` (`include/xllama/session_hub.h`), the single
@@ -337,7 +330,7 @@ worker (`PreloadSessionAsync`), so the first send pays prefill+decode only.
 Resource-heavy jobs also share one process-wide compute permit, implemented by
 `include/xllama/compute_admission.h` and proposed in
 [ADR 0008](adr/0008-process-compute-admission.md). Chat, embeddings, diffusion,
-device training, startup pre-load, and post-pull model loading acquire it before
+startup pre-load, and post-pull model loading acquire it before
 touching the SessionHub. API requests that find the permit occupied return 503
 `busy` (streaming pulls emit their existing busy error record), except that
 requests wait briefly while the startup pre-load is active. A streamed
@@ -501,7 +494,7 @@ in `prompt_budget.h`. Plain chat uses `fit_prompt`, called by the turn worker
 after `EnsureSession`, with `Session::count_tokens` of the model that will
 generate. A tool proposal uses `fit_tool_transcript` and the same counter.
 Both reserve the requested reply plus one decode slot, with a reply floor of
-`min(250, n_ctx / 2)` using the loaded context. A personalized GGUF can declare
+`min(250, n_ctx / 2)` using the loaded context. A GGUF can declare
 a trained context smaller than the catalogue minimum. There the GUI uses the
 LAN's half-context reply default when Settings holds the stock value, and fits
 the full prompt on every turn. The GGUF session can reuse its resident prefix
@@ -849,7 +842,7 @@ permit. Chat and images take the hub mutex with `try_lock` → HTTP 503 when
 busy — busy includes a running **chat-UI turn**; during the session pre-load
 the request waits briefly instead (`acquire_hub_or_busy`, ≤15 s). Stopping
 the endpoint does not free the Session (it is hub-owned).
-Preferences and training status are file I/O only (no inference lock).
+Preferences are file I/O only (no inference lock).
 
 Chat runs on the hub-owned Session, over OpenAI `/v1/chat/completions` and
 native Ollama `/api/chat` and `/api/generate` (`api_ollama.h` translates the
@@ -857,14 +850,14 @@ native body into the same chat request, so template, budget, sampling and stops
 stay one path). `/api/ps` reports the resident model and an Ollama
 `keep_alive` acts only on a model the API loaded (`session_residency.h`; the
 console app keeps its model). `/api/catalog` lists the downloadable catalogue;
-embeddings, Ollama-compatible pull, preferences, training status and images
+embeddings, Ollama-compatible pull, preferences and images
 complete the surface. A request with
 a tool schema is a client-side proposal: the GGUF template renders it and the
 response may carry `tool_calls`. The process does not run the tool
 ([ADR 0004](adr/0004-tool-proposals.md)). The route list and the contract
 live in [api-endpoint.md](api-endpoint.md) (the owner of LAN routes);
 validation is `scripts/validate-api.sh
-spike|discovery|chat|stream|admission|disconnect|budget|tools|framing|embed|pull|prefs|train|compat|all`
+spike|discovery|chat|stream|admission|disconnect|budget|tools|framing|embed|pull|prefs|compat|all`
 (`all` skips `disconnect` and `compat`). Capability
 `privateNetworkClientServer` covers LAN inbound; no public inbound.
 
@@ -883,52 +876,14 @@ chat default
 on all builds is **`ministral-3-3b-reasoning-2512-q4km`** (`DefaultChatModelId()` in
 `MainPage.cpp`, first `validated` row of `models.tsv`).
 
-## Training pillar (exploration)
+## Training (removed)
 
-First-class subsystem for **learning adapters and producing loadable weights**.
-**SSOT (RE inventory, capability matrix, hybrid loop):**
-[training-architecture.md](training-architecture.md). Platform facts:
-[uwp-constraints.md](uwp-constraints.md) §13.
+The training pillar (host PEFT, device partial FT, in-app personalization) was
+removed from this product; only inference remains. Historical material stays in
+git history and in the upstream xllama repository
+([training architecture](https://github.com/gianlucamazza/xllama/blob/main/docs/training-architecture.md)).
 
-```
-┌─────────────────────────┐     artefacts      ┌──────────────────────────┐
-│ TrainingJob (A or B)    │ ─────────────────► │ Inference Session        │
-│ host PEFT / partial FT  │                    │ Lane C serve             │
-└─────────────────────────┘                    └──────────────────────────┘
- Lane B = last-block ggml-opt partial FT; host + console gates PASS (available)
-```
-
-### Contracts (C++)
-
-- `TrainingJob` / capability table — `training_params.h` / `training.h`
-- `training_capabilities()` / `xllama-cli --training-capabilities` (RE matrix)
-- `validate_training_job` accepts `device=device` only when the bounded Lane B
-  engine is compiled (`XLLAMA_DEVICE_TRAIN`)
-- CLI: `--validate-train-job`; `--train-job` dispatches host PEFT or the
-  in-process partial-FT engine by method
-
-### Capability headline (see SSOT for full RE)
-
-| Lane                    | Status today                                                               |
-| ----------------------- | -------------------------------------------------------------------------- |
-| **A Host PEFT + merge** | **Available** (marker job PASS)                                            |
-| **B Device partial FT** | **Available** in llamacpp/unified builds; host + console marker gates PASS |
-| **C Serve merged GGUF** | **Available**; runtime LoRA via `SessionParams.lora_path` / CLI `--lora`   |
-
-### Personalization status (Phases 8–11)
-
-| Phase   | What shipped (headline only)                                   |
-| ------- | -------------------------------------------------------------- |
-| **8–9** | Host PEFT, runtime LoRA, preference UI, operator pull loop     |
-| **10**  | Lane B on-device `partial_ft` available (marker gates PASS)    |
-| **11**  | In-app train + publish `personalized`; LAN prefs/status/images |
-
-**Do not expand the Phase 11 flow here** — code map, preflight, and diagram live
-in [training-architecture.md §11](training-architecture.md). Pad steps:
-[using-the-app.md](using-the-app.md). Headless harness remains `train.flag` /
-`validate-console-training.sh device-train`.
-
-FloppyLM is not an xllama training lane and not a rewrite of A/B/C.
+FloppyLM is not an xllama training lane.
 [PR #301](https://github.com/gianlucamazza/xllama/pull/301) closed without
 merge on 2026-10-01; this tree has no FloppyLM engine. Status:
 [floppylm.md](floppylm.md).
@@ -1053,7 +1008,6 @@ One doctest binary, `xllama-tests`, built from `tests/test_*.cpp`. CI does not p
 | `test_moe_streaming.cpp`           | `moe_streaming.h`                                                                                                                                     |
 | `test_model_write.cpp`             | `model_write.h`                                                                                                                                       |
 | `test_path.cpp`                    | `path_utils.h`                                                                                                                                        |
-| `test_personalize.cpp`             | `personalize.h`                                                                                                                                       |
 | `test_preference_capture.cpp`      | `preference_capture.h`                                                                                                                                |
 | `test_prefix_snapshot.cpp`         | `prefix_snapshot.h` — extension keeps; slack restore; regenerate restores; attention prefix required; longest shared checkpoint; grid and byte budget |
 | `test_context_shift.cpp`           | `context_shift.h` — #169 / #723 shift admission, mode selection (`InPlace` / `Rebuild`), checkpoint selection, turn-aligned discard                   |
@@ -1073,7 +1027,6 @@ One doctest binary, `xllama-tests`, built from `tests/test_*.cpp`. CI does not p
 | `test_stop_filter.cpp`             | `stop_sequence_filter.h` parity with `apply_stop_sequences`                                                                                           |
 | `test_tool_budget.cpp`             | `tool_budget.h`                                                                                                                                       |
 | `test_tool_proposal.cpp`           | `api_policy.h`, `tool_request.h`, `tool_transcript.h`, `prompt_budget.h`, `tool_template.h`, `chat_prompt.h`                                          |
-| `test_training.cpp`                | `training.h` / `training_params.h`                                                                                                                    |
 | `test_utf8.cpp`                    | `utf8_utils.h`                                                                                                                                        |
 
 ## UWP headless flag registry
@@ -1099,7 +1052,6 @@ flags are supported:
 | `native-capture.flag`  | capture probe            | GraphicsCapture availability probe (`capture_probe.h`)                 |
 | `logits.flag`          | `run_logits`             | Logit-parity dump (float32 + JSON sidecar)                             |
 | `oprepro.flag`         | `run_oprepro`            | Single-op CPU-vs-DML diagnostic (`repro.onnx`)                         |
-| `train.flag`           | `run_train`              | On-device training (Lane B partial FT)                                 |
 | `api.flag`             | `run_server`             | LAN API server (persistence via `LocalState\api.flag`)                 |
 | `debug-dashboard.flag` | MainPage (persistence)   | Optional debug dashboard panel; default off; does not replace chat     |
 
@@ -1135,8 +1087,7 @@ flags are supported:
   `n_threads` at 0 (llama.cpp auto, capped at 6 on UWP). Threads are not
   part of `same_load` (ADR 0007), so the count is taken on the next session
   create. GPU-layer resolution is unchanged.
-- **Manifest cache**: parsed once, cached; invalidated on personalized-model
-  publish.
+- **Manifest cache**: parsed once, cached; invalidated on catalogue mutation.
 - **Debug dashboard** (opt-in, default off): Settings toggle and/or
   `LocalState\debug-dashboard.flag` show a collapsed-by-default panel of real
   hub, LAN, and inference readings composed by `debug_dashboard.h`. Chat
@@ -1187,45 +1138,42 @@ write's `on_done` so the two do not contend for the single gate.
 
 `src/main.cpp` + `src/bridge/cli.cpp`:
 
-| Flag                              | Purpose                                                              |
-| --------------------------------- | -------------------------------------------------------------------- |
-| `-m, --model <path>`              | Model path (GGUF on Linux)                                           |
-| `-p, --prompt <text>`             | Prompt text (repeatable with `--embed`)                              |
-| `-n, --n-predict <N>`             | Max tokens to generate                                               |
-| `-c, --ctx <N>`                   | Context size                                                         |
-| `-t, --threads <N>`               | Thread count (0 = auto)                                              |
-| `--temp <float>`                  | Sampling temperature                                                 |
-| `--seed <int>`                    | RNG seed (-1 = random)                                               |
-| `--top-p <float>`                 | Nucleus cutoff                                                       |
-| `--top-k <N>`                     | Top-k cutoff                                                         |
-| `--repetition-penalty <float>`    | Repetition penalty (last 64 tokens)                                  |
-| `--greedy`                        | Deterministic argmax decode                                          |
-| `--system <text>`                 | System message for `--chat`                                          |
-| `--chat`                          | Wrap the prompt in the model's chat template, stop on its stop token |
-| `--batch <N>`                     | Logical prefill batch (`n_batch`)                                    |
-| `--ubatch <N>`                    | Physical prefill chunk (`n_ubatch`)                                  |
-| `--kv-q8`                         | q8_0 KV cache + flash attention                                      |
-| `--prompt-lookup`                 | Draft-free speculative decoding (GGUF)                               |
-| `--gpu-layers <n>`                | GGUF layers on the d3d12 backend (no D3D12 on Linux → CPU)           |
-| `--lora <path>`                   | GGUF LoRA adapter                                                    |
-| `--lora-scale <f>`                | LoRA scale                                                           |
-| `--embed`                         | Embedding smoke test (inputs via `-p`)                               |
-| `--dimensions <N>`                | Embedding dimensions for `--embed` (0 = native)                      |
-| `--dump-logits <path>`            | Write last prefill-token logits + JSON sidecar                       |
-| `--dump-logits-stride <N>`        | Also dump every Nth prompt position's logits (ADR 0010 amendment)    |
-| `--capture-tensors <dir>`         | #420: prefill tensor records (needs `--capture-spec`)                |
-| `--capture-spec <spec>`           | Tensor name patterns plus `mode=`, `max_mb=` and `matmul_inputs=`    |
-| `--membw`                         | CPU STREAM bandwidth probe                                           |
-| `--diskbw`                        | Disk read-bandwidth probe                                            |
-| `--ramceil`                       | Heap ceiling probe                                                   |
-| `--gpubw`                         | GPU STREAM probe (`d3d12_ran=false` on Linux)                        |
-| `--gpugemv`                       | Q4_K GEMV density probe (`d3d12_ran=false` on Linux)                 |
-| `--gpustep`                       | GPU decode D1 cost-model projection (`d3d12_ran=false` on Linux)     |
-| `--gpustep-verdict <csv>`         | Evaluate a D1 CSV against the gates, print the ladder                |
-| `--validate-train-job <job.json>` | Validate a training job and exit                                     |
-| `--train-job <job.json>`          | Run a training job                                                   |
-| `--training-capabilities`         | Print the training capability matrix                                 |
-| `-h, --help`                      | Usage                                                                |
+| Flag                           | Purpose                                                              |
+| ------------------------------ | -------------------------------------------------------------------- |
+| `-m, --model <path>`           | Model path (GGUF on Linux)                                           |
+| `-p, --prompt <text>`          | Prompt text (repeatable with `--embed`)                              |
+| `-n, --n-predict <N>`          | Max tokens to generate                                               |
+| `-c, --ctx <N>`                | Context size                                                         |
+| `-t, --threads <N>`            | Thread count (0 = auto)                                              |
+| `--temp <float>`               | Sampling temperature                                                 |
+| `--seed <int>`                 | RNG seed (-1 = random)                                               |
+| `--top-p <float>`              | Nucleus cutoff                                                       |
+| `--top-k <N>`                  | Top-k cutoff                                                         |
+| `--repetition-penalty <float>` | Repetition penalty (last 64 tokens)                                  |
+| `--greedy`                     | Deterministic argmax decode                                          |
+| `--system <text>`              | System message for `--chat`                                          |
+| `--chat`                       | Wrap the prompt in the model's chat template, stop on its stop token |
+| `--batch <N>`                  | Logical prefill batch (`n_batch`)                                    |
+| `--ubatch <N>`                 | Physical prefill chunk (`n_ubatch`)                                  |
+| `--kv-q8`                      | q8_0 KV cache + flash attention                                      |
+| `--prompt-lookup`              | Draft-free speculative decoding (GGUF)                               |
+| `--gpu-layers <n>`             | GGUF layers on the d3d12 backend (no D3D12 on Linux → CPU)           |
+| `--lora <path>`                | GGUF LoRA adapter                                                    |
+| `--lora-scale <f>`             | LoRA scale                                                           |
+| `--embed`                      | Embedding smoke test (inputs via `-p`)                               |
+| `--dimensions <N>`             | Embedding dimensions for `--embed` (0 = native)                      |
+| `--dump-logits <path>`         | Write last prefill-token logits + JSON sidecar                       |
+| `--dump-logits-stride <N>`     | Also dump every Nth prompt position's logits (ADR 0010 amendment)    |
+| `--capture-tensors <dir>`      | #420: prefill tensor records (needs `--capture-spec`)                |
+| `--capture-spec <spec>`        | Tensor name patterns plus `mode=`, `max_mb=` and `matmul_inputs=`    |
+| `--membw`                      | CPU STREAM bandwidth probe                                           |
+| `--diskbw`                     | Disk read-bandwidth probe                                            |
+| `--ramceil`                    | Heap ceiling probe                                                   |
+| `--gpubw`                      | GPU STREAM probe (`d3d12_ran=false` on Linux)                        |
+| `--gpugemv`                    | Q4_K GEMV density probe (`d3d12_ran=false` on Linux)                 |
+| `--gpustep`                    | GPU decode D1 cost-model projection (`d3d12_ran=false` on Linux)     |
+| `--gpustep-verdict <csv>`      | Evaluate a D1 CSV against the gates, print the ladder                |
+| `-h, --help`                   | Usage                                                                |
 
 Numeric options are parsed strictly: the whole text, base 10 for whole numbers (`parse_knob_i64`, the LocalState knob reader), and a finite value the field can hold. `--temp`, `--top-p`, `--top-k`, `--repetition-penalty` and `--seed` take the bounds a LAN API request has (`kApiSamplingFields` in `api_sampling.h`), so the CLI, the API and the catalogue refuse the same values; `--temp 0` is greedy. A bad value exits with the option name and the reason.
 
@@ -1281,7 +1229,6 @@ only; there is no retail path yet.
 include/xllama/   # WinRT-free, host-testable headers
 src/bridge/       # shared implementation (Linux + UWP)
 uwp/              # C++/WinRT app, LAN API, headless flags
-training/         # jobs, host PEFT, datasets
 shaders/          # HLSL → AOT DXIL compute shaders
 tests/            # doctest suite; counts live in this file
 scripts/          # deploy, bench, validate, crossbuild
@@ -1298,9 +1245,8 @@ Agent-oriented layout, including load-bearing headers:
 - Design decisions (why Xbox, dual backend, session owner) → [design-decisions.md](design-decisions.md)
 - Model catalogue / selection → [model-selection.md](model-selection.md) + `uwp/models/manifest.json`
 - Inventory / ship status → [model-matrix.md](model-matrix.md)
-- App UI (incl. personalize) → [using-the-app.md](using-the-app.md)
+- App UI → [using-the-app.md](using-the-app.md)
 - LAN protocol → [api-endpoint.md](api-endpoint.md)
 - v1.0 narrative snapshot → [technical-report.md](technical-report.md)
-- **Training SSOT** → [training-architecture.md](training-architecture.md)
 - FloppyLM (not an engine in this repo) → [floppylm.md](floppylm.md)
 - Upstream PRs and closed issues → [upstream.md](upstream.md)

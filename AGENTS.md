@@ -173,9 +173,7 @@ source ~/.config/xllama/xbox-env
 # gates: routing|settings|gguf|longchat|kvsnap|coderpaste|thinkcut|thinkdone|genroom|taesd|store|cleanup|all
 # (all excludes store, a separate SKU; cleanup removes the gates' temporary chats)
 ./scripts/validate-console.sh <gate|all>
-# modes: serve|rate|serve-stale|rate-stale|lora-rt|device-train|all
-./scripts/validate-console-training.sh <mode>
-./scripts/validate-api.sh <spike|discovery|chat|stream|admission|disconnect|budget|tools|framing|embed|pull|prefs|train|compat|all>
+./scripts/validate-api.sh <spike|discovery|chat|stream|admission|disconnect|budget|tools|framing|embed|pull|prefs|compat|all>
 ```
 
 ## Code style
@@ -218,7 +216,7 @@ hand-edit that file or `docs/benchmarks-charts.html`.
 ```
 include/xllama/     WinRT-free headers. One concern per header.
   diffusion/        Image request contract (image surface disabled in this fork)
-src/bridge/         Shared .cpp for Linux and UWP (inference, session, training, probes)
+src/bridge/         Shared .cpp for Linux and UWP (inference, session, probes)
 src/main.cpp        Linux CLI entry point (argument parsing in src/bridge/cli.cpp)
 uwp/                C++/WinRT app, LAN API, headless flags, AppxManifest, vcxproj
   ../models.tsv          Catalogue data (runtime downloads)
@@ -270,8 +268,6 @@ Load-bearing headers agents usually touch:
 | `withdrawn_models.h`                 | Catalogue ids that must not be downloadable                                                  |
 | `model_write.h`                      | Shared writer ownership before model mutation                                                |
 | `api_policy.h`                       | Classifies a tool proposal (no executor); `response_format`, numeric and `num_ctx` checks    |
-| `training.h` / `device_train.h`      | Job validation and Lane B device train                                                       |
-| `personalize.h`                      | In-app personalize helpers                                                                   |
 | `app_settings.h`                     | settings.json model: parse, format, ranges the dialog uses                                   |
 | `json_utils.h`                       | JSON escape / parse (header-only)                                                            |
 | `local_knob.h`                       | LocalState knob/input files: read, write, strict int parse                                   |
@@ -390,14 +386,13 @@ If you change a contract, update the owning doc in the same PR
 
 ## Debugging
 
-- Linux: `./build/linux-test/bin/xllama-cli --help`. Training jobs fail
-  closed with `--validate-train-job`. GPU probes (`--gpubw`, `--gpugemv`, `--gpustep`)
+- Linux: `./build/linux-test/bin/xllama-cli --help`. GPU probes (`--gpubw`, `--gpugemv`, `--gpustep`)
   report `d3d12_ran=false` on Linux; that is expected. `--gpu-layers` falls
   back to the CPU there (no D3D12 device).
 - Console log: `./scripts/deploy.sh get-log` reads `LocalState\xllama.log`.
   Crash dumps: `./scripts/deploy.sh list-dumps`. Portal details:
   [docs/device-portal.md](docs/device-portal.md).
-- Headless flags (`bench.flag`, `train.flag`, `diffuse.flag`, …) replace the
+- Headless flags (`bench.flag`, `diffuse.flag`, …) replace the
   UI process. The registry is in
   [docs/architecture.md](docs/architecture.md). The LAN server does not listen
   while one of those flags is active, because that process exits first.

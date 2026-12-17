@@ -1,7 +1,7 @@
 # LAN HTTP endpoint (OpenAI and Ollama)
 
 **Status:** v1 — spike + chat (streaming via SSE on request), native Ollama text
-generation (NDJSON) + UI parity surface (#118: preferences, training status,
+generation (NDJSON) + UI parity surface (#118: preferences,
 images). Opt-in, **default OFF**. Developer Mode / LAN research only.
 Not for public inbound.
 
@@ -204,7 +204,6 @@ failed` line with the cause. `malformed request body` (400) means only that a
 | `POST`    | `/api/embeddings`        | Deprecated Ollama single-prompt embeddings adapter.                                                                                                                          |
 | `POST`    | `/v1/embeddings`         | OpenAI embeddings shape; `encoding_format` accepts `float` or `base64`.                                                                                                      |
 | `POST`    | `/v1/preferences`        | Append a preference sample (`label` + `messages[]`) to `training/samples.jsonl` — same contract as the UI rate op (#118).                                                    |
-| `GET`     | `/v1/training/status`    | `result.done` / `progress.json` / last personalized `result.json` + usable sample count (#118).                                                                              |
 | `POST`    | `/v1/images/generations` | Image generation: not available in this build. The body is validated, then the endpoint answers `501`.                                                                       |
 | `OPTIONS` | _any_                    | CORS preflight (`204` + `Allow-Methods/Headers`) for browser clients.                                                                                                        |
 
@@ -227,7 +226,6 @@ to branch on (`include/xllama/api_discovery.h`):
     "vision": true,
     "pull": true,
     "preferences": true,
-    "training_status": true,
     "reasoning_content": true,
     "reasoning_tokens": true,
     "cached_tokens": true,
@@ -1059,20 +1057,6 @@ curl -s http://<ip-xbox>:11434/v1/preferences \
 `label` ∈ `like|dislike|correction|implicit`. For `correction`, optional
 `preferred_assistant` string. Invalid label or empty messages → `400`.
 
-### Training status (`GET /v1/training/status`)
-
-Read-only snapshot of on-device train progress (headless or in-app):
-
-```bash
-curl -s http://<ip-xbox>:11434/v1/training/status
-# → {"state":"idle"|"running"|"ok"|"fail","usable_samples":N, ...}
-```
-
-Optional fields: `result_done`, `progress` (object from
-`training/progress.json`), `result` (parsed
-`training/out/personalized/result.json` when present). Does **not** start a
-job — use Settings / autopilot `start_train` for that.
-
 ### Images (`POST /v1/images/generations`)
 
 Not available in this build: there is no diffusion backend and no
@@ -1092,7 +1076,7 @@ inline would hide the permit from every later LAN request until the current
 reply ends. Compute requests first acquire the process-wide RAII permit in
 [ADR 0008](adr/0008-process-compute-admission.md), then acquire
 `session_hub().mtx` with `try_lock`: a request arriving while another request,
-GUI turn, image generation, or device training is active gets **HTTP 503**
+GUI turn or image generation is active gets **HTTP 503**
 `{"error":{"message":"busy"}}` for OpenAI-compatible routes and
 `{"error":"busy"}` for native Ollama generation and embedding routes. The slot covers the
 whole process, including a streamed `/v1/chat/completions` reply (the permit

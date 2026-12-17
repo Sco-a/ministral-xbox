@@ -122,21 +122,9 @@ chat`. On a coding session that ceiling is 4096 tokens, roughly 13 KB of dense
   (`models.tsv` at the repository root; see
   [model-selection.md](./model-selection.md)). Selecting an entry with a
   download URL fetches it on the spot; entries without one expect USB or
-  Device Portal provisioning. After a successful on-device personalize train
-  (below), a **Personalized (from your feedback)** entry (`personalized`)
-  appears — a GGUF merged from your preference samples.
+  Device Portal provisioning.
   The read-only **Runtime LoRA** line shows the selected entry's adapter and
   scale, or `none`; adapter configuration remains part of the catalogue manifest.
-- **Personalize** — status line shows how many **usable** preference samples
-  are in `LocalState\training\samples.jsonl` (Like/Correct count; Dislike is
-  stored but not used for training) and which base GGUF will be used. The
-  secondary dialog button **Train on my feedback** runs an in-process last-block
-  partial fine-tune (Lane B), shows epoch/loss on the status bar, then switches
-  the model picker to `personalized` when done. Requires a base GGUF:
-  `LocalState\training\base-f16.gguf` (operator upload, same as the device-train
-  harness) or a provisioned SmolLM2 GGUF in the catalogue. Cancel requests a
-  cooperative abort between epochs. Details:
-  [training-architecture.md §11](./training-architecture.md).
 - **Sampling** — Temperature, Top-p, Top-k, Repetition penalty, Max new tokens.
   Each of the first four shows the value a reply uses and where it comes from:
   _default_, _model's value_ (the selected model's catalogue entry), or _your
@@ -169,7 +157,7 @@ chat`. On a coding session that ceiling is 4096 tokens, roughly 13 KB of dense
   status line reports the active listener, with the full base URL, or the bind
   error; the main screen's LAN API panel (above) shows live activity. Besides chat, the
   endpoint can pull trusted catalogue models, return embedding vectors, and record
-  preferences or training status. Image generation is not available through it
+  preferences. Image generation is not available through it
   (the endpoint answers `501`, like the pad Image dialog). The endpoint **shares the one loaded model
   with the chat UI**: a LAN request while you are generating on the pad gets
   a "busy" reply, and a LAN request naming a different model swaps the loaded

@@ -340,29 +340,12 @@ def main() -> int:
                     )
         good(f"Appx Version={ver.group(0)}")
 
-    # --- build wiring ---
-    cmake = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
-    vcx = (ROOT / "uwp/xllama.vcxproj").read_text(encoding="utf-8")
-    tcm = (ROOT / "tests/CMakeLists.txt").read_text(encoding="utf-8")
-    for label, blob, needle in [
-        ("CMakeLists", cmake, "personalize.cpp"),
-        ("vcxproj", vcx, "personalize.cpp"),
-        ("tests CMake", tcm, "test_personalize.cpp"),
-        ("CMake DEVICE_TRAIN", cmake, "XLLAMA_DEVICE_TRAIN=1"),
-        ("vcxproj DEVICE_TRAIN", vcx, "XLLAMA_DEVICE_TRAIN"),
-    ]:
-        if needle not in blob:
-            err(f"{label} missing {needle}")
-        else:
-            good(f"{label} has {needle}")
-
     # --- API routes ---
     api = (ROOT / "uwp/api-server.cpp").read_text(encoding="utf-8")
     api_doc = (ROOT / "docs/api-endpoint.md").read_text(encoding="utf-8")
     for path in (
         "/v1/chat/completions",
         "/v1/preferences",
-        "/v1/training/status",
         "/v1/images/generations",
         "/v1/models",
         "/api/tags",
@@ -375,29 +358,10 @@ def main() -> int:
     good("API routes code↔docs")
 
     vas = (ROOT / "scripts/validate-api.sh").read_text(encoding="utf-8")
-    for mode in ("spike", "chat", "stream", "admission", "prefs", "train", "all"):
+    for mode in ("spike", "chat", "stream", "admission", "prefs", "all"):
         if mode not in vas:
             err(f"validate-api.sh missing mode {mode}")
     good("validate-api modes")
-
-    # --- personalize ---
-    ph = (ROOT / "include/xllama/personalize.h").read_text(encoding="utf-8")
-    for val in (
-        "training/samples.jsonl",
-        "training/out/personalized",
-        "training/base-f16.gguf",
-        "personalized",
-    ):
-        if val not in ph:
-            err(f"personalize.h missing {val}")
-    ib = (ROOT / "uwp/inference-bridge.h").read_text(encoding="utf-8")
-    if "run_train_job_localized" not in ib:
-        err("run_train_job_localized not in inference-bridge.h")
-    if "StartPersonalizeTrain" not in (ROOT / "uwp/MainPage.h").read_text(
-        encoding="utf-8"
-    ):
-        err("StartPersonalizeTrain missing from MainPage.h")
-    good("personalize surface OK")
 
     # --- sampling shared ---
     # The GUI holds only the user's values and resolves a turn through the same
@@ -410,13 +374,6 @@ def main() -> int:
         err("GUI and LAN API must both resolve sampling through model_sampling.h")
     else:
         good("GUI and API resolve sampling through model_sampling.h")
-
-    # --- pillars separate ---
-    inf = (ROOT / "src/bridge/inference.cpp").read_text(encoding="utf-8")
-    if "run_device_train" in inf:
-        err("device train must not be called from inference.cpp")
-    else:
-        good("inference/train pillars separate")
 
     # --- scripts referenced by docs ---
     script_refs: set[str] = set()
@@ -983,11 +940,11 @@ def main() -> int:
     # status SSOT and is dense with relative links, and it was unguarded — a
     # dangling link there survived a full green run.
     # Ask git what we own instead of globbing the disk. Globbing scanned a
-    # contributor's `scripts/lora-spike/.venv/` and generated `training/out/`
-    # adapters — files CI never checks out, so the check passed there and could
-    # fail only locally, which makes the pre-push run untrustworthy. `git
-    # ls-files` also drops the llama.cpp submodule for free (one gitlink entry,
-    # no path separator), the same reason the AGENTS tree check above uses it.
+    # contributor's `.venv/` and generated model output — files CI never checks
+    # out, so the check passed there and could fail only locally, which makes
+    # the pre-push run untrustworthy. `git ls-files` also drops the llama.cpp
+    # submodule for free (one gitlink entry, no path separator), the same reason
+    # the AGENTS tree check above uses it.
     md_exempt = ("vendor/",)  # vendored READMEs, owned by vendor-lifecycle-plan.md
     r = subprocess.run(
         ["git", "ls-files", "*.md", "*.markdown"],
@@ -996,10 +953,12 @@ def main() -> int:
         text=True,
         check=False,
     )
+    # A tracked file deleted in the working tree is skipped until the deletion
+    # is committed (git ls-files reads the index, not the disk).
     md_files = sorted(
         ROOT / rel
         for rel in r.stdout.splitlines()
-        if rel and not rel.startswith(md_exempt)
+        if rel and not rel.startswith(md_exempt) and (ROOT / rel).exists()
     )
     if not md_files:
         err("no tracked Markdown files found — is this a git checkout?")
