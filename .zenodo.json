@@ -1,26 +1,25 @@
 {
-  "title": "Consumer Game Consoles as Local AI Compute",
-  "description": "Engineering report and reproducibility package for LLM and diffusion inference on Xbox Series S in UWP Dev Mode.",
+  "title": "Pithos.Xllama: Ministral 3 inference on Xbox One S",
+  "description": "Developer-Mode inference app for Ministral 3 (GGUF, Q4_K_M) on Xbox One S via the D3D12 backend, with the Pithos frontend.",
   "upload_type": "software",
   "license": "MIT",
   "creators": [
     {
-      "name": "Mazza, Gianluca",
-      "affiliation": "",
-      "orcid": "0009-0005-1462-3019"
+      "name": "Sco",
+      "affiliation": ""
     }
   ],
   "keywords": [
     "local AI",
     "Xbox",
     "LLM inference",
-    "diffusion",
+    "D3D12",
     "edge AI",
     "reproducibility"
   ],
   "related_identifiers": [
     {
-      "identifier": "https://github.com/gianlucamazza/xllama",
+      "identifier": "https://github.com/Sco-a/xllama",
       "relation": "isSupplementTo",
       "scheme": "url"
     }

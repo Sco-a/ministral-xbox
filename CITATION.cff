@@ -1,17 +1,14 @@
 cff-version: 1.2.0
-title: "Consumer Game Consoles as Local AI Compute"
+title: "Pithos.Xllama: Ministral 3 inference on Xbox One S"
 abstract: >
-  Engineering report and reproducibility package for LLM and diffusion
-  inference on Xbox Series S in UWP Dev Mode.
-message: "If this research package is useful, please cite the versioned Zenodo record."
+  Developer-Mode inference app for Ministral 3 (GGUF, Q4_K_M) on Xbox One S
+  via the D3D12 backend, with the Pithos frontend.
+message: "If this software is useful, cite it using this metadata."
 type: software
 authors:
-  - family-names: Mazza
-    given-names: Gianluca
-    email: info@gianlucamazza.it
-    orcid: "https://orcid.org/0009-0005-1462-3019"
-repository-code: "https://github.com/gianlucamazza/xllama"
-url: "https://github.com/gianlucamazza/xllama"
+  - name: "Sco"
+repository-code: "https://github.com/Sco-a/xllama"
+url: "https://github.com/Sco-a/xllama"
 license: MIT
 version: "1.0.6"
 date-released: "2026-08-27"
@@ -19,11 +16,6 @@ keywords:
   - local AI
   - Xbox
   - LLM inference
-  - diffusion
+  - D3D12
   - edge AI
   - reproducibility
-doi: "10.5281/zenodo.22119126"
-identifiers:
-  - type: doi
-    value: "10.5281/zenodo.22118437"
-    description: "Concept DOI (all versions)"

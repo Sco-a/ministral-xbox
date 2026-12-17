@@ -1,18 +1,13 @@
 # Release-facing metadata SSOT. Edit this file before a research release.
-# DOI fields record the published Zenodo concept and version deposits.
+# DOI fields are filled only after a Zenodo deposit reserves them.
 
 [release]
 version = "1.0.6"
 date = "2026-08-27"
 tag_prefix = "research-v"
-concept_doi = "10.5281/zenodo.22118437"
-version_doi = "10.5281/zenodo.22119126"
-repo_url = "https://github.com/gianlucamazza/xllama"
-title = "Consumer Game Consoles as Local AI Compute"
-description = "Engineering report and reproducibility package for LLM and diffusion inference on Xbox Series S in UWP Dev Mode."
-author_family = "Mazza"
-author_given = "Gianluca"
-author_email = "info@gianlucamazza.it"
-author_orcid = "0009-0005-1462-3019"
+repo_url = "https://github.com/Sco-a/xllama"
+title = "Pithos.Xllama: Ministral 3 inference on Xbox One S"
+description = "Developer-Mode inference app for Ministral 3 (GGUF, Q4_K_M) on Xbox One S via the D3D12 backend, with the Pithos frontend."
+author_name = "Sco"
 license = "MIT"
-keywords = ["local AI", "Xbox", "LLM inference", "diffusion", "edge AI", "reproducibility"]
+keywords = ["local AI", "Xbox", "LLM inference", "D3D12", "edge AI", "reproducibility"]

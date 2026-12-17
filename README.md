@@ -12,8 +12,7 @@ package.
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 <!-- XLLAMA_DOI_START -->
-
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.22118437.svg)](https://doi.org/10.5281/zenodo.22118437)
+<!-- DOI badge will be added after the first Zenodo deposit. -->
 <!-- XLLAMA_DOI_END -->
 
 Inference runs entirely on the console. The package is about 5 MB and ships no
