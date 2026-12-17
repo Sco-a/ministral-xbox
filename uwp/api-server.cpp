@@ -983,12 +983,9 @@ class ChatStream {
 };
 
 void write_cors_preflight(StreamSocket const& socket) {
+    // No CORS origin grant is sent, so allow-methods/headers would be inert:
+    // the browser blocks a cross-origin caller either way. Answer 204 and close.
     write_raw(socket, "HTTP/1.1 204 No Content\r\n"
-                      ""
-                      "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
-                      "Access-Control-Allow-Headers: Authorization, Content-Type\r\n"
-
-                      "Access-Control-Max-Age: 86400\r\n"
                       "Content-Length: 0\r\nConnection: close\r\n\r\n");
 }
 
