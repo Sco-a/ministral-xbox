@@ -319,7 +319,7 @@ These are the fork's numbers, not upstream measurements:
   MSVC package ([crossbuild-console.md](crossbuild-console.md)).
 
 **Not taken: the port.** The verdict is the one given for
-[bjoern2088](#bjoern2088-xbox-one-x). The product targets Series S, and the
+[bjoern2088](#bjoern2088-xbox-one-x). The upstream product targets Series S, and the
 scalar dot and the `cs_5_1` shaders would replace kernels that the Series S
 numbers depend on. The fork does supply what that review said was missing, a
 result from an Xbox One. Reopen as a separate build lane if Xbox One becomes a
@@ -739,7 +739,7 @@ pushed 2026-11-20. It has four `codex/*` branches:
 Console validation of the One X build is marked pending in the fork. No
 result from an Xbox One is published. Not taken, for the same reason as
 [bjoern2088](#bjoern2088-xbox-one-x) and
-[EgbertJiang](#egbertjiang-xbox-one-s): the project does not target Xbox
+[EgbertJiang](#egbertjiang-xbox-one-s): upstream did not target Xbox
 One. Reopen if Xbox One becomes a goal, as a separate build lane.
 
 ## Distributed research inventory, 2026-11-27

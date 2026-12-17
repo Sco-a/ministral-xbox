@@ -180,8 +180,9 @@ n_ctx` — rather than the answer's length, which keeps the verdict independent
   vacuous pass: the `prompt budget:` line must be present (or the exact fit never
   ran) and something must actually have been dropped (or the payload never filled
   the context);
-- **TAESD** — image generation completes through DirectML with the fast VAE.
-  This gate swaps `vae_decoder/model.onnx` from a local cache rather than
+- **TAESD** (upstream procedure) — image generation completes through DirectML with the fast VAE.
+  This fork ships no diffusion backend (the image path is a stub), so this gate
+  documents upstream behaviour only. It swaps `vae_decoder/model.onnx` from a local cache rather than
   flipping the in-app toggle: the toggle makes the console download the asset
   from the models-v1 release, which would make the gate slower and dependent on
   console-side network. The toggle's own writer is covered by the `settings`
@@ -354,8 +355,8 @@ comparison table.
 ## Campaign T3 — new GGUF catalogue candidate
 
 A candidate enters the manifest with status `catalogue` after host T1, then a
-Series S session decides it. Use the CI MSVC unified package (`xllama-appx`) and
-`xbox-env`. Do not treat host tok/s as a Series S result. Fix the PASS bar in
+console session on the project's Xbox One S decides it. Use the CI MSVC unified package (`xllama-appx`) and
+`xbox-env`. Do not treat host tok/s as a console result. Fix the PASS bar in
 [model-matrix.md](model-matrix.md) before the run.
 
 ```bash

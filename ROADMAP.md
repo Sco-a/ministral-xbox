@@ -68,7 +68,7 @@ a gamepad UI and an opt-in LAN integration surface. The
    either a landed pin bump or an explicit deferral.
 5. **Vendor lifecycle.** Follow
    [#85](https://github.com/gianlucamazza/xllama/issues/85) and the
-   [vendor lifecycle plan](docs/vendor-lifecycle-plan.md) for the patched
+   [vendor lifecycle plan](https://github.com/gianlucamazza/xllama/blob/main/docs/vendor-lifecycle-plan.md) for the patched
    runtime rebuild, package qualification, and retirement gates. Track upstream
    source availability and verified mirrors in
    [#646](https://github.com/gianlucamazza/xllama/issues/646). Keep

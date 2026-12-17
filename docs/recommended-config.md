@@ -157,6 +157,9 @@ Two caveats on that number, both live:
 
 ## Image generation
 
+Upstream history: this fork ships no diffusion backend, so the table below
+records the upstream configuration only.
+
 | Setting     | Modern                                                      | Obsolete                     |
 | ----------- | ----------------------------------------------------------- | ---------------------------- |
 | Trigger     | `[*] Image` → **Generate** (in-process)                     | App restart + `diffuse.flag` |

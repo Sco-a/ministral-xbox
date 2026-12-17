@@ -60,11 +60,12 @@ curl -sS --basic "${CURL_AUTH[@]}" \
 
 ## REST API: Transferring model files
 
-The standard flow needs no upload: the app downloads catalogue models on first use (`uwp/models/manifest.json` → `models-v1` GitHub Release). Use this only for provisioning models that have no download URL, or for development swaps.
+The standard flow needs no upload: the app downloads catalogue models on first use ([`models.tsv`](../models.tsv) → `models-v1` GitHub Release; `uwp/models/manifest.json` is a legacy fallback). Use this only for provisioning models that have no download URL, or for development swaps.
 
-Catalogue models use a directory under `LocalState\models\<name>`. ORT GenAI
-entries contain `genai_config.json`, ONNX weights and tokenizer files; GGUF
-entries contain the selected `.gguf` file. Upload the complete directory:
+Catalogue models use a directory under `LocalState\models\<name>`. GGUF
+entries contain the selected `.gguf` file (upstream ORT GenAI entries also
+carried `genai_config.json`, ONNX weights and tokenizer files; that lane is
+history). Upload the complete directory:
 
 ```bash
 source ~/.config/xllama/xbox-env
@@ -82,7 +83,7 @@ Or upload individual files:
 
 ### File-write status contract
 
-`deploy.sh` and the console, training, API and benchmark harnesses share
+`deploy.sh` and the console, API and benchmark harnesses share
 `scripts/wdp-file-upload.sh`. The synchronous file-write endpoint must return HTTP 200; transport errors,
 redirects and other statuses fail the write. A nonempty
 response must be JSON with the boolean `Success: true`; `Success: false`,
@@ -95,7 +96,7 @@ Directory uploads count and report each failed file, then return nonzero;
 verify material model swaps with a post-upload listing or byte/hash readback.
 This contract covers file writes, not package installation or folder creation.
 
-**Important**: ORT receives the directory containing `genai_config.json`; the
+**Important**: upstream, ORT received the directory containing `genai_config.json`; the
 llama.cpp backend resolves the GGUF inside its catalogue directory. Select
 models by catalogue id through the UI/settings rather than relying on a
 hardcoded filename.

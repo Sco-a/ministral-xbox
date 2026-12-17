@@ -1,4 +1,4 @@
-# Building and deploying xllama onto the console
+# Building and deploying Pithos.Xllama onto the console
 
 Two source paths: a **Windows host** with the UWP workload (shipping /
 measured), and a **Linux crossbuild** using uwp-crossbuild + openappx (no
@@ -27,7 +27,7 @@ End-to-end path using **uwp-crossbuild** + **openappx** (no Windows VM).
 
 ### One-page launch decision
 
-| Goal                               | Path                                                      | Status on Series S                                                                                                                                                                                           |
+| Goal                               | Path                                                      | Status (upstream Series S observations)                                                                                                                                                                      |
 | ---------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Ship / measure product tok/s       | CI MSVC `build-uwp` → `xllama-appx` → deploy              | **Launches.** See the latest app tag (`v*`) on the [releases page](https://github.com/gianlucamazza/xllama/releases) for package-bound validation.                                                           |
 | Compile + package from Linux       | uwp-crossbuild ≥ **0.5.4** + store `/MD` + dual-CRT stage | **Launches** (observed 2026-08-08 after 0.5.1's ntdll reroutes: window activated, GGUF model loaded). Unproven: ORT/GenAI backends, first-boot provisioning, long uptime — product measurement stays CI MSVC |
@@ -59,8 +59,7 @@ End-to-end path using **uwp-crossbuild** + **openappx** (no Windows VM).
 
 ## Launchable package today (shipping path)
 
-**CI MSVC (`build-uwp` → artifact `xllama-appx`) is the proven product path on
-Series S.** The latest app tag (`v*`) on the [releases page](https://github.com/gianlucamazza/xllama/releases)
+**CI MSVC (`build-uwp` → artifact `xllama-appx`) is the proven product path.** The latest app tag (`v*`) on the [releases page](https://github.com/gianlucamazza/xllama/releases)
 identifies the exact MSIX and its validation gates.
 Historical pre-release console and API checks for the 1.6.0 window used MSIX
 `1.5.6.1037` and `1.5.6.1041`; see the source/package-bound
@@ -70,6 +69,10 @@ Historical **v1.5.4.0** evidence used `1.5.4.887` (10 gates including
 Earlier hybrid dual-CRT probes used `1.5.2.x` packages (see layer table below).
 
 ## Architecture: two integrated runtimes (SSOT)
+
+> **Historical (upstream xllama):** this section describes the ORT/GenAI
+> packaging of the upstream dual-runtime build. This fork ships llama.cpp only,
+> with no `onnxruntime*.dll`.
 
 Shipping CI and Linux crossbuild are **not** “same MSIX, different compiler”.
 They are two assembly lines that must reproduce the **same dual-CRT product

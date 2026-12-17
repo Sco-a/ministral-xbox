@@ -6,6 +6,8 @@ is the narrative that used to sit on the README.
 
 ## Why Xbox Series S?
 
+Upstream rationale from the Series S era; this fork targets the Xbox One S.
+
 Zen2 CPU wins decode on the DirectML path and at small model sizes; RDNA2
 wins batch prefill, and our own D3D12 kernels win GGUF decode on LFM2.5-1.2B
 (Q4_0).
@@ -13,6 +15,9 @@ Unified memory means the GPU budget ([uwp-constraints.md](uwp-constraints.md) §
 An underexplored platform with strict memory and packaging constraints.
 
 ## Why dual backend?
+
+Upstream rationale; this fork ships the llama.cpp backend only (the ORT
+GenAI/DirectML lane was removed).
 
 Per-workload verdict on DirectML: CPU decode > GPU decode, GPU prefill > CPU
 prefill. One backend can't win both. Runtime dispatch per model is the answer.
@@ -49,8 +54,9 @@ survives only for routing, where being wrong costs a decision, not an answer.
 ## Why consolidate duplicated loops?
 
 Every copy in this codebase has eventually disagreed — silently.
-`decode_loop.h` (llama), `decode_loop_ort.h` (ORT), `sampler_chain.h` (llama),
-`ort_sampling.h` (ORT) — each decision lives in one header.
+`decode_loop.h` (llama) and `sampler_chain.h` (llama) — each decision lives in
+one header. (Upstream also had `decode_loop_ort.h` and `ort_sampling.h` for the
+removed ORT lane.)
 
 ## How would multiple consoles participate?
 

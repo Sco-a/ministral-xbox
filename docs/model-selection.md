@@ -6,6 +6,10 @@
 > is the narrative source of truth for limits, licensing, backend routing, and
 > "add your own model". Performance numbers live in [`benchmarks.md`](benchmarks.md).
 
+> **Historical note:** the ONNX Runtime GenAI / DirectML selection checklist
+> below is upstream history. This build runs GGUF models through llama.cpp
+> only; the current catalogue is `models.tsv`.
+
 Models are made by their authors and used under their own licences. Most download
 directly from the author's or a community quantizer's Hugging Face repository; a
 few converted builds download from this repository's `models-v1` release, and
@@ -120,7 +124,7 @@ ORT GenAI does not natively support INT2 as of 0.14.1. Re-evaluate when
 
 ## Why these limits
 
-The disk and GPU limits derive from the UWP sandbox on Xbox Series S in Developer Mode.
+The disk and GPU limits derive from the UWP sandbox on Xbox consoles in Developer Mode (the inherited measurements are Series S; this fork runs on Xbox One S).
 This document records only observed behavior at the application boundary. See
 `uwp-constraints.md §7` (GPU pool) and `uwp-constraints.md §9` (disk budget) for
 what we measure. Do not treat any claim about the internal Xbox OS partition layout
@@ -161,10 +165,13 @@ catalogue grows:
    }
    ```
 
+   This upstream example is an ORT GenAI entry. This build runs GGUF models
+   only, so a model the app can load uses `"kind": "gguf"` and a `.gguf` file.
+
    With `hf_base_url` set, the app downloads `<hf_base_url>/<remote or filename>`
    for each file on selection. Without it, the entry expects the directory at
    `LocalState\models\<name>` (Device Portal upload) or USB `E:\xllama\models\<name>`.
-   A USB import checks the ORT config, graph and every declared relative filename before copying.
+   For ORT entries (upstream), a USB import checks the ORT config, graph and every declared relative filename before copying.
    The app names a missing file and keeps interrupted imports unavailable until a completed retry.
    Optional fields: `kind` (`"ort-genai"` default; `"diffusion"` entries feed the
    Image dialog and are hidden from the chat picker); `n_ctx` (session context size,
@@ -374,11 +381,12 @@ Disk was never the real constraint (Developer Mode is now 90 GB, `uwp-constraint
 Catalogue entry `gemma4-e2b` downloads from HF (2.45 GB > the GitHub release 2 GB
 asset limit). See `docs/benchmarks.md` for the full comparison.
 
-Backend selection is by `SessionParams::backend` (explicit values take
-precedence in dual-backend builds). `Auto` (default) uses either a `.gguf`
+Backend selection is by `SessionParams::backend` (`Auto` or `LlamaCpp`).
+`Auto` (default) uses either a `.gguf`
 suffix or on-disk layout inspection via the public helper
 `model_uses_llama_backend()` (bare catalogue names or directories containing a
-`.gguf` file → llama.cpp; otherwise ORT GenAI). Catalogue entries `qwen35-0.8b`
+`.gguf` file → llama.cpp). The upstream ORT GenAI fallback for other layouts was
+removed with that lane. Catalogue entries `qwen35-0.8b`
 and `lfm25-350m` download in-app from `models-v1`. The larger LFM entries
 download directly from LiquidAI so their upstream `LICENSE` file accompanies
 each GGUF.

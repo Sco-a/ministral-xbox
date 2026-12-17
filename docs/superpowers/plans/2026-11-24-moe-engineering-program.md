@@ -3,7 +3,7 @@
 **Status:** Accepted for M0 only (2026-11-24)  
 **Date:** 2026-11-24  
 **Repository:** [gianlucamazza/xllama](https://github.com/gianlucamazza/xllama)  
-**Primary target:** Xbox Series S, Developer Mode, one resident session per process  
+**Primary target:** Xbox One S for this fork (the upstream program targeted Xbox Series S), Developer Mode, one resident session per process  
 **Secondary target:** Xbox Series X — this program's new tests run on Series S only. Any Series X figure is attributed exactly as "Series X figures measured by Joshua Henne (Eidon Labs Inc.), xllama contributor"; never "validated" or "certified".  
 **Baseline:** `main` observed at `5fc349a431df88fac571d44abbf54dac8ebf2894` on 2026-11-24; llama.cpp pin `d81235049384534c167caea52b85a694f6103d14`  
 **Execution checkpoint:** [27 November component results, risks and reproducible checks](../../research/evidence/2026-11-27-moe-runtime/README.md)

@@ -1,7 +1,7 @@
-# Privacy policy — xllama
+# Privacy policy — Pithos.Xllama
 
 **Last updated:** 2026-10-25  
-**Applies to:** the xllama UWP application (Developer Mode sideload). The reduced
+**Applies to:** the Pithos.Xllama UWP application (Developer Mode sideload). The reduced
 build is a CI artifact only and is not published.  
 **Operator:** Sco (see the GitHub repository
 [Sco-a/ministral-xbox](https://github.com/Sco-a/ministral-xbox)).
@@ -79,9 +79,8 @@ version notes (`CHANGELOG.md`). The “Last updated” date will change.
 
 ## Contact
 
-- GitHub Issues: [gianlucamazza/xllama](https://github.com/gianlucamazza/xllama/issues)
+- GitHub Issues: [Sco-a/ministral-xbox](https://github.com/Sco-a/ministral-xbox/issues)
 - Repository owner profile on GitHub for contact details
 
-**Public privacy URL:**
-<https://gianlucamazza.github.io/xllama/privacy.html>
-(GitHub Pages, `docs/` on `main`). Markdown source of record is this file.
+**Privacy policy source of record:**
+<https://github.com/Sco-a/ministral-xbox/blob/main/docs/privacy.md>

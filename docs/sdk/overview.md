@@ -1,6 +1,6 @@
 # xllama core library
 
-The xllama core is a C++ library for running large language models and diffusion models on Xbox Series S consoles, Linux, and Windows. Supported on Series S and Series X. The project measures on Series S; the Series X runs come from an independent tester. It provides a unified C++ interface for inference and preference capture across backends.
+The xllama core is a C++ library for running large language models on Xbox One S consoles, Linux, and Windows. This fork targets the Xbox One S; Series S/X figures are upstream history. Diffusion models are not part of this build. It provides a unified C++ interface for inference and preference capture across backends.
 
 ## Architecture
 
@@ -8,7 +8,7 @@ The xllama core is a C++ library for running large language models and diffusion
 ┌─────────────────────────────────────────────────────┐
 │                    xllama core                       │
 │                                                      │
-│  SessionHub ── Session ── Backend (ORT / llama.cpp)  │
+│  SessionHub ── Session ── Backend (llama.cpp)       │
 │       │              │                               │
 │       │          RoutingPolicy                      │
 │       │              │                               │
@@ -25,10 +25,9 @@ The xllama core is a C++ library for running large language models and diffusion
 
 Public headers define contracts and inline helpers. Session, inference and
 embedding implementations are compiled into `xllama` (a static archive), which
-links the configured backends:
+links the configured backend:
 
-- **ORT GenAI** — ONNX Runtime + Generative AI extension (Windows/UWP, DirectML/CPU)
-- **llama.cpp** — GGUF/CPU (Linux, and UWP CPU fallback)
+- **llama.cpp** — GGUF on CPU, with D3D12 GPU layers on the console (Linux and UWP). The upstream ORT GenAI/DirectML backend was removed from this fork.
 
 ## Quick Start
 
@@ -111,20 +110,18 @@ Key test files:
 
 ### Supported Backends
 
-| Backend   | Format | Platforms                    |
-| --------- | ------ | ---------------------------- |
-| ORT GenAI | ONNX   | Windows/UWP (CPU + DirectML) |
-| llama.cpp | GGUF   | Linux, Windows/UWP (CPU)     |
+| Backend   | Format | Platforms                                   |
+| --------- | ------ | ------------------------------------------- |
+| llama.cpp | GGUF   | Linux, Windows/UWP (CPU + D3D12 GPU layers) |
+
+The ORT GenAI/ONNX backend is upstream history and is not built here.
 
 ### Supported Models
 
-| Tier     | Model                    | Format | Notes                |
-| -------- | ------------------------ | ------ | -------------------- |
-| Floor    | lfm25-350m               | GGUF   | Minimum viable model |
-| Default  | smollm2-360m-cpu-int4    | GGUF   | Shipping default     |
-| Quality  | qwen35-0.8b              | GGUF   | Best quality         |
-| Coding   | coding-specific          | GGUF   | Code-specialized     |
-| ORT-only | smollm2-360m-dml-fp16-v2 | ONNX   | GPU routing (DML)    |
+The catalogue is the SSOT: [model-selection.md](../model-selection.md) and
+[`models.tsv`](../../models.tsv). The default chat model is
+`ministral-3-3b-reasoning-2512-q4km` (`DefaultChatModelId()` in
+`uwp/MainPage.cpp`).
 
 ## License
 

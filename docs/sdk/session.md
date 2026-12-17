@@ -100,7 +100,7 @@ Configuration for creating a persistent session.
 | `n_threads`        | 0       | Thread count (0=auto)                                            |
 | `n_batch`          | 0       | llama.cpp logical prefill batch (0=default 2048)                 |
 | `n_ubatch`         | 0       | llama.cpp physical prefill chunk (0=default 512)                 |
-| `backend`          | Auto    | ORTGenAI, LlamaCpp, or Auto (inspects model)                     |
+| `backend`          | Auto    | LlamaCpp or Auto (inspects model)                                |
 | `n_gpu_layers`     | 0       | llama.cpp GPU layers (0=CPU)                                     |
 | `lora_path`        | ""      | GGUF LoRA adapter                                                |
 | `lora_scale`       | 1.0f    | LoRA scale                                                       |

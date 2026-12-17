@@ -74,7 +74,8 @@ The build script:
 
 1. Restores NuGet packages (`nuget restore`).
 2. Builds with MSBuild (`-Backend unified` matches the shipping artifact;
-   `llamacpp` is the bench-only lane and the script default is an ORT-only local build).
+   `llamacpp` is the bench-only lane, and `llamacpp` is also the script default;
+   there is no ORT build anymore).
 3. Signs the package with the test certificate.
 
 No model is packaged: distribution artifacts are prepared separately and must be self-contained (`scripts/merge_onnx_external_data.py`, `docs/uwp-constraints.md §8`).

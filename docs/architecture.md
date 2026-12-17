@@ -1,20 +1,25 @@
 # Architecture
 
-Current component and data-flow map for xllama. This is the **SSOT for how the
+Current component and data-flow map for Pithos.Xllama. This is the **SSOT for how the
 system is put together** (module boundaries, backend dispatch, provisioning). It
 complements the frozen [technical-report.md](technical-report.md) (a v1.0 narrative
 snapshot), the perf SSOT [benchmarks.md](benchmarks.md), and the AppContainer
 constraints SSOT [uwp-constraints.md](uwp-constraints.md) — those own the numbers
 and the sandbox limits; this file owns the structure.
 
+Parts inherited from upstream still describe the ORT GenAI/DirectML lane and the
+diffusion pipeline. Both were removed from this build (llama.cpp inference only,
+image generation unavailable); those passages are upstream history, not current
+behaviour.
+
 ## One pillar, two targets, one core
 
 xllama has one **platform pillar** that runs on two targets sharing the same
 C++ contracts:
 
-| Pillar        | Role                              | Hot path                                   |
-| ------------- | --------------------------------- | ------------------------------------------ |
-| **Inference** | Chat, diffusion, LAN API, benches | `Session` / `run_inference` (forward-only) |
+| Pillar        | Role                           | Hot path                                   |
+| ------------- | ------------------------------ | ------------------------------------------ |
+| **Inference** | Chat, vision, LAN API, benches | `Session` / `run_inference` (forward-only) |
 
 Inference never runs backward. Model artefacts arrive on disk and load through
 the same GGUF path as catalogue models.
@@ -24,7 +29,8 @@ The shared core is platform-agnostic C++17; front-ends are thin:
 - **Core library** (`src/bridge/`, headers in `include/xllama/`) — Linux + UWP.
   No WinRT in the headers.
 - **Host front-ends** — `xllama-cli` (inference), doctest suite.
-- **UWP app** (`uwp/`) — inference UI and headless bench/diffuse/membw drivers.
+- **UWP app** (`uwp/`) — inference UI and headless bench/membw drivers (the
+  image flag path is a stub that reports the feature as unavailable).
 
 Header modules (`include/xllama/`), all WinRT-free so they are host-testable:
 
@@ -81,7 +87,7 @@ Header modules (`include/xllama/`), all WinRT-free so they are host-testable:
 | `cancel_policy.h`                  | `CancelTarget` + `cancel_target()` — which running job a cancel request targets                                                                                                                       |
 | `stability_attribution.h`          | Image-dialog §IV.a credit: `kStabilityAttribution`, `show_stability_attribution` (licence, else `sd-turbo` id family)                                                                                 |
 | `kv_store.h`                       | `KvStore` — on-disk KV snapshot pool (3 files / 192 MB, LRU, fingerprinted)                                                                                                                           |
-| `logit_dump.h`                     | Logit-parity harness: portable float32 dump + JSON sidecar, shared by both backends                                                                                                                   |
+| `logit_dump.h`                     | Logit-parity harness: portable float32 dump + JSON sidecar                                                                                                                                            |
 | `tensor_capture.h`                 | #420 opt-in prefill tensor capture: name-pattern spec, byte budget, `.f32` records + manifest; ADR 0010 first-layer `MUL_MAT` operands                                                                |
 | `ramceil.h`                        | `probe_ram_ceiling` — heap ceiling probe (commits in steps, records platform counters)                                                                                                                |
 | `diskbw.h`                         | `measure_diskbw` — NVMe/disk bandwidth probe (sequential + random patterns)                                                                                                                           |
@@ -141,14 +147,15 @@ rules and kernel emulation also build on Linux).
 
 ## Inference backends and runtime dispatch
 
-Two text backends, selected by build variant **and** per model at runtime:
+One text backend ships in this fork: llama.cpp/GGUF. The ORT GenAI/DirectML
+lane is upstream history (removed from this build; `XLLAMA_USE_ORT` is never
+defined and no ORT code compiles).
 
-- **ORT GenAI / DirectML** (`XLLAMA_USE_ORT`) — `OrtSession` in `src/bridge/session.cpp`.
-  Runs ONNX GenAI models (`kind: "ort-genai"`); CPU int4 decode + DirectML fp16
-  prefill, with per-conversation EP routing. GPU text routing is allowed only
-  for parity-validated DML assets (`dml_text_model_ok`, #91 postmortem: broken
-  DML RMSNorm kernel, fixed by the `-v2` decomposed graph); any other
-  `gpu_model` forces CPU in every mode. Diffusion stays on GPU.
+- **ORT GenAI / DirectML** (`XLLAMA_USE_ORT`) — upstream history, no longer
+  built. Upstream ran ONNX GenAI models (`kind: "ort-genai"`) with CPU int4
+  decode + DirectML fp16 prefill; the #91 postmortem (broken DML RMSNorm
+  kernel, fixed by the `-v2` decomposed graph) and the diffusion pipeline live
+  in the upstream repository.
 - **llama.cpp / GGUF** (`XLLAMA_USE_LLAMA`) — `LlamaSession` in
   `src/bridge/session.cpp`. Runs `.gguf` models (`kind: "gguf"`) on the CPU by
   default, with KV-cache reuse. The UWP build compiles ggml with
@@ -172,16 +179,15 @@ Two text backends, selected by build variant **and** per model at runtime:
   - Design, gates and per-model verdict:
     [gguf-gpu-decode.md](gguf-gpu-decode.md).
 
-`build-uwp.ps1 -Backend ort|llamacpp|unified` picks the variant. `ort` and
-`llamacpp` compile a single backend; CI builds `llamacpp` (bench lane) and the
-shipping **`unified`** build, which links both and dispatches **per model at runtime**:
-`Backend::Auto` (`session.h`) resolves via `model_uses_llama_backend()` — a `.gguf`
-suffix / on-disk GGUF layout routes to llama.cpp, everything else to ORT GenAI
-(`session.cpp`, `inference.cpp`). So llama.cpp is both the host A/B benchmarking
-lane and a **shipping** text backend for the GGUF catalogue entries (LFM2.5,
-Qwen3.5, Gemma).
+`build-uwp.ps1 -Backend llamacpp|unified` picks the variant (`ort` is no
+longer accepted). Both link the same llama.cpp backend: `llamacpp` for the
+bench lane and the shipping **`unified`** package. `Backend::Auto`
+(`session.h`) resolves via `model_uses_llama_backend()`: a `.gguf` suffix /
+on-disk GGUF layout routes to llama.cpp. So llama.cpp is both the host A/B
+benchmarking lane and the **shipping** text backend for the GGUF catalogue
+entries.
 
-Both backends **stream**: `GenerateParams::on_token` (a
+The backend **streams**: `GenerateParams::on_token` (a
 `std::function<void(std::string_view)>` — the view is only valid inside the
 call, copy before returning) fires per detokenized piece
 inside the decode loop. The UI worker does not dispatch per token — it appends
@@ -230,16 +236,16 @@ Streaming may briefly show raw CoT until the turn finishes and the paragraph is
 replaced — no second Settings path, no n_predict special-case in policy.
 
 `render_prompt` / `render_delta` build the full prompt or the KV-reuse delta;
-`apply_stop_sequences` is the one shared suffix-match helper used by both the ORT
-and llama.cpp decode loops.
+`apply_stop_sequences` is the one shared suffix-match helper used by the
+decode loop.
 
-## KV-cache reuse (both backends)
+## KV-cache reuse
 
 Multi-turn latency is cut by appending only the new turn's delta instead of
 re-prefilling the whole conversation:
 
-- **ORT GenAI** — persistent generator (turn-2 prefill speedup; figures in
-  [benchmarks.md](benchmarks.md)).
+- **ORT GenAI** (upstream history, no longer built) — persistent generator
+  (turn-2 prefill speedup; figures in [benchmarks.md](benchmarks.md)).
 - **llama.cpp** — persistent `llama_context` in `LlamaSession`; `reuse_kv` /
   `reset_kv` clear or continue the KV cache (`llama_memory_clear`, position
   continuation). Measured ratios by model: [benchmarks.md](benchmarks.md).
@@ -376,7 +382,7 @@ the second turn the CPU wins at every reachable length — see `uwp-constraints.
 §5d`. The threshold (`token_threshold`) is calibrated on a misattributed
 variable (§5c); the re-derivation concluded a single prompt-length threshold is
 the wrong shape for the decision, so 1550 is left as-is with its rationale
-corrected. Routing is **ORT-only**: GGUF models are not routed per
+corrected. Routing was **ORT-only** (upstream history): GGUF models are not routed per
 conversation. Their GPU layers come from the catalogue entry and the
 `gguf_gpu_layers.txt` override (see Inference backends), not from this policy.
 `gpu_available` is `gpu_ready_for_routing(expected_verified, write_in_progress)`:
@@ -701,9 +707,9 @@ and code stay in sync: `gpubw.h:kGpubwKillReadGbs` (100 GB/s),
 
 ## Logit-parity harness
 
-`logit_dump.h` / `test_logit_parity.cpp` — a portable harness for verifying that
-both backends (llama.cpp and ORT GenAI) produce identical logits for the same
-prompt. Writes:
+`logit_dump.h` / `test_logit_parity.cpp` — a portable harness for verifying logits
+across backends (upstream compared llama.cpp and ORT GenAI on the same
+prompt). Writes:
 
 - `<path>` — raw float32 little-endian, `vocab_size` values (last token)
 - `<path>.json` — `{ model, prompt, backend, vocab_size, greedy, top1_id, top1_piece }`
@@ -1218,9 +1224,9 @@ Why those rules exist: [design-decisions.md](design-decisions.md).
 UWP/AppContainer forbids mmap, dlopen, registry access, and arbitrary paths.
 The console has unified memory, a per-process GPU budget, and a per-file cap;
 measured limits live in [uwp-constraints.md](uwp-constraints.md) (§1, §7,
-§8). Shipping builds carry patched ORT/GenAI DLLs until upstream includes the
-AppContainer fixes ([upstream.md](upstream.md)). The app is Developer Mode
-only; there is no retail path yet.
+§8). The patched ORT/GenAI DLLs and their AppContainer fixes are upstream
+history ([upstream.md](upstream.md)); this fork ships no ORT runtime. The app is
+Developer Mode only; there is no retail path yet.
 
 ## Repository map
 
@@ -1241,7 +1247,7 @@ Agent-oriented layout, including load-bearing headers:
 
 - Performance numbers → [benchmarks.md](benchmarks.md)
 - AppContainer constraints (§1–§13) → [uwp-constraints.md](uwp-constraints.md)
-- Design decisions (why Xbox, dual backend, session owner) → [design-decisions.md](design-decisions.md)
+- Design decisions (why Xbox, upstream dual backend, session owner) → [design-decisions.md](design-decisions.md)
 - Model catalogue / selection → [model-selection.md](model-selection.md) + `uwp/models/manifest.json`
 - Inventory / ship status → [model-matrix.md](model-matrix.md)
 - App UI → [using-the-app.md](using-the-app.md)

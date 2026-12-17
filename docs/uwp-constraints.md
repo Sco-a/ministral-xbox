@@ -5,13 +5,13 @@
 > `weakly_canonical`, thread cap, and the DirectML low-bit GEMM analysis. Other
 > docs link to a `§n` here rather than restating these.
 
-Platform limitations relevant to running LLM inference on Xbox Series S consoles in Developer Mode, and how xllama addresses each one. Supported on Series S and Series X. The project measures on Series S; the Series X runs come from an independent tester.
+Platform limitations relevant to running LLM inference on Xbox consoles in Developer Mode, and how Pithos.Xllama addresses each one. This fork targets the Xbox One S; the Series S/X figures, ORT GenAI/DirectML receipts and patched-DLL notes inherited from upstream in this document are upstream history.
 
 ## 1. No POSIX `mmap`
 
 **Problem**: `mmap()` is unavailable in the UWP sandbox.
 
-**Status**: Not an issue for the ORT GenAI path — ORT loads the model internally using Win32 file APIs compatible with UWP. For the GGUF/llama.cpp path the `patches/0001` guards disable the desktop-only `_WIN32` mmap on the AppContainer, so GGUF weights are read into the heap (buffered). Enabling an AppContainer mmap via `CreateFileMappingFromApp`/`MapViewOfFileFromApp` was **tried and reverted (2026-07-14): no benefit**. ⚠️ The original attribution — "load is dominated by the AVX2 tensor repack" — predates PR #155: the repack path was dead code on Series S at the time, and actually enabling it made loads _faster_ (lfm25 1645→1284 ms, `phase13-repack-{before,after}.csv`). The mmap conclusion (no benefit) stands on its own measurement; the mechanism claim does not.
+**Status**: Upstream, not an issue for the ORT GenAI path (that lane is history in this fork) — ORT loads the model internally using Win32 file APIs compatible with UWP. For the GGUF/llama.cpp path the `patches/0001` guards disable the desktop-only `_WIN32` mmap on the AppContainer, so GGUF weights are read into the heap (buffered). Enabling an AppContainer mmap via `CreateFileMappingFromApp`/`MapViewOfFileFromApp` was **tried and reverted (2026-07-14): no benefit**. ⚠️ The original attribution — "load is dominated by the AVX2 tensor repack" — predates PR #155: the repack path was dead code on Series S at the time, and actually enabling it made loads _faster_ (lfm25 1645→1284 ms, `phase13-repack-{before,after}.csv`). The mmap conclusion (no benefit) stands on its own measurement; the mechanism claim does not.
 
 ## 2. Sandboxed Filesystem
 
@@ -23,7 +23,7 @@ Platform limitations relevant to running LLM inference on Xbox Series S consoles
 
 **Problem**: UWP does not allow loading unsigned DLLs at runtime.
 
-**Workaround**: ORT GenAI and its dependencies (`onnxruntime-genai.dll`, `onnxruntime.dll`, `DirectML.dll`) are NuGet packages restored at build time and included in the MSIX as **app-local** DLLs with `<DeploymentContent>true</DeploymentContent>`. No system-wide DLL loading. Which backends are compiled in is a build-time choice (`XLLAMA_USE_ORT` / `XLLAMA_USE_LLAMA`): the `default` and `llamacpp` variants link a single backend, while the shipping **`unified`** build links both and dispatches **per model at runtime** (`Backend::Auto` → `model_uses_llama_backend()`: `*.gguf` → llama.cpp, else ORT GenAI). See `docs/architecture.md`.
+**Workaround**: Upstream restored ORT GenAI and its dependencies (`onnxruntime-genai.dll`, `onnxruntime.dll`, `DirectML.dll`) as NuGet packages and shipped them as **app-local** DLLs with `<DeploymentContent>true</DeploymentContent>`. That lane was removed from this fork: no ORT/DirectML runtime ships, `XLLAMA_USE_ORT` is never defined and llama.cpp is the only backend (`XLLAMA_USE_LLAMA`, statically linked). See `docs/architecture.md`.
 
 ## 4. No JIT Compilation
 

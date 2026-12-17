@@ -285,7 +285,7 @@ needs a decision-log entry.
   win.
 - **Kill:** zero arch inside the frozen set at ≤500M → close as "ORT text surface
   saturated at 0.14.1". Reopening needs a GenAI version bump, which belongs to
-  [vendor-lifecycle-plan.md](vendor-lifecycle-plan.md), not this campaign.
+  [vendor-lifecycle-plan.md](https://github.com/gianlucamazza/xllama/blob/main/docs/vendor-lifecycle-plan.md), not this campaign.
 - A winner also edits `dml_text_model_ok()` (`include/xllama/routing_policy.h`, a
   literal id) **and** the matching assertion in `scripts/check-coherence.py`, in
   the same PR.
@@ -372,7 +372,7 @@ with the fewest new C++ surfaces.
 FIM / completions as a second prompt surface; a third inference backend
 (whisper.cpp, a monolithic DiT); a vector store as a product feature; and any ORT
 GenAI version bump, which belongs to
-[vendor-lifecycle-plan.md](vendor-lifecycle-plan.md).
+[vendor-lifecycle-plan.md](https://github.com/gianlucamazza/xllama/blob/main/docs/vendor-lifecycle-plan.md).
 
 ## T0 desk sweep — run A (2026-08-10)
 
@@ -1123,7 +1123,7 @@ that, with evidence — the GenAI model builder is frozen at Qwen3/Gemma3 and
 LFM2.5 → `lfm2`, SmolLM3 → `smollm3`, Falcon-H1 → `falcon_h1`), while the only
 ONNX text repo in the 360–500M fp16 window is the already-catalogued
 `gemma3-270m`. Reopening requires a **GenAI version bump**, which belongs to
-[vendor-lifecycle-plan.md](vendor-lifecycle-plan.md), not to model scouting.
+[vendor-lifecycle-plan.md](https://github.com/gianlucamazza/xllama/blob/main/docs/vendor-lifecycle-plan.md), not to model scouting.
 
 **WS-D (H16.4) — no candidate exports to a 3-component ONNX graph.** SDXL-Turbo
 is excluded by the 2 GB protobuf limit rather than the GPU budget (UNet external

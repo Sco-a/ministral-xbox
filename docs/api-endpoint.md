@@ -710,8 +710,8 @@ keeps every token), `repetition_penalty` is 0–2 (1 is no penalty, 0 drops the
 stage), and `seed` is a whole number (a negative seed keeps the default,
 llama.cpp's `-1`). An absent field takes the model's value, the `sampling` that
 `/v1/models` reports ([Discovery](#discovery-health-and-v1models)); the seed's
-default is `include/xllama/sampling.h`. On ORT GenAI models the same values go to its search options (`ort_sampling.h`),
-whose repetition penalty covers the whole sequence rather than llama.cpp's last 64
+default is `include/xllama/sampling.h`. Upstream, on ORT GenAI models the same values went to its search options (`ort_sampling.h`, removed with that lane),
+whose repetition penalty covered the whole sequence rather than llama.cpp's last 64
 tokens. `stream: true` answers with SSE; see the streaming
 paragraph under [Protocol (v1)](#protocol-v1).
 

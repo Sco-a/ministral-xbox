@@ -38,15 +38,15 @@ head and four checks: Linux, both UWP package variants and C/C++ CodeQL. Follow
 
 ### Existing tools to retain
 
-| Responsibility                            | Existing owner / tool                                                                                                                     |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Linux correctness and sanitizers          | `linux-test`, `linux-asan`, separate UBSan option; `build-linux.yml`                                                                      |
-| Windows packaging and vendor verification | `build-uwp.yml`, composite package action, SHA256SUMS; [vendor lifecycle](../../vendor-lifecycle-plan.md)                                 |
-| Console / LAN / training gates            | [console runbook](../../console-validation-runbook.md), `validate-console.sh`, `validate-api.sh`, `validate-console-training.sh`          |
-| GPU numerical and product acceptance      | [GGUF GPU design](../../gguf-gpu-decode.md), `bench-d3d12-selftest.sh`, `validate-logit-parity.sh`                                        |
-| Benchmark capture and admission           | `run-xab.sh`, `bench-xbox-ort.sh`, CSV/sidecar validators; [methodology](../../../bench/README.md)                                        |
-| Claims, publication and negative results  | `paper/claims.json`, `build-research-package.py`, [research release](../../../paper/release.md), [hypotheses](../../phase7-hypotheses.md) |
-| Generated numbers                         | `benchmark-summary.json` → generated benchmark pages; never edit their numeric tables by hand                                             |
+| Responsibility                            | Existing owner / tool                                                                                                                                      |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Linux correctness and sanitizers          | `linux-test`, `linux-asan`, separate UBSan option; `build-linux.yml`                                                                                       |
+| Windows packaging and vendor verification | `build-uwp.yml`, composite package action, SHA256SUMS; [vendor lifecycle](https://github.com/gianlucamazza/xllama/blob/main/docs/vendor-lifecycle-plan.md) |
+| Console / LAN / training gates            | [console runbook](../../console-validation-runbook.md), `validate-console.sh`, `validate-api.sh`, `validate-console-training.sh`                           |
+| GPU numerical and product acceptance      | [GGUF GPU design](../../gguf-gpu-decode.md), `bench-d3d12-selftest.sh`, `validate-logit-parity.sh`                                                         |
+| Benchmark capture and admission           | `run-xab.sh`, `bench-xbox-ort.sh`, CSV/sidecar validators; [methodology](../../../bench/README.md)                                                         |
+| Claims, publication and negative results  | `paper/claims.json`, `build-research-package.py`, [research release](../../../paper/release.md), [hypotheses](../../phase7-hypotheses.md)                  |
+| Generated numbers                         | `benchmark-summary.json` → generated benchmark pages; never edit their numeric tables by hand                                                              |
 
 ## Complete initial issue and PR triage
 

@@ -1,7 +1,8 @@
 # Phase 15 — reverse engineering & inference optimization
 
 > **Living SSOT for the RE + optimization campaign** that aims to make the
-> 3B–4B class usable on Xbox Series S. Performance numbers still live in
+> 3B–4B class usable on Xbox Series S. Upstream campaign: this fork targets
+> the Xbox One S. Performance numbers still live in
 > [benchmarks.md](benchmarks.md) / `bench/results/`; hypotheses inventory in
 > [phase7-hypotheses.md](phase7-hypotheses.md); checklist in
 > [`../ROADMAP.md`](../ROADMAP.md) Phase 15. This file owns **campaign method,
@@ -381,7 +382,7 @@ On 2026-11-27 xllama pinned llama.cpp `d8123504` (0.6.0 development series) with
 
 The release source contains the K-shift buffer guard (0003), recurrent zero-fill (0004) and parser control-character escaping (0006). These are removal candidates on a pin change. [PR #700](https://github.com/gianlucamazza/xllama/pull/700) demonstrates why a passing patch check alone cannot establish that a backport is still needed. The upstream LFM2 parser passes `allow_undeclared = true` while local 0007 restricts this behavior to auto tool choice. Test required, named and auto tool policies, including the prefix behavior from 0005. Keep the AppContainer guards (0001) pending an equivalent implementation and a packaged PE import audit. See the [patch inventory](../patches/README.md) and [upstream LFM2 parser](https://github.com/ggml-org/llama.cpp/blob/171527522610996f5f0acf12334e185156ca8f44/common/parsers/lfm2.cpp).
 
-The [vendor lifecycle](vendor-lifecycle-plan.md) owns ORT/GenAI pins and package removal gates. Microsoft's DirectML is in sustained engineering. Windows ML and AMD HIP remain desktop comparisons with their own OS, provider and device requirements. Xbox AppContainer support requires separate package and device evidence. [Microsoft DirectML](https://learn.microsoft.com/en-us/windows/ai/directml/dml) · [Windows ML](https://learn.microsoft.com/en-us/windows/ai/new-windows-ml/overview) · [AMD Windows system requirements](https://rocm.docs.amd.com/projects/install-on-windows/en/latest/reference/system-requirements.html).
+The [vendor lifecycle](https://github.com/gianlucamazza/xllama/blob/main/docs/vendor-lifecycle-plan.md) owns ORT/GenAI pins and package removal gates. Microsoft's DirectML is in sustained engineering. Windows ML and AMD HIP remain desktop comparisons with their own OS, provider and device requirements. Xbox AppContainer support requires separate package and device evidence. [Microsoft DirectML](https://learn.microsoft.com/en-us/windows/ai/directml/dml) · [Windows ML](https://learn.microsoft.com/en-us/windows/ai/new-windows-ml/overview) · [AMD Windows system requirements](https://rocm.docs.amd.com/projects/install-on-windows/en/latest/reference/system-requirements.html).
 
 Reuse the [fork inventory and contribution credits](community-forks.md). Chorss' D3D12 placement/timing, Christopher Bearman's D3D12 kernels and Stan's SSD expert path have separate review and target gates. Each proposed default needs a receipt from the target package and console. [GPU work #589](https://github.com/gianlucamazza/xllama/issues/589) · [#590](https://github.com/gianlucamazza/xllama/issues/590) · [SSD work #479](https://github.com/gianlucamazza/xllama/issues/479).
 

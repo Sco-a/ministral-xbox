@@ -2,7 +2,8 @@
 
 Operator-declared measurements taken on the project Xbox One S (Developer
 Mode, "Game" designation) during the Pithos fork bring-up, via the LAN API
-on the installed `Pithos.Xbox` package. These are session receipts, not
+on the installed `Pithos.Xbox` package (the identity at measurement time; the
+current dev identity is `Pithos.Xllama`). These are session receipts, not
 generated `bench/results/` rows; the generated summary in
 `docs/benchmarks.md` remains the upstream Series S/X history.
 

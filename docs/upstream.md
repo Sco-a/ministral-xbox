@@ -1,6 +1,6 @@
 # Upstream contributions
 
-Running xllama on an Xbox Series S in Developer Mode surfaced problems in the
+Running upstream xllama on an Xbox Series S in Developer Mode surfaced problems in the
 open-source ONNX Runtime projects. These are the pull requests Gianluca Mazza
 opened against them, with their status as shown on GitHub:
 
@@ -11,9 +11,10 @@ opened against them, with their status as shown on GitHub:
 | onnxruntime-genai | [#2316](https://github.com/microsoft/onnxruntime-genai/pull/2316) | Adds tests and documentation for the #2300 opt-out                                                | Open                |
 | onnxruntime       | [#29732](https://github.com/microsoft/onnxruntime/pull/29732)     | Reduces the Windows `ReadFileIntoBuffer` chunk size to 16 MB (AppContainer error 1450)            | Open                |
 
-xllama ships builds of these libraries with its own patches until an official
-package includes the fixes it needs; see [`patches/`](../patches/README.md)
-and the licence notice in the [README](../README.md#license).
+Upstream shipped builds of these libraries with its own patches until an
+official package included the fixes it needed; see [`patches/`](../patches/README.md)
+and the licence notice in the [README](../README.md#license). This fork ships no
+ORT/GenAI runtime, so that lane is upstream history.
 
 ## Reported
 

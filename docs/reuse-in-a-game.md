@@ -34,12 +34,13 @@ formatting, embedding helpers, KV snapshot helpers, HTTP framing and SSE
 helpers used by the LAN protocol, native Ollama request translation
 (`api_ollama.h`), model residency (`session_residency.h`), per-request
 reasoning control (`reasoning_control.h`), tool-proposal classification (the
-process does not execute tools), diffusion CLIP / Euler / PNG helpers, and
-training-job structs.
+process does not execute tools), and the retained diffusion request/residency
+contract types (`diffusion/request.h`, `diffusion/residency.h`; no pipeline
+consumes them in this build).
 
-Linux CMake builds llama.cpp only (`XLLAMA_USE_LLAMA`). UWP ORT GenAI +
-DirectML code stays under `#ifdef XLLAMA_USE_ORT` in
-`src/bridge/inference.cpp`. Path and log helpers in
+Linux CMake builds llama.cpp only (`XLLAMA_USE_LLAMA`), and the UWP app uses
+the same backend: the ORT GenAI/DirectML lane was removed from this build, so
+`XLLAMA_USE_ORT` is never defined. Path and log helpers in
 `src/bridge/path_utils.cpp` and `src/bridge/platform.cpp` call
 `ApplicationData` only when `XLLAMA_UWP` is set.
 
@@ -51,8 +52,8 @@ These are not the portable core:
 - LAN API **server** (`api-server.cpp`, WinRT `StreamSocketListener`). Framing
   helpers in the core are not a listener.
 - Model downloader (`model-downloader.cpp`, WinRT `HttpClient`)
-- LocalState knobs (flag files such as `api.flag`, `bench.flag`, `train.flag`,
-  `diffuse.flag`, `gguf_gpu_layers.txt`, `model.txt`)
+- LocalState knobs (flag files such as `api.flag`, `bench.flag`,
+  `diffuse.flag` (image stub), `gguf_gpu_layers.txt`, `model.txt`)
 - `ApplicationData` paths (`LocalFolder` / LocalState)
 - Chat history, headless flag dispatch in `App.cpp`, catalogue
   `uwp/models/manifest.json`, AppxManifest / MSIX packaging
@@ -70,8 +71,8 @@ Do not read this note as a product claim that xllama is a game-runtime kit.
 
 ## Caveats a studio owns
 
-The MIT licence covers xllama's own code. It does not cover models, DirectML,
-or ONNX Runtime. A studio that copies inference code still owns the rest:
+The MIT licence covers xllama's own code. It does not cover models.
+A studio that copies inference code still owns the rest:
 
 - **Model licences.** Catalogue models are third-party. LFM Open License
   commercial use is only under US$10M revenue. Stability AI Community License
@@ -79,14 +80,16 @@ or ONNX Runtime. A studio that copies inference code still owns the rest:
   also apply to those families. Check `LICENSES/` and
   [model-selection.md](model-selection.md) for the exact text; this note does
   not restate it.
-- **DirectML / ONNX Runtime notices** in `LICENSES/`. The UWP app ships
-  patched `DirectML.dll`, `onnxruntime.dll`, and `onnxruntime-genai.dll`.
-  Their licences and third-party notices travel with those binaries.
+- **Model notices** in `LICENSES/`. Upstream shipped DirectML / ONNX Runtime
+  notices with the patched `DirectML.dll`, `onnxruntime.dll` and
+  `onnxruntime-genai.dll`; this fork ships no ORT/DirectML runtime, so that
+  lane is upstream history.
 - **The game's own memory and GPU budget.** The 1024 MB and 5120 MB figures in
   [uwp-constraints.md](uwp-constraints.md) are UWP App/Game caps, not game
   budgets. There are no in-game measurements.
 - **Microsoft's certification and content rules for generative AI.** Untested.
   This project has not walked that process.
 
-Fine-tuning is experimental: host PEFT runs on a workstation, and the in-app
-training flow is not walked end to end on a console.
+Training was removed from this product; only inference remains. Historical
+material is in the upstream xllama repository
+([training architecture](https://github.com/gianlucamazza/xllama/blob/main/docs/training-architecture.md)).

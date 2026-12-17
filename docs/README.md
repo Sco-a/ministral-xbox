@@ -1,6 +1,7 @@
 # docs/
 
-Technical notes and design decisions for xllama.
+Technical notes and design decisions for Pithos.Xllama (Sco-a/ministral-xbox),
+built on xllama by Gianluca Mazza and the Pithos frontend by benmaster82.
 
 ## Documentation principles
 
@@ -18,6 +19,15 @@ Technical notes and design decisions for xllama.
 5. **English only** for docs, code comments, and commit messages (project
    convention).
 
+**Inherited upstream material.** Parts of this tree come from upstream
+xllama, which was developed on Xbox Series S/X with an ORT GenAI/DirectML
+backend, a diffusion pipeline and a training pillar. This fork
+(Pithos.Xllama, `Sco-a/ministral-xbox`) targets the Xbox One S and ships
+llama.cpp inference only, with vision through a GGUF mmproj. Unless a document
+says otherwise, Series S/X figures, ORT/DirectML passages, diffusion and
+training material in dated reports, plans, ADRs and research notes are
+upstream history, not current behaviour.
+
 The active consolidation program is [Engineering excellence execution — 2026-11-07](audit/excellence/execution-2026-11-07.md). Its dated discovery receipt does not replace the owners below. The [November standards review](audit/excellence/standards-2026-11-27/README.md) applies [proposed ADR 0011](adr/0011-standard-first-and-upstream-first.md) to the v1.10 release. The [28 November architecture review](audit/excellence/architecture-2026-11-28/README.md) records the storage, compute-admission and personalization fixes with their Series S tests. The [hardware-aware performance report](research/gpu-acceleration-report.md) links the critical path, measured opportunities, host replay and open device gates in [#694](https://github.com/gianlucamazza/xllama/issues/694).
 
 ## Documentation ownership
@@ -32,14 +42,14 @@ The active consolidation program is [Engineering excellence execution — 2026-1
 | Community forks (what was taken, what was not, and why)                                                 | [community-forks.md](./community-forks.md)                                                                                                                                                                                                                |
 | Console API/writer/KV validation outcomes                                                               | [`../bench/results/2026-09-28-console-api-validation.json`](../bench/results/2026-09-28-console-api-validation.json), linked from model inventory/runbooks                                                                                                |
 | Sideload warnings (Developer Mode, certificate, LAN, model licences)                                    | [before-you-sideload.md](./before-you-sideload.md)                                                                                                                                                                                                        |
-| Narrative design decisions (why Xbox, dual backend, session owner)                                      | [design-decisions.md](./design-decisions.md); accepted ADRs stay in [adr/](./adr/)                                                                                                                                                                        |
+| Narrative design decisions (why Xbox, upstream dual backend, session owner)                             | [design-decisions.md](./design-decisions.md); accepted ADRs stay in [adr/](./adr/)                                                                                                                                                                        |
 | Upstream PRs and closed ONNX Runtime issues                                                             | [upstream.md](./upstream.md)                                                                                                                                                                                                                              |
 | Demo capture provenance                                                                                 | [screenshots/README.md](./screenshots/README.md)                                                                                                                                                                                                          |
 | Accepted structural decisions                                                                           | [adr/](./adr/), linked from architecture; accepted decisions remain immutable                                                                                                                                                                             |
 | Raw performance evidence                                                                                | [`../bench/results/`](../bench/results/)                                                                                                                                                                                                                  |
 | Comparison policy                                                                                       | [`../bench/benchmark-summary.json`](../bench/benchmark-summary.json)                                                                                                                                                                                      |
 | Generated performance summary                                                                           | [benchmarks.md](./benchmarks.md) + [benchmarks-charts.html](./benchmarks-charts.html)                                                                                                                                                                     |
-| Series S and xllama vs known hardware (effective bandwidth, published llama.cpp numbers)                | [benchmarks.md § GPU decode in context](./benchmarks.md#gpu-decode-in-context--known-hardware)                                                                                                                                                            |
+| Upstream Series S figures vs known hardware (effective bandwidth, published llama.cpp numbers)          | [benchmarks.md § GPU decode in context](./benchmarks.md#gpu-decode-in-context--known-hardware)                                                                                                                                                            |
 | Bench methodology / CSV schema                                                                          | [`../bench/README.md`](../bench/README.md)                                                                                                                                                                                                                |
 | Model catalogue (runtime downloads) + backend selection                                                 | [model-selection.md](./model-selection.md) (narrative) + [`../models.tsv`](../models.tsv) (data)                                                                                                                                                          |
 | Full model inventory (tested / shipping / rejected, roles, H9, coding)                                  | [model-matrix.md](./model-matrix.md) (status SSOT; numbers still link to benchmarks.md)                                                                                                                                                                   |
@@ -96,8 +106,6 @@ path checklist for discovery — descriptions are not repeated.
 [recommended-config.md](./recommended-config.md) · [sdk/](./sdk/)
 
 **Constraints:** [uwp-constraints.md](./uwp-constraints.md) ·
-[dml-rmsnorm-fix-runbook.md](./dml-rmsnorm-fix-runbook.md) ·
-[dml-metacommands-runbook.md](./dml-metacommands-runbook.md)
 
 **Ops / install:** [install-release.md](./install-release.md) ·
 [before-you-sideload.md](./before-you-sideload.md) ·
@@ -162,14 +170,14 @@ original 2026-07-24 matrix seeded the script):
 
 Spot-checked against code + evidence:
 
-| Fact                                                | SSOT                                                      | Status                                                                                                    |
-| --------------------------------------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Default chat `ministral-3-3b-reasoning-2512-q4km`   | `MainPage.cpp` `DefaultChatModelId`                       | OK                                                                                                        |
-| `token_threshold` 1550                              | `routing_policy.h`                                        | OK                                                                                                        |
-| GPU allowlist `-v2` only                            | `dml_text_model_ok`                                       | OK                                                                                                        |
-| NuGet CppWinRT 2.0.240405.15 (no ORT/DML packages)  | `packages.config`                                         | OK                                                                                                        |
-| Decode table (97.9 / 40.0 / 17.9 / 74.8 / 41.2 / …) | `generate-benchmark-summary.py --check`                   | OK as the upstream Series S record; this fork's One S figures live in `one-s-ministral-performance.md`    |
-| Package identity `Pithos.Xllama` (1.11.2.0)         | `uwp/AppxManifest.xml`; migration in `install-release.md` | OK (1.5.0.0: VenereLabs→GianlucaMazza; Pithos.Xllama later; no in-place update across an identity change) |
-| One resident Session (GUI+API)                      | `include/xllama/session_hub.h`                            | OK (PR #161/#164)                                                                                         |
-| H9 6/8 · 7/8 · 4/8 · 5/8                            | `2026-09-30-h9-rescore.jsonl` (#243 scorer)               | OK                                                                                                        |
-| Catalogue download sizes                            | `models.tsv` `bytes`                                      | Docs corrected to match (was 218/697/1.46 stale)                                                          |
+| Fact                                                | SSOT                                                      | Status                                                                                                                   |
+| --------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Default chat `ministral-3-3b-reasoning-2512-q4km`   | `MainPage.cpp` `DefaultChatModelId`                       | OK                                                                                                                       |
+| `token_threshold` 1550                              | `routing_policy.h`                                        | OK                                                                                                                       |
+| GPU allowlist `-v2` only                            | `dml_text_model_ok`                                       | OK                                                                                                                       |
+| NuGet CppWinRT 2.0.240405.15 (no ORT/DML packages)  | `packages.config`                                         | OK                                                                                                                       |
+| Decode table (97.9 / 40.0 / 17.9 / 74.8 / 41.2 / …) | `generate-benchmark-summary.py --check`                   | OK as the upstream Series S record; this fork's One S figures live in `research/evidence/one-s-ministral-performance.md` |
+| Package identity `Pithos.Xllama` (1.11.2.0)         | `uwp/AppxManifest.xml`; migration in `install-release.md` | OK (1.5.0.0: VenereLabs→GianlucaMazza; Pithos.Xllama later; no in-place update across an identity change)                |
+| One resident Session (GUI+API)                      | `include/xllama/session_hub.h`                            | OK (PR #161/#164)                                                                                                        |
+| H9 6/8 · 7/8 · 4/8 · 5/8                            | `2026-09-30-h9-rescore.jsonl` (#243 scorer)               | OK                                                                                                                       |
+| Catalogue download sizes                            | `models.tsv` `bytes`                                      | Docs corrected to match (was 218/697/1.46 stale)                                                                         |

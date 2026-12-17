@@ -263,7 +263,7 @@ Known issues:
   this with `./scripts/deploy.sh install-cert xllama-test.cer`
   ([device-portal.md](./device-portal.md)).
 - **Install or first-launch model download fails with `0x80070070` (disk
-  full).** On Series S the Developer Mode partition had about 2.2–2.5 GB
+  full).** On Series S (upstream observation) the Developer Mode partition had about 2.2–2.5 GB
   free after activation — remove unused models from LocalState, or raise
   the Developer Mode allocation (up to 90 GB, `uwp-constraints.md §9`).
 - **Same-version install rejected.** Device Portal refuses a same-version
