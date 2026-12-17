@@ -104,6 +104,8 @@ wdp_setup_curl_auth() {
 	local tls=(-k)
 	if [[ -n "${XBOX_CACERT:-}" ]]; then
 		tls=(--cacert "${XBOX_CACERT}")
+	else
+		echo "wdp-curl-auth: warning: console TLS not pinned, using -k" >&2
 	fi
 	# shellcheck disable=SC2034
 	CURL_AUTH=(--basic -K "${WDP_CURL_CONFIG}" "${tls[@]}" -sS "$@")
