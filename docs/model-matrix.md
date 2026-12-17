@@ -236,7 +236,7 @@ Numbers: [benchmarks.md](./benchmarks.md) / `phase5-diffuse.csv`.
 
 ---
 
-## C. Training / personalize
+## C. Runtime LoRA
 
 | Artefact     | Catalogue                      | Status                     |
 | ------------ | ------------------------------ | -------------------------- |
