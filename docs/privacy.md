@@ -3,15 +3,15 @@
 **Last updated:** 2026-10-25  
 **Applies to:** the xllama UWP application (Developer Mode sideload). The reduced
 build is a CI artifact only and is not published.  
-**Operator:** Gianluca Mazza (see the GitHub repository
-[gianlucamazza/xllama](https://github.com/gianlucamazza/xllama)).
+**Operator:** Sco (see the GitHub repository
+[Sco-a/xllama](https://github.com/Sco-a/xllama)).
 
 This document is written for end users. It is not legal advice.
 
 ## Summary
 
-xllama is a **local** LLM chat and optional image-generation app for Xbox
-Series S consoles. Supported on Series S and Series X. The project measures on Series S; the Series X runs come from an independent tester.
+xllama is a **local** LLM chat app for Xbox consoles. The project measures on
+Xbox One S; Series S/X support and figures are upstream history.
 Inference runs **on the device**. There is **no account system**,
 **no analytics**, and **no crash-reporting service** built into the app today.
 
@@ -33,7 +33,7 @@ Outbound network use is limited to:
 
 1. **Model catalogue downloads** you start (or that first launch starts for the
    default chat model). Sources are listed in the in-app catalogue
-   (`uwp/models/manifest.json`): typically GitHub Releases (`models-v1`) and/or
+   (`models.tsv`, generated from `uwp/models/manifest.json`): typically GitHub Releases (`models-v1`) and/or
    Hugging Face model repositories.
 2. **Nothing else by default.** The optional LAN HTTP API (Developer Mode / research
    SKU only) speaks only on your local network when you turn it on; it is
@@ -54,7 +54,7 @@ When models download from GitHub or Hugging Face, those services process the
 download request under **their** privacy policies (IP address, user agent, etc.).
 xllama does not control that processing.
 
-Runtime components (e.g. ONNX Runtime, DirectML, llama.cpp) run locally and do
+Runtime components (e.g. llama.cpp) run locally and do
 not phone home through xllama.
 
 ## Children

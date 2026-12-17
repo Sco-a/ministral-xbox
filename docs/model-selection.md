@@ -14,7 +14,7 @@ sell models or apps. Design limits for what the catalogue may contain are in
 [CONTRIBUTING.md](../CONTRIBUTING.md#model-catalogue-design-limits).
 
 Operational criteria for choosing or evaluating a model for the xllama UWP build
-(Xbox Series S Developer Mode; no project measurements on Series X). The ONNX Runtime GenAI (CPU/DirectML) lane is upstream
+(Xbox One S Developer Mode; Series S/X figures are upstream history). The ONNX Runtime GenAI (CPU/DirectML) lane is upstream
 history; this build is llama.cpp only (GGUF, D3D12 on console).
 
 ## Hard limits (must pass)

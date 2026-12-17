@@ -6,12 +6,12 @@ Performance _numbers_ for comparison rows remain generated in
 `bench/benchmark-summary.json`. This page owns **status, roles, catalogue
 ids, templates, licenses, and campaign notes** — not runtime contracts.
 
-| Concern                                                        | Home                                                         |
-| -------------------------------------------------------------- | ------------------------------------------------------------ |
-| Structure (`n_ctx`, `role`, ChatFormat, out-of-scope surfaces) | [architecture.md](./architecture.md)                         |
-| How to add / select models                                     | [model-selection.md](./model-selection.md)                   |
-| Catalogue data                                                 | [`../uwp/models/manifest.json`](../uwp/models/manifest.json) |
-| Tok/s tables                                                   | [benchmarks.md](./benchmarks.md) only                        |
+| Concern                                                        | Home                                                                                  |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Structure (`n_ctx`, `role`, ChatFormat, out-of-scope surfaces) | [architecture.md](./architecture.md)                                                  |
+| How to add / select models                                     | [model-selection.md](./model-selection.md)                                            |
+| Catalogue data                                                 | [`../models.tsv`](../models.tsv) (runtime; generated from `uwp/models/manifest.json`) |
+| Tok/s tables                                                   | [benchmarks.md](./benchmarks.md) only                                                 |
 
 Last updated: **2026-11-25**. H9 same-quality bar for Granite-4.0-H-Tiny
 (#525) is PASS in §I1 (no catalogue id; #273 pending owner decision).

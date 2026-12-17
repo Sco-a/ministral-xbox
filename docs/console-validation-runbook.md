@@ -1,6 +1,6 @@
 # Console validation runbook
 
-Current on-device release gates for Xbox Series S Developer Mode. Supported on Series S and Series X. The project measures on Series S; the Series X runs come from an independent tester. Historical experiment
+Current on-device release gates for Xbox One S Developer Mode. Series S/X material is upstream history. Historical experiment
 procedures and measured results live in `CHANGELOG.md` and `bench/results/`.
 
 ## Prerequisites

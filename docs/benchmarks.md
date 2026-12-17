@@ -16,7 +16,7 @@ hardcoded). The selftest selects its per-device bandwidth floors with
 Series S). Host-dev figures (Intel i7-1165G7,
 Linux) are called out separately and are **not** comparable to console numbers —
 they exist only to sanity-check a model loads and generates.
-Supported on Series S and Series X. The developer-mode console used by the owner
+Runs on Xbox consoles (the project measures on Xbox One S; Series S/X figures are upstream history). The developer-mode console used by the owner
 reports `Platform: Xbox One S` on the Device Portal.
 
 **On the SmolLM2-360M CPU int4 decode number** (it appears elsewhere as 66.3,

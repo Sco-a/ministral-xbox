@@ -45,7 +45,7 @@ exercised without a game runtime. It is not the product thesis.
 
 ## Series X
 
-Series X is supported from 2026-11-15, by the owner's decision, on this
+Series X was supported from 2026-11-15 (upstream history), on this
 evidence: an independent tester ran package 1.7.0.1495 on a Series X in
 Developer Mode and generated text with `lfm25-350m` and `lfm25-1.2b-instruct`
 through the LAN API
