@@ -20,9 +20,9 @@
        -BuildRevision) so every build is uniquely, monotonically versioned and
        the console always accepts an in-place update. Local builds keep .0. -->
   <Identity
-    Name="GianlucaMazza.xllama"
+    Name="Pithos.Xllama"
     Publisher="CN=xllama-dev"
-    Version="1.11.0.0"
+    Version="1.11.2.0"
     ProcessorArchitecture="x64" />
 
   <mp:PhoneIdentity
@@ -30,8 +30,8 @@
     PhonePublisherId="00000000-0000-0000-0000-000000000000" />
 
   <Properties>
-    <DisplayName>xllama</DisplayName>
-    <PublisherDisplayName>Gianluca Mazza</PublisherDisplayName>
+    <DisplayName>Pithos</DisplayName>
+    <PublisherDisplayName>Pithos</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
 
@@ -47,8 +47,8 @@
   <Applications>
     <Application Id="xllama" Executable="xllama.exe" EntryPoint="xllama.App">
       <uap:VisualElements
-        DisplayName="xllama"
-        Description="Local LLM inference on Xbox Series S"
+        DisplayName="Pithos"
+        Description="Ministral 3 inference on Xbox One with the Pithos frontend"
         BackgroundColor="#0E1116"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png">

@@ -78,13 +78,13 @@ if [[ "$STORE_SKU" == true ]]; then
 	# no download probe).
 	while IFS= read -r candidate; do
 		[[ -z "$candidate" || "$candidate" == "null" ]] && continue
-		if gh api "repos/gianlucamazza/xllama/actions/runs/${candidate}/artifacts" \
+		if gh api "repos/Sco-a/xllama/actions/runs/${candidate}/artifacts" \
 			--jq '.artifacts[].name' 2>/dev/null | grep -qx "$ARTIFACT_NAME"; then
 			RUN_ID="$candidate"
 			break
 		fi
 	done < <(gh run list \
-		--repo gianlucamazza/xllama \
+		--repo Sco-a/xllama \
 		--branch "$BRANCH" \
 		--workflow build-uwp \
 		--status success \
@@ -93,7 +93,7 @@ if [[ "$STORE_SKU" == true ]]; then
 		--jq '.[].databaseId' 2>/dev/null || true)
 else
 	RUN_ID=$(gh run list \
-		--repo gianlucamazza/xllama \
+		--repo Sco-a/xllama \
 		--branch "$BRANCH" \
 		--workflow build-uwp \
 		--status success \
@@ -117,7 +117,7 @@ echo "==> Run ID: ${RUN_ID}"
 mkdir -p "$WORK_DIR"
 echo "==> Downloading artifact '${ARTIFACT_NAME}' ..."
 gh run download "$RUN_ID" \
-	--repo gianlucamazza/xllama \
+	--repo Sco-a/xllama \
 	--name "$ARTIFACT_NAME" \
 	--dir "$WORK_DIR"
 
@@ -138,7 +138,7 @@ CSRF=$(curl "${CURL_AUTH[@]}" "https://${XBOX_IP}:11443/" \
 wdp_set_csrf_header "$CSRF"
 CURRENT_PFN=$(curl "${CURL_AUTH[@]}" \
 	"https://${XBOX_IP}:11443/api/app/packagemanager/packages" |
-	python3 -c 'import json,sys,os; d=json.load(sys.stdin); [print(p["PackageFullName"]) for p in d.get("InstalledPackages",[]) if any(a in p.get("PackageRelativeId","") for a in ("GianlucaMazza.xllama","VenereLabs.xllama"))]' 2>/dev/null || true)
+	python3 -c 'import json,sys,os; d=json.load(sys.stdin); [print(p["PackageFullName"]) for p in d.get("InstalledPackages",[]) if any(a in p.get("PackageRelativeId","") for a in ("Pithos.Xllama","Pithos.Xbox","GianlucaMazza.xllama","VenereLabs.xllama"))]' 2>/dev/null || true)
 if [[ -n "$CURRENT_PFN" ]]; then
 	# May list several packages during the VenereLabs -> GianlucaMazza identity
 	# migration (old and new family can be registered side by side).

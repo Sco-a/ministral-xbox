@@ -252,8 +252,9 @@ nothing.
 
 Known issues:
 
-- **No MSIX on the release you opened.** `research-v*` tags are research
-  packages. Select an app tag (`v*`) on the [releases page](https://github.com/Sco-a/xllama/releases).
+- **No MSIX on the release you opened.** This repository publishes no app
+  packages to GitHub Releases: use the `build-uwp` workflow artifacts
+  (see [Install](#install)).
 - **Browser warns about the Device Portal certificate.** Expected. The
   console presents a self-signed TLS certificate; accept it on first visit
   ([device-portal.md](./device-portal.md)).

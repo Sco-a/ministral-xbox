@@ -328,9 +328,10 @@ CI stamps the fourth component (revision) to `github.run_number` via
 update. Local builds leave `.0`.
 
 Current identity is `Pithos.Xllama` (this repository; the VisionPsy2 product
-in the sibling repository uses `Pithos.Xbox`). **1.5.0.0** changed the identity
-name from `VenereLabs.xllama`, so there is no in-place update across that
-boundary (new app, fresh LocalState). `scripts/deploy.sh` keeps
+in the sibling repository uses `Pithos.Xbox`). **1.5.0.0** moved
+`VenereLabs.xllama` to `GianlucaMazza.xllama`, and the `Pithos.Xllama` identity
+came later; there is no in-place update across an identity change (new app,
+fresh LocalState). `scripts/deploy.sh` keeps
 `APP_ID_LEGACY` for the transition. User-facing steps:
 [docs/install-release.md](docs/install-release.md).
 

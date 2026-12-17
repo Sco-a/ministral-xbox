@@ -21,7 +21,7 @@ and links here.
   console you own, at your own risk. This project makes no statement about
   warranty coverage or about how Microsoft may treat Developer Mode use; read
   Microsoft's terms and warranty for your country.
-- **Sideload only from this repository's Releases page** and check the
+- **Sideload only from this repository's `build-uwp` artifacts** and check the
   SHA-256. The package is signed with a test certificate (`xllama-test.cer`);
   trust it only if you downloaded it from here.
 - **The LAN API is off by default and has no authentication.** When it is on,

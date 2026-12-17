@@ -35,7 +35,7 @@ Type with the on-screen keyboard (or a USB keyboard) and send. The toolbar:
 - **History** — saved conversations: reopen, delete, or start a
   **New conversation**. History persists in `LocalState`.
 - **Settings** — see below.
-- **Image** — image generation, see below.
+- **Image** — image generation is not available in this build (the dialog says so), see below.
 
 Generation shows live tok/s; **Cancel** stops a running reply.
 

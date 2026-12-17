@@ -5,7 +5,7 @@ Pithos.Xllama is a fork that pairs the
 with the D3D12 backend from [xllama](https://github.com/gianlucamazza/xllama)
 (MIT), adapted to run **Ministral 3 3B Reasoning 2512 (Q4_K_M)** on an
 **Xbox One S** in Developer Mode. It is deliberately not a general inference
-engine: one model, one backend (llama.cpp on D3D12), no model files inside the
+engine: one backend (llama.cpp on D3D12), no model files inside the
 package.
 
 [![build-uwp](https://github.com/Sco-a/xllama/actions/workflows/build-uwp.yml/badge.svg)](https://github.com/Sco-a/xllama/actions/workflows/build-uwp.yml)
