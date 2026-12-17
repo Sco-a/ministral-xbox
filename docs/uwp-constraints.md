@@ -851,8 +851,8 @@ cancel if running, no-op otherwise. Leaving the app stays on the Xbox (Guide)
 button, which the shell owns and an AppContainer cannot intercept.
 
 **What is verified, and what cannot be.** The cancel _decision_ is policy over
-three booleans and now lives in `include/xllama/cancel_policy.h`, exhaustively
-tested on the host (`tests/test_cancel_policy.cpp`, all eight combinations).
+two booleans and now lives in `include/xllama/cancel_policy.h`, exhaustively
+tested on the host (`tests/test_cancel_policy.cpp`, all four combinations).
 The `Handled(true)` _wiring_ has no automated test and cannot get one: the
 regression was the shell suspending the app on an unhandled back request, and
 nothing in-process can raise that. An autopilot `back` op was considered and

@@ -529,7 +529,7 @@ thinking phase spends it. With reasoning on, the reply carries it as
 `reasoning_content` (`thinking` on the native routes) and counts it in
 `reasoning_tokens`, as for a model that reasons by default.
 
-### Pithos-compatible additions (planned — C1/C2/C4/C5/C7)
+### Pithos-compatible additions (C1 available; C2/C4/C5/C7 planned)
 
 The Pithos.X reuse wave (research `docs/09`/`docs/10`, reports
 `Plano/Agentes/OneS-GPU/40-PITHOS/r60`…`r67` outside this repo) is **additive**.

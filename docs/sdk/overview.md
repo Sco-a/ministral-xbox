@@ -14,12 +14,12 @@ The xllama core is a C++ library for running large language models and diffusion
 │       │              │                               │
 │       │          KvStore / PromptFit                │
 │       │                                              │
-│  ┌────┴────┬────────┴───────┬────────┬────────┐    │
-│  │Inference│   Training     │Personal│Pref.   │    │
-│  │  Params │     Job        │  ize   │ Capture│    │
-│  └────┬────┴────────┬───────┴────────┴────────┘    │
-│       │             │                               │
-│  InferenceResult  DeviceTrainProgress               │
+│  ┌────┴────┬──────────────┐                        │
+│  │Inference│   Pref.      │                        │
+│  │  Params │   Capture    │                        │
+│  └────┬────┴──────────────┘                        │
+│       │                                            │
+│  InferenceResult                                   │
 └─────────────────────────────────────────────────────┘
 ```
 

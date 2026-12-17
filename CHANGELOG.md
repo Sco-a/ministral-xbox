@@ -7,7 +7,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-- **Chat can reply with existing and newly personalized short-context GGUFs (#762).** The console and LAN API fit the reply to the context declared by the trained model. Existing personalizations work without retraining.
+- **Chat can reply with short-context GGUFs (#762).** The console and LAN API fit the reply to the context declared by the model.
+- **The training pillar was removed.** No train engine, personalize UI, `/v1/training/status`, CLI/UWP flags or console training harness remain; preference capture and `/v1/preferences` stay.
+- **Package identity is `Pithos.Xllama`.** The sibling VisionPsy2 product keeps `Pithos.Xbox`; Store SKU manifest aligned.
 
 ## [1.11.2]
 

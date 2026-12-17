@@ -20,8 +20,8 @@ assistants, in Developer Mode.
 Two roles:
 
 1. **In-house inference on the console.** Chat, vision, and LAN API generation
-   run on the console. Image generation and the training flows are not part
-   of this fork (the bridge retains device-train code for the CLI).
+   run on the console. Image generation is not part of this fork, and the training pillar was
+   removed.
 2. **MIT-licensed inference code** a studio could reuse in its own published
    game. xllama is MIT-licensed, so a studio could reuse its inference code in
    its own game. That path isn't built or tested: today xllama runs on the
@@ -41,8 +41,7 @@ exercised without a game runtime. It is not the product thesis.
   only. Not a public inbound service.
 - Headless benches (tok/s, memory, disk, GPU probes).
 - Chat and vision on the console; image generation is not part of this fork.
-  Experimental training lanes exist in the bridge but are not exposed in the
-  fork's UI.
+  Training was removed; only inference remains.
 
 ## Series X
 
