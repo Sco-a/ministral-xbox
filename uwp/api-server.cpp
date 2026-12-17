@@ -154,8 +154,9 @@ bool auth_is_required() {
 
 // Routes served without a Bearer credential: the embedded UI, the health
 // probe and the OPTIONS preflight. Everything else is fail-closed when an API
-// key file exists. read_request and handle_connection share this predicate so
-// the early 401 (before the body) can never disagree with the dispatch gate.
+// key file exists. read_request uses it to answer the 401 before the body;
+// handle_connection dispatches the same three routes early and must be kept in
+// sync with this predicate (a public route missing here gets a 401 first).
 bool route_is_public(const std::string& method, const std::string& path) {
     if (method == "OPTIONS")
         return true;
