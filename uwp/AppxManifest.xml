@@ -13,7 +13,7 @@
        -BuildRevision) so every build is uniquely, monotonically versioned and
        the console always accepts an in-place update. Local builds keep .0. -->
   <Identity
-    Name="Pithos.Xbox"
+    Name="Pithos.Xllama"
     Publisher="CN=xllama-dev"
     Version="1.11.2.0"
     ProcessorArchitecture="x64" />
@@ -24,7 +24,7 @@
 
   <Properties>
     <DisplayName>Pithos</DisplayName>
-    <PublisherDisplayName>Gianluca Mazza</PublisherDisplayName>
+    <PublisherDisplayName>Pithos</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
 

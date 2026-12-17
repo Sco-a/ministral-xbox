@@ -33,7 +33,7 @@ source "${DEPLOY_SCRIPT_DIR}/wdp-curl-auth.sh"
 # shellcheck disable=SC1090,SC1091
 source "${DEPLOY_SCRIPT_DIR}/wdp-file-upload.sh"
 wdp_setup_curl_auth
-APP_ID="Pithos.Xbox"
+APP_ID="Pithos.Xllama"
 # Pre-rebrand package identity (≤ v1.4.x installs). Kept so pfn/uninstall/log
 # sub-commands still find an old package during the migration window.
 APP_ID_LEGACY="GianlucaMazza.xllama"

@@ -132,10 +132,12 @@ Then start the install.
 Launch xllama from Dev Home. What happens on first launch is in [First launch](#first-launch).
 
 A higher version with the same identity installs over the old one and
-**preserves** LocalState. This fork of the Pithos frontend uses the identity
-`Pithos.Xbox`; the xllama releases it grew from used `GianlucaMazza.xllama`.
-The two are different apps for Windows, so moving between them starts with an
-empty LocalState (models must be downloaded or provisioned again). Device
+**preserves** LocalState. This repository builds the identity `Pithos.Xllama`
+(the Ministral-focused product); the VisionPsy2 product builds `Pithos.Xbox`,
+and the xllama releases this fork grew from used `GianlucaMazza.xllama` (older
+ones `VenereLabs.xllama`). Each identity is a different app for Windows, so
+moving between them starts with an empty LocalState (models must be
+downloaded or provisioned again). Device
 Portal refuses a same-version install with different contents. After install,
 check **App type** in Dev Home (tile → View details): the measured figures
 assume the **Game** designation (`uwp-constraints.md §5`).

@@ -1,6 +1,6 @@
-# Pithos.Xbox
+# Pithos.Xllama
 
-Pithos.Xbox is a fork that pairs the
+Pithos.Xllama is a fork that pairs the
 [Pithos](https://github.com/benmaster82/Pithos) frontend (MIT, in `uwp/web/`)
 with the D3D12 backend from [xllama](https://github.com/gianlucamazza/xllama)
 (MIT), adapted to run **Ministral 3 3B Reasoning 2512 (Q4_K_M)** on an
@@ -142,7 +142,7 @@ credentials, certificates or `.env` files. Console credentials live only in
   this fork started from, by Gianluca Mazza.
 - [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) — inference core.
 
-Pithos.Xbox is an independent project and is not affiliated with or endorsed
+Pithos.Xllama is an independent project and is not affiliated with or endorsed
 by Microsoft. Xbox is a trademark of the Microsoft group of companies. Other
 product names are trademarks of their respective owners and are used only to
 describe compatibility.

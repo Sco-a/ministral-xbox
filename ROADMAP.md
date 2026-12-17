@@ -3,7 +3,7 @@
 ## Current product state
 
 The current Developer Mode release is **1.11.2.x**. Its package uses the
-`Pithos.Xbox` identity. It targets the Xbox One S; upstream Series S/X
+`Pithos.Xllama` identity. It targets the Xbox One S; upstream Series S/X
 results are historical context in the
 [positioning guide](docs/positioning.md#series-x).
 See the [release notes](docs/releases/v1.11.0.md),

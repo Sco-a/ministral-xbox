@@ -331,7 +331,8 @@ CI stamps the fourth component (revision) to `github.run_number` via
 `build-uwp.ps1 -BuildRevision`, so each CI package is a unique in-place
 update. Local builds leave `.0`.
 
-Current identity is `Pithos.Xbox` (this fork). **1.5.0.0** changed the identity
+Current identity is `Pithos.Xllama` (this repository; the VisionPsy2 product
+in the sibling repository uses `Pithos.Xbox`). **1.5.0.0** changed the identity
 name from `VenereLabs.xllama`, so there is no in-place update across that
 boundary (new app, fresh LocalState). `scripts/deploy.sh` keeps
 `APP_ID_LEGACY` for the transition. User-facing steps:

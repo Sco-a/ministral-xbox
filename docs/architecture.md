@@ -877,7 +877,8 @@ so in-place console updates never collide on identity. Exception: **1.5.0.0
 changed the package identity itself** (`VenereLabs.xllama` →
 `GianlucaMazza.xllama`, PR #163) — across that boundary there is no in-place
 update: it installs as a new app and LocalState does not carry over (see
-`install-release.md`); this fork's identity is `Pithos.Xbox`. First-launch
+`install-release.md`); this repository's identity is `Pithos.Xllama` (the
+VisionPsy2 product uses `Pithos.Xbox`). First-launch
 chat default
 on all builds is **`ministral-3-3b-reasoning-2512-q4km`** (`DefaultChatModelId()` in
 `MainPage.cpp`, first `validated` row of `models.tsv`).

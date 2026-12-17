@@ -1,4 +1,4 @@
-# Using Pithos.Xbox on Xbox One S
+# Using Pithos.Xllama on Xbox One S
 
 Gamepad UI for the on-console **Pithos shell**. The product is the local
 inference stack (games and assistants), not this chat surface — see
