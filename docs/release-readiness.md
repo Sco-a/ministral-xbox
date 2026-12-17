@@ -375,6 +375,11 @@ Source of record: [`privacy.md`](./privacy.md). Public URL (GitHub Pages from
 
 ### Public description draft (EN)
 
+> **Upstream draft, not this fork's listing.** The table below is the upstream
+> xllama Store copy (Series S/X, LFM default, upstream URLs), kept as history.
+> This fork is not published to the Store and its product is Pithos.Xllama on
+> the Xbox One S.
+
 Limits from measured Game-envelope Series S figures in `bench/results` — do
 not quote App-mode tok/s. Do not claim "first LLM on Xbox". Runs on Xbox consoles; the project measures on Xbox One S. The Series S/X figures are upstream history.
 

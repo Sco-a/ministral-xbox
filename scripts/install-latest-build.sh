@@ -138,7 +138,7 @@ CSRF=$(curl "${CURL_AUTH[@]}" "https://${XBOX_IP}:11443/" \
 wdp_set_csrf_header "$CSRF"
 CURRENT_PFN=$(curl "${CURL_AUTH[@]}" \
 	"https://${XBOX_IP}:11443/api/app/packagemanager/packages" |
-	python3 -c 'import json,sys,os; d=json.load(sys.stdin); [print(p["PackageFullName"]) for p in d.get("InstalledPackages",[]) if any(a in p.get("PackageRelativeId","") for a in ("Pithos.Xllama","Pithos.Xbox","GianlucaMazza.xllama","VenereLabs.xllama"))]' 2>/dev/null || true)
+	python3 -c 'import json,sys,os; d=json.load(sys.stdin); [print(p["PackageFullName"]) for p in d.get("InstalledPackages",[]) if any(a in p.get("PackageRelativeId","") for a in ("Pithos.Xllama","GianlucaMazza.xllama","VenereLabs.xllama"))]' 2>/dev/null || true)
 if [[ -n "$CURRENT_PFN" ]]; then
 	# May list several packages during the VenereLabs -> GianlucaMazza identity
 	# migration (old and new family can be registered side by side).
