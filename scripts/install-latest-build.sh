@@ -78,13 +78,13 @@ if [[ "$STORE_SKU" == true ]]; then
 	# no download probe).
 	while IFS= read -r candidate; do
 		[[ -z "$candidate" || "$candidate" == "null" ]] && continue
-		if gh api "repos/Sco-a/xllama/actions/runs/${candidate}/artifacts" \
+		if gh api "repos/Sco-a/ministral-xbox/actions/runs/${candidate}/artifacts" \
 			--jq '.artifacts[].name' 2>/dev/null | grep -qx "$ARTIFACT_NAME"; then
 			RUN_ID="$candidate"
 			break
 		fi
 	done < <(gh run list \
-		--repo Sco-a/xllama \
+		--repo Sco-a/ministral-xbox \
 		--branch "$BRANCH" \
 		--workflow build-uwp \
 		--status success \
@@ -93,7 +93,7 @@ if [[ "$STORE_SKU" == true ]]; then
 		--jq '.[].databaseId' 2>/dev/null || true)
 else
 	RUN_ID=$(gh run list \
-		--repo Sco-a/xllama \
+		--repo Sco-a/ministral-xbox \
 		--branch "$BRANCH" \
 		--workflow build-uwp \
 		--status success \
@@ -117,7 +117,7 @@ echo "==> Run ID: ${RUN_ID}"
 mkdir -p "$WORK_DIR"
 echo "==> Downloading artifact '${ARTIFACT_NAME}' ..."
 gh run download "$RUN_ID" \
-	--repo Sco-a/xllama \
+	--repo Sco-a/ministral-xbox \
 	--name "$ARTIFACT_NAME" \
 	--dir "$WORK_DIR"
 

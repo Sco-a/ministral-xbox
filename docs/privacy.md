@@ -4,7 +4,7 @@
 **Applies to:** the xllama UWP application (Developer Mode sideload). The reduced
 build is a CI artifact only and is not published.  
 **Operator:** Sco (see the GitHub repository
-[Sco-a/xllama](https://github.com/Sco-a/xllama)).
+[Sco-a/ministral-xbox](https://github.com/Sco-a/ministral-xbox)).
 
 This document is written for end users. It is not legal advice.
 

@@ -27,7 +27,7 @@ public key; CI signs reduced-SKU bundles with the private key held in
 Runs on Xbox consoles; the project measures on Xbox One S. The Series S/X figures are upstream history.
 
 The package is still test-signed (`CN=xllama-dev`). Privacy URL:
-<https://github.com/Sco-a/xllama/blob/main/docs/privacy.md>.
+<https://github.com/Sco-a/ministral-xbox/blob/main/docs/privacy.md>.
 
 **Audience:** hobbyist local-LLM users with an Xbox One S in Developer Mode.
 Contributors keep the Developer Mode sideload path.
@@ -48,7 +48,7 @@ Contributors keep the Developer Mode sideload path.
 | LAN API            | Opt-in, unauthenticated                                                           | **Absent**                                              |
 | USB models         | `removableStorage` + `E:\xllama\models`                                           | Prefer **absent**                                       |
 | Content / AI       | No age gate, no generative-AI disclaimer                                          | Age note + first-run disclosure                         |
-| Privacy            | [privacy.md on GitHub](https://github.com/Sco-a/xllama/blob/main/docs/privacy.md) | Same URL                                                |
+| Privacy            | [privacy.md on GitHub](https://github.com/Sco-a/ministral-xbox/blob/main/docs/privacy.md) | Same URL                                                |
 | Docs product claim | “Developer Mode only”                                                             | Dual path only after a public cut                       |
 
 Manifest capabilities today (`uwp/AppxManifest.xml`): `internetClient`,
@@ -175,7 +175,7 @@ allowlist draft** — not legal advice; re-verify before shipping.
 ### Account / process
 
 - [x] Privacy policy URL:
-      <https://github.com/Sco-a/xllama/blob/main/docs/privacy.md>
+      <https://github.com/Sco-a/ministral-xbox/blob/main/docs/privacy.md>
 - [x] Support contact published (GitHub Issues)
 - [x] Age / generative-AI notes drafted (§11)
 
@@ -378,7 +378,7 @@ What changes under the reduced SKU:
 Source of record: [`privacy.md`](./privacy.md). Public URL (GitHub Pages from
 `docs/` on `main`; Jekyll renders this file):
 
-<https://github.com/Sco-a/xllama/blob/main/docs/privacy.md>
+<https://github.com/Sco-a/ministral-xbox/blob/main/docs/privacy.md>
 
 ### Public description draft (EN)
 

@@ -5,7 +5,7 @@
 version = "1.0.6"
 date = "2026-08-27"
 tag_prefix = "research-v"
-repo_url = "https://github.com/Sco-a/xllama"
+repo_url = "https://github.com/Sco-a/ministral-xbox"
 title = "Pithos.Xllama: Ministral 3 inference on Xbox One S"
 description = "Developer-Mode inference app for Ministral 3 (GGUF, Q4_K_M) on Xbox One S via the D3D12 backend, with the Pithos frontend."
 author_name = "Sco"

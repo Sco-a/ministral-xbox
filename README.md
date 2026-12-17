@@ -1,14 +1,16 @@
 # Pithos.Xllama
 
-Pithos.Xllama is a fork that pairs the
+Pithos.Xllama (repository `ministral-xbox`) is an independent project that
+pairs the
 [Pithos](https://github.com/benmaster82/Pithos) frontend (MIT, in `uwp/web/`)
 with the D3D12 backend from [xllama](https://github.com/gianlucamazza/xllama)
 (MIT), adapted to run **Ministral 3 3B Reasoning 2512 (Q4_K_M)** on an
-**Xbox One S** in Developer Mode. It is deliberately not a general inference
+**Xbox One S** in Developer Mode. The VisionPsy2 product lives in its own
+repository. It is deliberately not a general inference
 engine: one backend (llama.cpp on D3D12), no model files inside the
 package.
 
-[![build-uwp](https://github.com/Sco-a/xllama/actions/workflows/build-uwp.yml/badge.svg)](https://github.com/Sco-a/xllama/actions/workflows/build-uwp.yml)
+[![build-uwp](https://github.com/Sco-a/ministral-xbox/actions/workflows/build-uwp.yml/badge.svg)](https://github.com/Sco-a/ministral-xbox/actions/workflows/build-uwp.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 <!-- XLLAMA_DOI_START -->
@@ -39,7 +41,7 @@ Full notes: [docs/before-you-sideload.md](docs/before-you-sideload.md).
 
 1. Put the console in Developer Mode and enable Device Portal with a username
    and password ([Microsoft's steps](https://learn.microsoft.com/en-us/windows/uwp/xbox-apps/devkit-activation)).
-2. From the latest successful [`build-uwp`](https://github.com/Sco-a/xllama/actions/workflows/build-uwp.yml)
+2. From the latest successful [`build-uwp`](https://github.com/Sco-a/ministral-xbox/actions/workflows/build-uwp.yml)
    workflow run on `main`, download the `xllama-appx` artifact (MSIX and
    test certificate). No GitHub Release publishes these packages.
 3. In Device Portal under My games & apps, sideload the MSIX with the VCLibs
@@ -132,6 +134,21 @@ UWP package: use the `build-uwp` GitHub Actions workflow (Windows/MSVC), or
 Issues and pull requests belong to this fork's repository. Never commit
 credentials, certificates or `.env` files. Console credentials live only in
 `~/.config/xllama/xbox-env`. See [SECURITY.md](SECURITY.md) for reporting.
+
+## Citation
+
+If you use this project, cite it. GitHub also shows **Cite this repository**
+from [CITATION.cff](CITATION.cff).
+
+```bibtex
+@software{sco_pithos_xllama_2026,
+  author = {Sco},
+  title  = {{Pithos.Xllama}: Ministral 3 inference on Xbox One S},
+  year   = {2026},
+  url    = {https://github.com/Sco-a/ministral-xbox},
+  note   = {Independent project built on xllama (Gianluca Mazza) and the Pithos frontend (benmaster82)}
+}
+```
 
 ## Acknowledgements and licence
 

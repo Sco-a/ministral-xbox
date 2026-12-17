@@ -1,6 +1,6 @@
 # Contributors
 
-This repository (`Sco-a/xllama`) is maintained by **Sco**
+This repository (`Sco-a/ministral-xbox`) is maintained by **Sco**
 ([@Sco-a](https://github.com/Sco-a)). It is an independent project that builds
 on two MIT-licensed upstreams: [xllama](https://github.com/gianlucamazza/xllama)
 by Gianluca Mazza, and the [Pithos](https://github.com/benmaster82/Pithos)

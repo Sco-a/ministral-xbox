@@ -7,8 +7,8 @@ message: "If this software is useful, cite it using this metadata."
 type: software
 authors:
   - name: "Sco"
-repository-code: "https://github.com/Sco-a/xllama"
-url: "https://github.com/Sco-a/xllama"
+repository-code: "https://github.com/Sco-a/ministral-xbox"
+url: "https://github.com/Sco-a/ministral-xbox"
 license: MIT
 version: "1.0.6"
 date-released: "2026-08-27"
