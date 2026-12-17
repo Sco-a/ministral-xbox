@@ -7,10 +7,13 @@
 
 Consolidated performance data for every model xllama has run. Unless noted, all
 figures are **measured on Xbox hardware in Developer Mode** and come from the
-CSVs in `bench/results/`. The `host` column carries a fixed platform-family label
-(`xbox-series-s`), **not the console model**: the D3D12 selftest selects its
-per-device bandwidth floors with `--device` (`one-s` for DDR3 consoles, whose
-memory peak is far below a Series S). Host-dev figures (Intel i7-1165G7,
+CSVs in `bench/results/`. The `host` column is a **declared** label, not detected
+hardware: bench rows carry the operator's `--hardware` declaration, and the
+D3D12 selftest rows carry `LocalState\d3d12-selftest-host.txt` (default
+`xbox-undeclared`; older receipts say `xbox-series-s` because it used to be
+hardcoded). The selftest selects its per-device bandwidth floors with
+`--device` (`one-s` for DDR3 consoles, whose memory peak is far below a
+Series S). Host-dev figures (Intel i7-1165G7,
 Linux) are called out separately and are **not** comparable to console numbers —
 they exist only to sanity-check a model loads and generates.
 Supported on Series S and Series X. The developer-mode console used by the owner

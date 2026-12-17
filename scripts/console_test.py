@@ -63,9 +63,15 @@ class Console:
             headers={"Authorization": "Basic " + auth},
         )
         try:
-            with urllib.request.urlopen(
-                request, context=ssl._create_unverified_context(), timeout=30
-            ) as response:
+            # Device Portal serves a self-signed certificate: pin it with
+            # XBOX_CACERT when available, else fall back to no verification.
+            cacert = os.environ.get("XBOX_CACERT")
+            context = (
+                ssl.create_default_context(cafile=cacert)
+                if cacert
+                else ssl._create_unverified_context()
+            )
+            with urllib.request.urlopen(request, context=context, timeout=30) as response:
                 return json.load(response)["Items"]
         except urllib.error.HTTPError as error:
             if error.code == 404:

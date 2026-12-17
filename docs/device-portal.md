@@ -17,6 +17,9 @@ https://<console-ip>:11443
 ```
 
 Accept the self-signed TLS certificate on first visit (use `-k` with curl).
+To verify it instead, save the console certificate and export
+`XBOX_CACERT=/path/console.pem`: `scripts/wdp-curl-auth.sh` and
+`scripts/console_test.py` then verify it instead of skipping TLS checks.
 
 ### Finding the console IP
 

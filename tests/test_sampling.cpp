@@ -18,7 +18,7 @@ using namespace xllama;
 TEST_CASE("sampling: the two surfaces start from identical defaults") {
     // InferenceParams drives run_inference (CLI, bench); GenerateParams drives
     // Session (GUI, LAN API). They are separate structs for good reasons — one
-    // carries a model path and training flags, the other carries KV-reuse state
+    // carries a model path, the other carries KV-reuse state
     // — but a user changing top_p in the GUI and passing --top-p on the CLI must
     // be configuring the same thing. Before #125 the CLI struct had no top_p at
     // all, so the two could not even be compared.

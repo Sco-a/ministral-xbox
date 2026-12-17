@@ -207,7 +207,7 @@ failed` line with the cause. `malformed request body` (400) means only that a
 | `POST`    | `/v1/embeddings`         | OpenAI embeddings shape; `encoding_format` accepts `float` or `base64`.                                                                                                      |
 | `POST`    | `/v1/preferences`        | Append a preference sample (`label` + `messages[]`) to `training/samples.jsonl` — same contract as the UI rate op (#118).                                                    |
 | `POST`    | `/v1/images/generations` | Image generation: not available in this build. The body is validated, then the endpoint answers `501`.                                                                       |
-| `OPTIONS` | _any_                    | CORS preflight (`204` + `Allow-Methods/Headers`) for browser clients.                                                                                                        |
+| `OPTIONS` | _any_                    | Preflight answer (`204` + `Allow-Methods/Headers`); no CORS origin is granted, so cross-origin browser pages are blocked.                                                    |
 
 ### Discovery (`/health` and `/v1/models`)
 
