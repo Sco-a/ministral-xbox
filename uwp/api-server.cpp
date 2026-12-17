@@ -152,18 +152,6 @@ bool auth_is_required() {
     return g_api_key.required;
 }
 
-// Routes served without a Bearer credential: the embedded UI, the health
-// probe and the OPTIONS preflight. Everything else is fail-closed when an API
-// key file exists. read_request uses it to answer the 401 before the body;
-// handle_connection dispatches the same three routes early and must be kept in
-// sync with this predicate (a public route missing here gets a 401 first).
-bool route_is_public(const std::string& method, const std::string& path) {
-    if (method == "OPTIONS")
-        return true;
-    return method == "GET" &&
-           (path == "/" || path == "/index.html" || path == "/health" || path == "/v1/health");
-}
-
 // Settings and autopilot can request lifecycle changes from separate worker
 // threads. Serialize bind/close so only one transition owns the listener.
 std::mutex g_control_mtx;
@@ -277,7 +265,8 @@ HttpRequest read_request(StreamSocket const& socket) {
     // Bearer gate before the body: a rejected peer must not hold a connection
     // slot while uploading up to 8 MiB. handle_connection answers the 401; its
     // dispatch gate stays as defence in depth.
-    if (!route_is_public(req.method, req.path) && !request_authorized(req.authorization)) {
+    if (!::xllama::route_is_public(req.method, req.path) &&
+        !request_authorized(req.authorization)) {
         req.status = 401;
         return req;
     }
