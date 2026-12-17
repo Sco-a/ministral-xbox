@@ -40,16 +40,16 @@ Contributors keep the Developer Mode sideload path.
 
 ## 1. Baseline (what ships today)
 
-| Area               | Current                                           | Reduced SKU                                             |
-| ------------------ | ------------------------------------------------- | ------------------------------------------------------- |
-| Distribution       | Device Portal sideload + CI / GitHub Release      | Not distributed; CI artifact only (`workflow_dispatch`) |
-| Signing            | `Publisher="CN=xllama-dev"`, self-signed test PFX | Same test identity                                      |
-| Package identity   | `Pithos.Xllama` (dev SKU)                         | Same (`Pithos.Xllama`)                                  |
-| LAN API            | Opt-in, unauthenticated                           | **Absent**                                              |
-| USB models         | `removableStorage` + `E:\xllama\models`           | Prefer **absent**                                       |
-| Content / AI       | No age gate, no generative-AI disclaimer          | Age note + first-run disclosure                         |
-| Privacy            | HTTPS GitHub Pages (`privacy.html`)               | Same URL                                                |
-| Docs product claim | “Developer Mode only”                             | Dual path only after a public cut                       |
+| Area               | Current                                                                           | Reduced SKU                                             |
+| ------------------ | --------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Distribution       | Device Portal sideload + CI artifact                                              | Not distributed; CI artifact only (`workflow_dispatch`) |
+| Signing            | `Publisher="CN=xllama-dev"`, self-signed test PFX                                 | Same test identity                                      |
+| Package identity   | `Pithos.Xllama` (dev SKU)                                                         | Same (`Pithos.Xllama`)                                  |
+| LAN API            | Opt-in, unauthenticated                                                           | **Absent**                                              |
+| USB models         | `removableStorage` + `E:\xllama\models`                                           | Prefer **absent**                                       |
+| Content / AI       | No age gate, no generative-AI disclaimer                                          | Age note + first-run disclosure                         |
+| Privacy            | [privacy.md on GitHub](https://github.com/Sco-a/xllama/blob/main/docs/privacy.md) | Same URL                                                |
+| Docs product claim | “Developer Mode only”                                                             | Dual path only after a public cut                       |
 
 Manifest capabilities today (`uwp/AppxManifest.xml`): `internetClient`,
 `privateNetworkClientServer`, `removableStorage`. Reduced-SKU target:
