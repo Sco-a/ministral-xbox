@@ -985,7 +985,6 @@ One doctest binary, `xllama-tests`, built from `tests/test_*.cpp`. CI does not p
 | `test_decode_faults.cpp`           | GGUF decode outcomes, speculative KV alignment, and model-backed Session recovery under injected backend faults                                       |
 | `test_inference_progress.cpp`      | `inference_progress.h` cadence, stall policy, watchdog                                                                                                |
 | `test_local_knob.cpp`              | `local_knob.h` LocalState file read/write, CRLF/trim normalisation, strict integer knobs                                                              |
-| `test_device_train.cpp`            | `device_train.h`                                                                                                                                      |
 | `test_diskbw.cpp`                  | `diskbw.h`                                                                                                                                            |
 | `test_embedding.cpp`               | `embedding.h`                                                                                                                                         |
 | `test_ggml_d3d12.cpp`              | `ggml_d3d12.h`, `src/bridge/llama_gpu.h`; optional MMV fallback; IQ3 55 GB/s measured decode floor; others 100                                        |

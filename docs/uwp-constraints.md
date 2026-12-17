@@ -865,12 +865,12 @@ belongs in the release runbook, not in a gate that implies more than it proves.
 **Cancelling goes through `OnCancelClick`, and that is load-bearing.** The
 first version of this fix aborted inline — `m_abort.store(true)` plus a
 disabled Cancel button — which reads correctly until you notice that
-`SetRunning()` is called by two different jobs: inference and image generation
-(`MainPage.cpp:2222`). So `m_is_running` means
-"a job is running", not "text is running". `m_abort` is read only by the text
-loop; images cancel through `diffuse-cancel.flag`. An inline abort therefore did the one thing worse than
-nothing: it disabled the Cancel button while the image kept
-running, leaving no way to stop the job it claimed to have cancelled.
+`SetRunning()` is called by more than one job: inference and image generation
+(`MainPage.cpp`). So `m_is_running` means "a job is running", not "text is
+running". `m_abort` is read only by the text loop; images cancel through
+`diffuse-cancel.flag`. An inline abort therefore did the one thing worse than
+nothing: it disabled the Cancel button while the image kept running, leaving
+no way to stop the job it claimed to have cancelled.
 `OnCancelClick` already dispatches on both flags, so B routes into it.
 
 Two things this does **not** cover, by design:
