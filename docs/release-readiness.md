@@ -1,5 +1,11 @@
 # Release readiness
 
+> **Inherited upstream dossier.** This document is the upstream xllama Store
+> submission material. This repository is Developer-Mode sideload only
+> (Pithos.Xllama on Xbox One S); the Store SKU is not published here. Current
+> state lines were corrected in place; the planning history in §2–§11 is kept
+> as upstream context.
+
 > **Single source of truth for the dual-SKU policy, the catalogue licence matrix, and the App vs Game resource gate.**
 > Product code and Developer Mode install docs stay on the
 > research path. Numbers and platform constraints still live in

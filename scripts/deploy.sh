@@ -34,8 +34,9 @@ source "${DEPLOY_SCRIPT_DIR}/wdp-curl-auth.sh"
 source "${DEPLOY_SCRIPT_DIR}/wdp-file-upload.sh"
 wdp_setup_curl_auth
 APP_ID="Pithos.Xllama"
-# Pre-Pithos identities (GianlucaMazza.xllama from 1.5.0.0, VenereLabs.xllama
-# before it). Kept so pfn/uninstall/log sub-commands still find an old package.
+# Pre-Pithos identity matched by pfn/uninstall/log (GianlucaMazza.xllama from
+# 1.5.0.0). The older VenereLabs.xllama is only swept by
+# install-latest-build.sh.
 APP_ID_LEGACY="GianlucaMazza.xllama"
 
 # Xbox WDP requires X-CSRF-Token on all POST/DELETE requests; extract it from
