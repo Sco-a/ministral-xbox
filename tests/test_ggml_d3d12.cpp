@@ -687,6 +687,16 @@ TEST_CASE("d3d12: phase counters never report missing GPU time as zero") {
     CHECK(format_d3d12_phase("decode", s).find("gpu_ms=unavailable") != std::string::npos);
 }
 
+TEST_CASE("d3d12: profile line reports deferred submissions") {
+    D3d12PhaseStats s;
+    s.calls = 4;
+    s.submissions = 5;
+    s.dispatches = 40;
+    CHECK(format_d3d12_backend_profile(s).find("submit_ahead=0") != std::string::npos);
+    s.submit_ahead = 3;
+    CHECK(format_d3d12_backend_profile(s).find("submit_ahead=3") != std::string::npos);
+}
+
 TEST_CASE("d3d12: counters are unavailable off Windows") {
     D3d12PhaseStats s;
     s.calls = 7;

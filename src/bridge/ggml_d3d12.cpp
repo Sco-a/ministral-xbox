@@ -842,13 +842,13 @@ std::string format_d3d12_backend_profile(const D3d12PhaseStats& s) {
         buf, sizeof(buf),
         "[xllama] d3d12-profile submissions_per_call=%.3f ops_per_submission=%.3f "
         "columns_per_op=%.3f quant_us_per_col=%.3f submit_us=%.3f fence_us=%.3f "
-        "exec_minus_gpu_ms=%s\n",
+        "submit_ahead=%llu exec_minus_gpu_ms=%s\n",
         s.calls ? static_cast<double>(s.submissions) / static_cast<double>(s.calls) : 0.0,
         s.submissions ? static_cast<double>(s.dispatches) / static_cast<double>(s.submissions)
                       : 0.0,
         s.dispatches ? static_cast<double>(s.columns) / static_cast<double>(s.dispatches) : 0.0,
         per(s.quant_ms, s.quant_columns), per(s.submit_ms, s.submissions),
-        per(s.fence_ms, s.submissions), remainder);
+        per(s.fence_ms, s.submissions), static_cast<unsigned long long>(s.submit_ahead), remainder);
     return buf;
 }
 
@@ -1316,6 +1316,10 @@ struct Gpu {
     bool async_submit = true; // d3d12-async-submit.txt = 0 disables (opt-out)
     int async_ring = 1;       // 2 only when async_submit and no debug forcing
     int cur_slot = 0;         // slot the collector stages into (mirror index)
+    // Graph double buffering (d3d12-double-buffer.txt = 1, needs ring 2): the
+    // last submission of a graph may stay in flight past graph_compute's
+    // return; the next synchronous point waits it (see PendingGraph).
+    bool double_buffer = false;
     ComPtr<ID3D12RootSignature> root;
     ComPtr<ID3D12PipelineState> pso[kPsoCount][2]; // [type][0 = 64 threads, 1 = 128]
     // A2's two-columns-per-group kernels; nullable individually, baseline wins.
@@ -2023,6 +2027,9 @@ bool init_gpu(Gpu& g) {
             !(async_first != std::string::npos && async_knob[async_first] == '0' &&
               async_knob.find_first_not_of(" \t\r\n", async_first + 1) == std::string::npos);
     }
+    // Opt-in: defer the last fence of a graph past graph_compute's return.
+    // Readiness (ring 2) is settled once the ring is known below.
+    g.double_buffer = d3d12_flag_enabled(read_local_text("d3d12-double-buffer.txt"));
     for (int i = 0; i < 2; ++i) {
         hr = g.device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT,
                                               IID_PPV_ARGS(&g.slots[i].alloc));
@@ -2127,8 +2134,12 @@ bool init_gpu(Gpu& g) {
     // so it forces the synchronous ring (H28 section 4.5).
     g.async_ring =
         (g.async_submit && !g.vision_oplog && !g.vision_submit_each && g.slots[1].cl) ? 2 : 1;
+    // Double buffering is one graph deep on the two-slot ring: with ring 1 the
+    // next graph would stage into the pending slot's scratch.
+    g.double_buffer = g.double_buffer && g.async_ring > 1;
     log_output(std::string("[xllama] d3d12: async_submit=") + (g.async_submit ? "1" : "0") +
-               " async_ring=" + std::to_string(g.async_ring) + "\n");
+               " async_ring=" + std::to_string(g.async_ring) +
+               " double_buffer=" + (g.double_buffer ? "1" : "0") + "\n");
     const bool need_t1 =
         g.elementwise || g.ssmconv || g.softmax || g.swiglu || g.flash_attn || g.kv_ops || g.vision;
     g.root = make_root_sig(g.device.Get(), g.rope, need_t1, g.flash_attn, &err);
@@ -3114,10 +3125,17 @@ bool wait_fence_value(Gpu& g, UINT64 v, double* wait_ms_out) {
     return ok;
 }
 
-// Record into slot 0 and run it to completion. Caller holds g.mu with no
-// graph batch in flight (non-graph paths only; graph submissions go through
-// submit_ops). `stats` receives the record and execute+wait times.
+// Defined with the ring drain below: waits the graph kept pending by graph
+// double buffering.
+bool drain_pending_graph(Gpu& g);
+
+// Record into slot 0 and run it to completion. Caller holds g.mu (non-graph
+// paths only; graph submissions go through submit_ops). A batch still pending
+// from double buffering is waited first: this path reuses slot 0 and its
+// timestamp readbacks. `stats` receives the record and execute+wait times.
 template <typename F> bool run_now(Gpu& g, F&& record, D3d12PhaseStats* stats = nullptr) {
+    if (!drain_pending_graph(g))
+        return false;
     using clock = std::chrono::steady_clock;
     auto& slot = g.slots[0];
     if (slot.in_flight) {
@@ -3214,23 +3232,38 @@ D3D12_GPU_VIRTUAL_ADDRESS tensor_va(const ggml_tensor* t) {
     return static_cast<BufCtx*>(t->buffer->context)->va + tensor_offset(t);
 }
 
+// The CPU is about to touch backend memory a deferred graph may still be
+// writing: wait it first. No-op while graph double buffering is off or idle.
+// Caller holds no g.mu.
+void drain_pending_for_cpu() {
+    Gpu& g = gpu();
+    std::lock_guard<std::mutex> lock(g.mu);
+    if (!drain_pending_graph(g))
+        log_output("[xllama] d3d12: deferred graph drain failed (" + g.last_error + ")\n");
+}
+
 // D3D12_Host: plain memory.
 void host_memset(ggml_backend_buffer_t, ggml_tensor* t, uint8_t v, size_t off, size_t size) {
+    drain_pending_for_cpu();
     std::memset(static_cast<std::uint8_t*>(t->data) + off, v, size);
 }
 void host_set(ggml_backend_buffer_t, ggml_tensor* t, const void* data, size_t off, size_t size) {
+    drain_pending_for_cpu();
     std::memcpy(static_cast<std::uint8_t*>(t->data) + off, data, size);
 }
 void host_get(ggml_backend_buffer_t, const ggml_tensor* t, void* data, size_t off, size_t size) {
+    drain_pending_for_cpu();
     std::memcpy(data, static_cast<const std::uint8_t*>(t->data) + off, size);
 }
 bool host_cpy(ggml_backend_buffer_t, const ggml_tensor* src, ggml_tensor* dst) {
     if (!ggml_backend_buffer_is_host(src->buffer))
         return false;
+    drain_pending_for_cpu();
     std::memcpy(dst->data, src->data, ggml_nbytes(src));
     return true;
 }
 void host_clear(ggml_backend_buffer_t b, uint8_t v) {
+    drain_pending_for_cpu();
     std::memset(static_cast<BufCtx*>(b->context)->host, v, b->size);
 }
 
@@ -3596,6 +3629,7 @@ void backend_free(ggml_backend_t b) {
     Gpu& g = gpu();
     {
         std::lock_guard<std::mutex> lock(g.mu);
+        drain_pending_graph(g); // a deferred graph may still be in flight
         char msg[256];
         std::snprintf(msg, sizeof(msg),
                       "[xllama] d3d12: %llu graph_compute calls, %llu dispatches, %.1f ms wall "
@@ -3607,6 +3641,16 @@ void backend_free(ggml_backend_t b) {
         g.wall_ms = g.gpu_ms = 0.0;
     }
     delete b;
+}
+
+// Graph double buffering leaves one submission in flight past
+// graph_compute; this is the synchronous point llama.cpp and the scheduler
+// call before they read a result or reuse a split's buffers.
+void backend_synchronize(ggml_backend_t) {
+    Gpu& g = gpu();
+    std::lock_guard<std::mutex> lock(g.mu);
+    if (!drain_pending_graph(g))
+        log_output("[xllama] d3d12: synchronize drain failed: " + g.last_error + "\n");
 }
 
 // Grow one slot's q8 activation scratch. Caller holds g.mu and the slot is
@@ -3948,14 +3992,27 @@ D3d12LayerKey dispatch_layer_key(const ggml_tensor* node) {
     return k;
 }
 
+// Per-op profile data cooked while the graph that recorded the op is still
+// alive. A submission deferred by graph double buffering can be harvested
+// after its graph was reset (tensors freed), so its ops are replaced by these
+// plain copies and the harvest never dereferences a node pointer again.
+struct HarvestOp {
+    D3d12LayerKey layer;
+    D3d12DispatchKind kind;
+    std::uint64_t columns = 0; // dispatch_columns, clamped at 0
+    double weight_bytes = 0.0;
+};
+
 // One recorded submission awaiting its fence (async ring) or just harvested
 // (synchronous path). Carries everything the deferred harvest needs: the ops
-// themselves and the host timings measured at record/submit time, so phase
-// counters land exactly as the old post-fence block landed them.
+// themselves (dropped once deferred), the cooked per-op metadata and the host
+// timings measured at record/submit time, so phase counters land exactly as
+// the old post-fence block landed them.
 struct SubmittedBatch {
     int slot = 0;
     std::uint64_t seq = 0; // collector-assigned submission order
     std::vector<Op> ops;
+    std::vector<HarvestOp> hops; // set only when the ops were dropped
     double record_ms = 0.0;
     double submit_ms = 0.0; // ExecuteCommandLists
     double signal_ms = 0.0; // queue Signal
@@ -3963,12 +4020,50 @@ struct SubmittedBatch {
     bool dt_used = false;
 };
 
+// Kernel selection for the profile only: the same predicates submit_ops uses
+// to pick the PSO, kept in one place so the cooked metadata of a deferred
+// submission cannot drift from the recorded dispatch.
+bool dispatch_use_gemm(Gpu& g, const ggml_tensor* node) {
+    return g.gemm_ready && node->op == GGML_OP_MUL_MAT && node->src[0]->type == GGML_TYPE_Q4_K &&
+           node->ne[1] >= kD3d12GemmTile;
+}
+bool dispatch_use_cols2(Gpu& g, const ggml_tensor* node) {
+    if (!g.cols2 || dispatch_use_gemm(g, node) || f32x_available(g, node) ||
+        node->op != GGML_OP_MUL_MAT || node->ne[1] < 2)
+        return false;
+    const int pi = pso_for(node->src[0]->type);
+    if (pi < 0 || pi >= kPsoRequiredCount)
+        return false;
+    const int wide = d3d12_mm_threads(node->src[0]->ne[0]) == kD3d12MmvThreadsLong ? 1 : 0;
+    return g.pso_cols2[pi][wide] != nullptr;
+}
+
+// Cook one op's profile data while its graph is alive, for a harvest that may
+// happen after the graph is reset (graph double buffering).
+HarvestOp cook_harvest_op(Gpu& g, const Op& op) {
+    const ggml_tensor* node = op.node;
+    const ggml_tensor* w = dispatch_weight(node);
+    HarvestOp h;
+    h.layer = dispatch_layer_key(node);
+    h.kind = dispatch_kind(node, dispatch_use_cols2(g, node), dispatch_use_gemm(g, node),
+                           f32x_available(g, node), f32x_gemm(g, node), op.attn_f32);
+    const std::int64_t cols = dispatch_columns(node);
+    h.columns = cols > 0 ? static_cast<std::uint64_t>(cols) : 0;
+    h.weight_bytes = node->op == GGML_OP_ADD || node->op == GGML_OP_ROPE
+                         ? static_cast<double>(ggml_nbytes(w))
+                     : node->op == GGML_OP_GET_ROWS ? static_cast<double>(w->nb[1]) * node->ne[1]
+                                                    : static_cast<double>(w->nb[1]) * w->ne[1];
+    return h;
+}
+
 // Collect one fenced submission into the phase stats. Caller holds g.mu and
 // has already waited this batch's fence (or a later one: fences are
 // monotonic, so earlier batches are complete too and harvest in order).
 bool harvest_batch(Gpu& g, const SubmittedBatch& tok, double wait_ms) {
     auto& slot = g.slots[tok.slot];
     const std::vector<Op>& ops = tok.ops;
+    // A deferred submission carries cooked metadata instead of live nodes.
+    const std::size_t n_ops = tok.hops.empty() ? ops.size() : tok.hops.size();
     const bool ts = tok.ts_used;
     const bool dt = tok.dt_used;
     g.phase.record_ms += tok.record_ms;
@@ -4039,34 +4134,31 @@ bool harvest_batch(Gpu& g, const SubmittedBatch& tok, double wait_ms) {
     // old (phase.exec_wait_ms - exec_before - gpu) delta; overlapped it is
     // the time actually blocked on this fence, clamped at zero.
     const std::optional<double> wait_share =
-        g.dispatch_timing && ts_ok && !ops.empty()
+        g.dispatch_timing && ts_ok && n_ops > 0
             ? std::optional<double>(
                   std::max(0.0, tok.submit_ms + tok.signal_ms + wait_ms - submission_gpu_ms) /
-                  static_cast<double>(ops.size()))
+                  static_cast<double>(n_ops))
             : std::nullopt;
-    const auto use_gemm = [&](const ggml_tensor* node) {
-        return g.gemm_ready && node->op == GGML_OP_MUL_MAT &&
-               node->src[0]->type == GGML_TYPE_Q4_K && node->ne[1] >= kD3d12GemmTile;
-    };
-    const auto use_cols2 = [&](const ggml_tensor* node) {
-        if (!g.cols2 || use_gemm(node) || f32x_available(g, node) || node->op != GGML_OP_MUL_MAT ||
-            node->ne[1] < 2)
-            return false;
-        const int pi = pso_for(node->src[0]->type);
-        if (pi < 0 || pi >= kPsoRequiredCount)
-            return false;
-        const int wide = d3d12_mm_threads(node->src[0]->ne[0]) == kD3d12MmvThreadsLong ? 1 : 0;
-        return g.pso_cols2[pi][wide] != nullptr;
-    };
     const bool mapped = d3d12_read_dispatch_times(
-        g.dispatch_timing, dt, ops.size(), g.ts_freq,
+        g.dispatch_timing, dt, n_ops, g.ts_freq,
         [&]() -> const std::uint64_t* {
             void* p = nullptr;
-            const D3D12_RANGE range = {0, (ops.size() + 1) * sizeof(std::uint64_t)};
+            const D3D12_RANGE range = {0, (n_ops + 1) * sizeof(std::uint64_t)};
             return SUCCEEDED(slot.dts_rb->Map(0, &range, &p)) ? static_cast<const std::uint64_t*>(p)
                                                               : nullptr;
         },
         [&](std::size_t i, const std::optional<double>& ms) {
+            if (!tok.hops.empty()) {
+                const HarvestOp& h = tok.hops[i];
+                g.phase.layer.add(h.layer, ms, wait_share);
+                if (!ms) {
+                    g.phase.dispatch.note_missing();
+                    return;
+                }
+                g.phase.dispatch.add(h.kind, *ms, h.weight_bytes,
+                                     static_cast<std::int64_t>(h.columns));
+                return;
+            }
             const ggml_tensor* node = ops[i].node;
             g.phase.layer.add(dispatch_layer_key(node), ms, wait_share);
             if (!ms) {
@@ -4085,10 +4177,10 @@ bool harvest_batch(Gpu& g, const SubmittedBatch& tok, double wait_ms) {
                 d3d12_mmv_persist_plan(node->ne[0], w->ne[0], node->ne[1],
                                        g.mmv_persist && g.mmv_persist_ready, g.mmv_persist_groups)
                     .use;
-            g.phase.dispatch.add(dispatch_kind(node, use_cols2(node), use_gemm(node),
-                                               f32x_available(g, node), f32x_gemm(g, node),
-                                               ops[i].attn_f32, persist, ops[i].fa_v3,
-                                               use_gemm_b128(g, node)),
+            g.phase.dispatch.add(dispatch_kind(node, dispatch_use_cols2(g, node),
+                                               dispatch_use_gemm(g, node), f32x_available(g, node),
+                                               f32x_gemm(g, node), ops[i].attn_f32, persist,
+                                               ops[i].fa_v3, use_gemm_b128(g, node)),
                                  *ms, bytes, dispatch_columns(node));
         });
     if (mapped) {
@@ -4096,17 +4188,46 @@ bool harvest_batch(Gpu& g, const SubmittedBatch& tok, double wait_ms) {
         slot.dts_rb->Unmap(0, &none);
     }
     std::uint64_t cols = 0;
-    for (const Op& op : ops) {
-        const std::int64_t c = dispatch_columns(op.node);
+    for (std::size_t i = 0; i < n_ops; ++i) {
+        const std::int64_t c = tok.hops.empty() ? dispatch_columns(ops[i].node)
+                                                : static_cast<std::int64_t>(tok.hops[i].columns);
         if (c > 0)
             cols += static_cast<std::uint64_t>(c);
     }
     g.phase.columns += cols;
-    g.phase.max_ops = std::max(g.phase.max_ops, static_cast<std::uint64_t>(ops.size()));
+    g.phase.max_ops = std::max(g.phase.max_ops, static_cast<std::uint64_t>(n_ops));
     g.phase.max_cols = std::max(g.phase.max_cols, cols);
-    g.n_dispatches += ops.size();
-    g.phase.dispatches += ops.size();
+    g.n_dispatches += n_ops;
+    g.phase.dispatches += n_ops;
     return true;
+}
+
+// Graph double buffering (d3d12-double-buffer.txt): one submission kept in
+// flight past graph_compute's return. Harvesting it later may outlive its
+// graph, so it carries cooked HarvestOp metadata and no node pointers.
+// Guarded by g.mu, leaked like Gpu so a late buffer free stays safe.
+struct PendingGraph {
+    bool active = false;
+    SubmittedBatch tok;
+    std::uint64_t fence = 0;
+};
+PendingGraph& pending_graph() {
+    static auto* p = new PendingGraph();
+    return *p;
+}
+
+// Wait and harvest the graph kept pending by double buffering. Caller holds
+// g.mu. On failure the slot stays in_flight (poisoned), exactly like a failed
+// in-graph fence wait.
+bool drain_pending_graph(Gpu& g) {
+    PendingGraph& p = pending_graph();
+    if (!p.active)
+        return true;
+    p.active = false;
+    double wait_ms = 0.0;
+    if (!wait_fence_value(g, p.fence, &wait_ms))
+        return false;
+    return harvest_batch(g, p.tok, wait_ms);
 }
 
 // Record and run one submission. Caller holds g.mu. Synchronous by default
@@ -4183,24 +4304,9 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops, int slot_idx = 0, bool async
     uav.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
     uav.UAV.pResource = nullptr;
     bool missing_pso = false;
-    // GEMM and cols2 are mutually exclusive: the tile kernel reads the same
-    // q8_K staging buffer but covers 64 columns per group.
-    const auto use_gemm = [&](const ggml_tensor* node) {
-        return g.gemm_ready && node->op == GGML_OP_MUL_MAT &&
-               node->src[0]->type == GGML_TYPE_Q4_K && node->ne[1] >= kD3d12GemmTile;
-    };
-    // cols2 is per weight type and thread width; a missing PSO falls back to
-    // the single-column kernel for that dispatch only.
-    const auto use_cols2 = [&](const ggml_tensor* node) {
-        if (!g.cols2 || use_gemm(node) || f32x_available(g, node) || node->op != GGML_OP_MUL_MAT ||
-            node->ne[1] < 2)
-            return false;
-        const int pi = pso_for(node->src[0]->type);
-        if (pi < 0 || pi >= kPsoRequiredCount)
-            return false;
-        const int wide = d3d12_mm_threads(node->src[0]->ne[0]) == kD3d12MmvThreadsLong ? 1 : 0;
-        return g.pso_cols2[pi][wide] != nullptr;
-    };
+    // GEMM and cols2 are mutually exclusive (the tile kernel reads the same
+    // q8_K staging buffer but covers 64 columns per group); a missing cols2
+    // PSO falls back to the single-column kernel for that dispatch only.
     const auto record_fn = [&](ID3D12GraphicsCommandList* cl) {
         cl->SetComputeRootSignature(g.root.Get());
         // Boundary UAV barrier between ring submissions: the previous
@@ -4799,11 +4905,11 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops, int slot_idx = 0, bool async
                 after_dispatch();
                 continue;
             }
-            const bool gemm = use_gemm(node);
+            const bool gemm = dispatch_use_gemm(g, node);
             const bool fx = op.f32x;
             const bool fx_gemm = fx && f32x_gemm(g, node);
             const int fx_cols = fx_gemm ? f32x_gemm_cols(g, node) : 0;
-            const bool cols2 = use_cols2(node);
+            const bool cols2 = dispatch_use_cols2(g, node);
             // One-shot shape trace: proves which ncols reaches the kernel
             // selector and why the tiled GEMM did or did not engage.
             static int matmul_trace = 0;
@@ -4989,14 +5095,19 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops, int slot_idx = 0, bool async
         }
     };
     using clock = std::chrono::steady_clock;
-    if (!async_submit && slot_res.in_flight) {
-        // Direct/diagnostic entry has no token for the batch in flight; drain
-        // its fence without harvesting rather than Reset under it. Unreachable
-        // while graph_compute drains at graph end (I1/I9).
-        double drained_ms = 0.0;
-        if (!wait_fence_value(g, slot_res.fence_value, &drained_ms))
+    if (!async_submit) {
+        // Direct/diagnostic entry: a graph may still be pending from double
+        // buffering, and this slot may be the one it recorded into. Harvest it
+        // before Reset; then drain a token-less in-flight batch if any
+        // (unreachable while graph_compute drains at graph end, I1/I9).
+        if (!drain_pending_graph(g))
             return false;
-        slot_res.in_flight = false;
+        if (slot_res.in_flight) {
+            double drained_ms = 0.0;
+            if (!wait_fence_value(g, slot_res.fence_value, &drained_ms))
+                return false;
+            slot_res.in_flight = false;
+        }
     }
     const auto t0 = clock::now();
     slot_res.alloc->Reset();
@@ -5276,6 +5387,11 @@ ggml_status backend_graph_compute(ggml_backend_t, ggml_cgraph* cgraph) {
     const auto t0 = std::chrono::steady_clock::now();
     g.last_gpu_ms = 0.0;
     g.last_error.clear();
+    // A previous graph may have left its last submission pending (graph double
+    // buffering): wait it before this graph stages into a slot or reads a
+    // tensor it may still be writing.
+    if (!drain_pending_graph(g))
+        return GGML_STATUS_FAILED;
     // Activations are quantized on the CPU before the GPU reads them, so a
     // matmul whose input another matmul of the same batch produces (a LoRA
     // chain) waits for that batch. Matmuls sharing an input (q/k/v, gate/up)
@@ -5346,12 +5462,36 @@ ggml_status backend_graph_compute(ggml_backend_t, ggml_cgraph* cgraph) {
                                 produced_inflight.end());
         return true;
     };
-    const auto drain_inflight = [&]() -> bool {
+    // Wait and harvest every batch; with keep_last leave the newest one
+    // pending for the next synchronous point (graph double buffering).
+    const auto drain_inflight = [&](bool keep_last = false) -> bool {
         if (inflight.empty())
             return true;
         if (drain_failed)
             return false;
-        return wait_up_to(inflight.back().seq);
+        if (!keep_last)
+            return wait_up_to(inflight.back().seq);
+        // Fences are monotonic: waiting the older batches one by one leaves
+        // exactly the newest unharvested.
+        while (inflight.size() > 1) {
+            if (!wait_up_to(inflight.front().seq))
+                return false;
+        }
+        PendingGraph& p = pending_graph();
+        p.tok = std::move(inflight.front());
+        // Cook the profile data now, while the graph is alive, and drop the
+        // node pointers: the graph may be reset before the harvest.
+        p.tok.hops.reserve(p.tok.ops.size());
+        for (const Op& op : p.tok.ops)
+            p.tok.hops.push_back(cook_harvest_op(g, op));
+        p.tok.ops.clear();
+        p.tok.ops.shrink_to_fit();
+        p.fence = g.slots[p.tok.slot].fence_value;
+        p.active = true;
+        ++g.phase.submit_ahead;
+        inflight.clear();
+        produced_inflight.clear();
+        return true;
     };
     // A slot may only be recorded into (Reset) or reallocated once its fence
     // completed and its batch was harvested.
@@ -5380,8 +5520,8 @@ ggml_status backend_graph_compute(ggml_backend_t, ggml_cgraph* cgraph) {
                 return wait_up_to(produced_inflight[i].seq);
         return true;
     };
-    // Every graph-failure return drains the ring first: no list may still be
-    // executing after graph_compute returns (synchronize stays nullptr).
+    // Every graph-failure return drains the ring first: a failed graph never
+    // leaves a list executing (the deferred path is success-only).
     const auto fail = [&]() -> ggml_status {
         drain_inflight();
         return GGML_STATUS_FAILED;
@@ -6373,12 +6513,19 @@ ggml_status backend_graph_compute(ggml_backend_t, ggml_cgraph* cgraph) {
         return fail();
     // Ring drain: wait + harvest every remaining batch in submission order.
     // Only past this point may the CPU read host-visible outputs again.
-    if (!drain_inflight())
+    // With graph double buffering the newest batch stays pending: the next
+    // synchronous point (synchronize, buffer access or graph entry) waits it,
+    // so the CPU work after this call overlaps its GPU execution.
+    if (!drain_inflight(g.double_buffer))
         return fail();
     // The D3D12_Host buffers are mapped, so the CPU can read what the GPU
     // wrote once the last submission is awaited. One line per broadcast op
     // proves whether the shader read a stale input or wrote a wrong result.
     if (!g.bcast_reads.empty()) {
+        // This debug read needs the last submission too, which double
+        // buffering may have left pending.
+        if (!drain_pending_graph(g))
+            return fail();
         char rb[320];
         for (const Gpu::BcastRead& r : g.bcast_reads) {
             if (!r.y || !r.y->data)
@@ -6409,6 +6556,10 @@ ggml_status backend_graph_compute(ggml_backend_t, ggml_cgraph* cgraph) {
 bool ggml_d3d12_take_stats(D3d12PhaseStats* out) {
     Gpu& g = gpu();
     std::lock_guard<std::mutex> lock(g.mu);
+    // A deferred graph belongs to the phase being taken: wait it now so its
+    // fence time lands here and not in the next phase.
+    if (!drain_pending_graph(g))
+        log_output("[xllama] d3d12: stats drain failed: " + g.last_error + "\n");
     const D3d12PhaseStats taken = g.ok ? g.phase : D3d12PhaseStats{};
     if (out)
         *out = taken;
@@ -6453,6 +6604,7 @@ bool ggml_d3d12_refresh_knobs_for_request(D3d12RequestKnobs* out) {
     const std::string c_dtiming = read_local_text("d3d12-dispatch-timing.txt");
     const std::string c_profile = read_local_text("d3d12-backend-profile.txt");
     const std::string c_async = read_local_text("d3d12-async-submit.txt");
+    const std::string c_dbuf = read_local_text("d3d12-double-buffer.txt");
     const std::string c_argmax = read_local_text("d3d12-gpu-argmax.txt");
     const std::string c_grkv = read_local_text("d3d12-getrows-kv.txt");
 
@@ -6470,10 +6622,15 @@ bool ggml_d3d12_refresh_knobs_for_request(D3d12RequestKnobs* out) {
     const auto r_dtiming = d3d12_refresh_opt_in_flag(std::string_view(c_dtiming));
     const auto r_profile = d3d12_refresh_opt_in_flag(std::string_view(c_profile));
     const auto r_async = d3d12_refresh_default_on_flag(std::string_view(c_async));
+    const auto r_dbuf = d3d12_refresh_opt_in_flag(std::string_view(c_dbuf));
     const auto r_argmax = d3d12_refresh_opt_in_flag(std::string_view(c_argmax));
     const auto r_grkv = d3d12_refresh_default_on_flag(std::string_view(c_grkv));
 
     std::lock_guard<std::mutex> lock(g.mu);
+    // A deferred graph may be in flight while g.mu is free: wait it so this
+    // request-boundary snapshot still mutates a quiescent backend.
+    if (!drain_pending_graph(g))
+        log_output("[xllama] d3d12: knob-refresh drain failed: " + g.last_error + "\n");
     const auto put = [](const char* file, const auto& resolved, auto& field) {
         if (resolved) {
             field = *resolved;
@@ -6502,6 +6659,7 @@ bool ggml_d3d12_refresh_knobs_for_request(D3d12RequestKnobs* out) {
     put("d3d12-backend-profile.txt", r_profile, g.profile);
     put("d3d12-gpu-argmax.txt", r_argmax, g.gpu_argmax);
     put("d3d12-getrows-kv.txt", r_grkv, g.get_rows_kv);
+    put("d3d12-double-buffer.txt", r_dbuf, g.double_buffer);
     // async_submit mirrors the init failure line: a slot 1 without a command
     // list at boot disables async for the process lifetime.
     if (r_async) {
@@ -6514,6 +6672,7 @@ bool ggml_d3d12_refresh_knobs_for_request(D3d12RequestKnobs* out) {
     const bool slot1_ready = g.slots[1].cl && g.slots[1].ts && g.slots[1].ts_rb;
     g.async_ring =
         d3d12_async_ring_for(g.async_submit, g.vision_oplog, g.vision_submit_each, slot1_ready);
+    g.double_buffer = g.double_buffer && g.async_ring > 1;
 
     if (out) {
         out->elem_mask = g.elem_mask;
@@ -6554,7 +6713,7 @@ const ggml_backend_i kBackendIface = {
     /* .set_tensor_2d_async = */ nullptr,
     /* .get_tensor_2d_async = */ nullptr,
     /* .cpy_tensor_async    = */ nullptr,
-    /* .synchronize         = */ nullptr, // graph_compute completes before returning
+    /* .synchronize         = */ backend_synchronize, // drains a deferred graph
     /* .graph_plan_create   = */ nullptr,
     /* .graph_plan_free     = */ nullptr,
     /* .graph_plan_update   = */ nullptr,

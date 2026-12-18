@@ -530,6 +530,12 @@ struct D3d12PhaseStats {
     double gpu_ms = 0.0;             // GPU timestamps; see gpu_time_valid()
     D3d12DispatchProfile dispatch;   // per-dispatch timing, empty unless enabled
     D3d12LayerProfile layer;         // phase × layer × op; empty unless enabled
+
+    // Submissions deferred past graph_compute's return by graph double
+    // buffering (d3d12-double-buffer.txt); their wait is charged when the
+    // next synchronous point harvests them.
+    std::uint64_t submit_ahead = 0;
+
     bool gpu_time_valid() const {
         return submissions > 0 && ts_missing == 0;
     }
