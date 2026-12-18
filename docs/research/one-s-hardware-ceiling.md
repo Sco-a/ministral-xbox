@@ -35,3 +35,20 @@ utilisation. This is the front with real headroom.
 ## Where the remaining time goes (decode profile)
 
 mul_mat 64% of GPU time, flash_attn 36%, submission wait 21% of GPU time.
+
+## Arms measured and archived (all knobs OFF)
+
+| Arm                      | Verdict                                      | Receipt                                      |
+| ------------------------ | -------------------------------------------- | -------------------------------------------- |
+| wave-intrinsics GEMM     | dead by hardware (`wave_ops=0`, PSO refused) | none (never ran)                             |
+| A7 persistent MMV        | -1.1% on k/v (gate +3%)                      | `2026-12-18-a7-mmv-persist-{off,on}.csv`     |
+| FA decode v2 (shuffle)   | +22% slower                                  | `2026-12-18-fa-v2-{off,on}.csv`              |
+| MMV in-graph plug        | no engagement in the LM graph                | `2026-12-18-mmv-plug-{off,on}.csv`           |
+| FA decode v3 (fused LDS) | -1.2% (gate +5%)                             | `2026-12-18-fa-v3-{off,on}.csv`              |
+| GEMM LDS b128            | +68% to +115% slower                         | `2026-12-18-gemm-b128-on.csv`                |
+| graph double-buffering   | +1.5% decode median over 3 pairs (noise)     | `2026-12-18-double-buffer-{off,on}[-pN].csv` |
+
+Kept gains: F32X default-on (14.78 -> 72.88 prefill, CI green) and KV ops
+on GPU (+0.7%). Best measured state: prefill 73.25 tok/s, decode 6.72 tok/s.
+The incremental-arm space is measured out; speculative decoding and weight
+reduction were never evaluated and are the untested directions.
