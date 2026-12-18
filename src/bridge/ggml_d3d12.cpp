@@ -1452,10 +1452,12 @@ struct Gpu {
     // froze it); now a backend field so the per-request refresh can flip it.
     // The buffer and PSO are created lazily under mu on first use either way.
     bool gpu_argmax = false;
-    // d3d12-getrows-kv.txt opt-out: GET_ROWS may read rows from the D3D12 KV
+    // d3d12-getrows-kv.txt opt-in: GET_ROWS may read rows from the D3D12 KV
     // buffer (recurrent cache state) instead of only host/Weights heaps.
-    // Tier-S: re-read per request by the knob refresh.
-    bool get_rows_kv = true;
+    // Off by default here: the selftest case hangs the console in this repo
+    // (the feature came from the vision product), so it stays opt-in until a
+    // receipt proves it. Tier-S: re-read per request by the knob refresh.
+    bool get_rows_kv = false;
     std::uint8_t* staging_ptr = nullptr;
     ComPtr<ID3D12PipelineState> pso_get_rows_q4k; // Q4_K, guarded DXIL blob
     bool get_rows_q4k_ready = false;
@@ -2942,7 +2944,7 @@ bool init_gpu(Gpu& g) {
     g.profile = d3d12_flag_enabled(read_local_text("d3d12-backend-profile.txt"));
     g.fence_spin = !d3d12_flag_enabled(read_local_text("d3d12-fence-event.txt"));
     g.gpu_argmax = d3d12_flag_enabled(read_local_text("d3d12-gpu-argmax.txt"));
-    g.get_rows_kv = !knob_opt_out("d3d12-getrows-kv.txt");
+    g.get_rows_kv = d3d12_flag_enabled(read_local_text("d3d12-getrows-kv.txt"));
     log_output(std::string("[xllama] d3d12: backend_profile=") + (g.profile ? "1" : "0") +
                " fence_spin=" + (g.fence_spin ? "1" : "0") +
                " fence_timeout_ms=" + std::to_string(g.fence_timeout_ms) +
@@ -8332,7 +8334,7 @@ void run_d3d12_selftest(std::vector<D3d12SelftestRow>* out) {
         out->push_back(run_get_rows_case(backend, 151936, 2048)); // Coder-3B tied token_embd
         out->push_back(run_get_rows_case(backend, 65536, 1024));  // LFM2.5-350M
     }
-    if (gpu().get_rows_f32_ready && include("get_rows_kv", 2048, 1024, 6)) {
+    if (gpu().get_rows_kv && gpu().get_rows_f32_ready && include("get_rows_kv", 2048, 1024, 6)) {
         // F32 rows read from the D3D12 KV buffer (recurrent cache state):
         // the LM cache_r/cache_s GET_ROWS that used to be CPU islands.
         out->push_back(run_get_rows_case(backend, 2048, 1024, GGML_TYPE_F32, &kKvBuft));
