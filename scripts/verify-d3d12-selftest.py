@@ -50,9 +50,13 @@ PREFILL = {
     ("q4_k", 3072, 9216, 256),
     ("flash_attn", 128, 32, 256),
 }
+# Decode FA row (N == 1): dk=128, 32 Q heads over 8 KV heads, n_kv=1024
+# (4 splits) and a causal mask up to position 900, inside the case contract.
+DECODE_FA = ("flash_attn", 128, 32, 1)
 # Optional kernels the full selftest emits when their PSOs exist.  They are
 # validated when present, like MINISTRAL, so older receipts stay valid.
 EXTRA = MINISTRAL | PREFILL | {
+    DECODE_FA,
     ("bcast", 576, 64, 1),
     ("bcast", 768, 1024, 1),
     # Production broadcast buffer pairs: weights read, staged CPU input, ADD.
@@ -108,7 +112,7 @@ def inventory(unavailable, bias, rope, prefill=False):
 
 
 def verify(stream, log="", bias=False, rope=False, allow_unavailable=False, device="series-s",
-           allow_rope=False, prefill=False):
+           allow_rope=False, prefill=False, decode_fa=False):
     unavailable = set(UNAVAILABLE.findall(log)) if allow_unavailable else set()
     expected = inventory(unavailable, bias, rope or allow_rope, prefill)
     reader = csv.DictReader(stream, strict=True)
@@ -185,6 +189,8 @@ def verify(stream, log="", bias=False, rope=False, allow_unavailable=False, devi
                 raise ValueError(f"{key}: packed_gbs {gbs} below {floor}")
     if expected - seen:
         raise ValueError(f"missing cases {sorted(expected - seen)}")
+    if decode_fa and DECODE_FA not in seen:
+        raise ValueError(f"missing decode flash_attn row {DECODE_FA}")
     if bias and (ordered[0] != BIAS or "[xllama] d3d12be: bias ADD cold_scratch=1" not in log.splitlines()
                  or not re.search(r"^\[xllama\] d3d12be: add_f32 .* ok=1 err=-$", log, re.M)):
         raise ValueError("first cold bias ADD success missing")
@@ -210,6 +216,9 @@ def main():
     parser.add_argument("--require-prefill", action="store_true",
                         help="require the PREFILL rows (ncols=256 GEMM + flash_attn); "
                              "without it they are validated when present, like EXTRA")
+    parser.add_argument("--require-decode-fa", action="store_true",
+                        help="require the decode flash_attn row (dk=128, 32 heads, N=1, "
+                             "n_kv=1024); validated when present either way")
     parser.add_argument("--allow-unavailable-mmv", action="store_true",
                         help="omit optional types whose pipeline initialization failed in this run")
     parser.add_argument("--device", choices=("series-s", "one-s"), default="series-s",
@@ -222,7 +231,7 @@ def main():
         with args.csv.open(newline="") as stream:
             count = verify(stream, log, args.require_bias_add, args.require_rope,
                            args.allow_unavailable_mmv, args.device, args.allow_rope,
-                           args.require_prefill)
+                           args.require_prefill, args.require_decode_fa)
     except (ValueError, OSError, csv.Error) as exc:
         print(f"GATE=FAIL ({exc})", file=sys.stderr)
         return 1
