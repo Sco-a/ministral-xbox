@@ -78,6 +78,12 @@ done
 compile_one "$ROOT/shaders/ggml_d3d12_get_rows_q6_k.hlsl" \
 	"$ROOT/shaders/generated/ggml_d3d12_get_rows_q6_k_dxil.h" \
 	"shaders/ggml_d3d12_get_rows_q6_k.hlsl" "kGgmlD3d12GetRowsQ6KDxil"
+# Q4_K GET_ROWS: like its neighbours it takes the script's FXC_OPT, whose
+# default is the /Od baseline; dequant's (d * sc) * q - (dmin * m) must not
+# contract/reassociate, since the selftest requires bit-exact vs the CPU.
+compile_one "$ROOT/shaders/ggml_d3d12_get_rows_q4_k.hlsl" \
+	"$ROOT/shaders/generated/ggml_d3d12_get_rows_q4_k_dxil.h" \
+	"shaders/ggml_d3d12_get_rows_q4_k.hlsl" "kGgmlD3d12GetRowsQ4KDxil"
 compile_one "$ROOT/shaders/ggml_d3d12_add_bias_f32.hlsl" \
 	"$ROOT/shaders/generated/ggml_d3d12_add_bias_f32_dxil.h" \
 	"shaders/ggml_d3d12_add_bias_f32.hlsl" "kGgmlD3d12AddBiasF32Dxil"
@@ -126,6 +132,10 @@ compile_one "$ROOT/shaders/ggml_d3d12_mmv_q4_k_f32x_persist.hlsl" \
 compile_one "$ROOT/shaders/ggml_d3d12_gemm_q4_k_f32x.hlsl" \
 	"$ROOT/shaders/generated/ggml_d3d12_gemm_q4_k_f32x_dxil.h" \
 	"shaders/ggml_d3d12_gemm_q4_k_f32x.hlsl" "kGgmlD3d12GemmQ4KF32xDxil"
+compile_one "$ROOT/shaders/ggml_d3d12_gemm_q4_k_f32x.hlsl" \
+	"$ROOT/shaders/generated/ggml_d3d12_gemm_q4_k_f32x_r128_dxil.h" \
+	"shaders/ggml_d3d12_gemm_q4_k_f32x.hlsl -D ROWS_TILE=128" \
+	"kGgmlD3d12GemmQ4KF32xR128Dxil" /D "ROWS_TILE=128"
 compile_one "$ROOT/shaders/ggml_d3d12_gemm_q4_0_f32x.hlsl" \
 	"$ROOT/shaders/generated/ggml_d3d12_gemm_q4_0_f32x_dxil.h" \
 	"shaders/ggml_d3d12_gemm_q4_0_f32x.hlsl" "kGgmlD3d12GemmQ4_0F32xDxil"
@@ -161,6 +171,9 @@ done
 compile_one "$ROOT/shaders/ggml_d3d12_gemm_q8_0.hlsl" \
 	"$ROOT/shaders/generated/ggml_d3d12_gemm_q8_0_dxil.h" \
 	"shaders/ggml_d3d12_gemm_q8_0.hlsl" "kGgmlD3d12GemmQ80Dxil"
+compile_one "$ROOT/shaders/ggml_d3d12_gemm_q8_0_fast.hlsl" \
+	"$ROOT/shaders/generated/ggml_d3d12_gemm_q8_0_fast_dxil.h" \
+	"shaders/ggml_d3d12_gemm_q8_0_fast.hlsl" "kGgmlD3d12GemmQ80FastDxil"
 for cols in 8 16 32; do
 	compile_one "$ROOT/shaders/ggml_d3d12_gemm_q8_0_f32x_n.hlsl" \
 		"$ROOT/shaders/generated/ggml_d3d12_gemm_q8_0_f32x_n${cols}_dxil.h" \

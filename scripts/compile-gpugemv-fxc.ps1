@@ -128,6 +128,12 @@ foreach ($type in @("q5_k", "iq4_xs", "iq3_xxs")) {
 Compile-One -Hlsl (Join-Path $Shaders "ggml_d3d12_get_rows_q6_k.hlsl") `
     -Out (Join-Path $Generated "ggml_d3d12_get_rows_q6_k_dxil.h") `
     -Source "shaders/ggml_d3d12_get_rows_q6_k.hlsl" -Symbol "kGgmlD3d12GetRowsQ6KDxil" -FastMath
+# Q4_K GET_ROWS stays at the /Od baseline (no -FastMath): the dequant's
+# (d * sc) * q - (dmin * m) must not contract or reassociate, so the kernel
+# stays bit-exact against ggml's CPU dequantizer (the selftest requires 0).
+Compile-One -Hlsl (Join-Path $Shaders "ggml_d3d12_get_rows_q4_k.hlsl") `
+    -Out (Join-Path $Generated "ggml_d3d12_get_rows_q4_k_dxil.h") `
+    -Source "shaders/ggml_d3d12_get_rows_q4_k.hlsl" -Symbol "kGgmlD3d12GetRowsQ4KDxil"
 Compile-One -Hlsl (Join-Path $Shaders "ggml_d3d12_get_rows_q8_0.hlsl") `
     -Out (Join-Path $Generated "ggml_d3d12_get_rows_q8_0_dxil.h") `
     -Source "shaders/ggml_d3d12_get_rows_q8_0.hlsl" -Symbol "kGgmlD3d12GetRowsQ8_0Dxil" -FastMath
@@ -187,6 +193,10 @@ foreach ($threads in @(64)) {
 Compile-One -Hlsl (Join-Path $Shaders "ggml_d3d12_gemm_q4_k_f32x.hlsl") `
     -Out (Join-Path $Generated "ggml_d3d12_gemm_q4_k_f32x_dxil.h") `
     -Source "shaders/ggml_d3d12_gemm_q4_k_f32x.hlsl" -Symbol "kGgmlD3d12GemmQ4KF32xDxil" -FastMath
+Compile-One -Hlsl (Join-Path $Shaders "ggml_d3d12_gemm_q4_k_f32x.hlsl") `
+    -Out (Join-Path $Generated "ggml_d3d12_gemm_q4_k_f32x_r128_dxil.h") `
+    -Source "shaders/ggml_d3d12_gemm_q4_k_f32x.hlsl -D ROWS_TILE=128" `
+    -Symbol "kGgmlD3d12GemmQ4KF32xR128Dxil" -Defines @("/D", "ROWS_TILE=128") -FastMath
 foreach ($threads in @(64, 128)) {
     Compile-One -Hlsl (Join-Path $Shaders "ggml_d3d12_mmv_q6_k_f32x.hlsl") `
         -Out (Join-Path $Generated "ggml_d3d12_mmv_q6_k_f32x_t$threads`_dxil.h") `
@@ -232,6 +242,9 @@ foreach ($cols in @(8, 16, 32)) {
 Compile-One -Hlsl (Join-Path $Shaders "ggml_d3d12_gemm_q8_0_v2.hlsl") `
     -Out (Join-Path $Generated "ggml_d3d12_gemm_q8_0_v2_dxil.h") `
     -Source "shaders/ggml_d3d12_gemm_q8_0_v2.hlsl" -Symbol "kGgmlD3d12GemmQ80V2Dxil" -FastMath
+Compile-One -Hlsl (Join-Path $Shaders "ggml_d3d12_gemm_q8_0_fast.hlsl") `
+    -Out (Join-Path $Generated "ggml_d3d12_gemm_q8_0_fast_dxil.h") `
+    -Source "shaders/ggml_d3d12_gemm_q8_0_fast.hlsl" -Symbol "kGgmlD3d12GemmQ80FastDxil" -FastMath
 Compile-One -Hlsl (Join-Path $Shaders "ggml_d3d12_gemm_f16.hlsl") `
     -Out (Join-Path $Generated "ggml_d3d12_gemm_f16_dxil.h") `
     -Source "shaders/ggml_d3d12_gemm_f16.hlsl" -Symbol "kGgmlD3d12GemmF16Dxil" -FastMath

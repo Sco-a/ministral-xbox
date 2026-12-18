@@ -125,23 +125,51 @@ void CSMain(uint tid : SV_GroupIndex, uint3 gid : SV_GroupID) {
         {
             const uint col = min(col0 + row_l, ncols - 1u);
             const uint xb = col * x_stride + (k0 + klocal) * 4u;
-            [unroll]
-            for (uint i = 0u; i < 8u; ++i)
-                sX[row_l][klocal + i] = asfloat(X.Load(xb + i * 4u));
+            // (k0 + klocal) * 4 is a multiple of 32 B (k0 steps by 32 and
+            // klocal is a multiple of 8), so xb is 16 B aligned iff x_stride
+            // is a multiple of 32 B. Then two Load4s replace the eight scalar
+            // loads (/Od does not coalesce them, as in mmv_q4_k_f32x), and the
+            // scalar path stays for any other stride. Same bytes, same order:
+            // the fill is bit-identical either way.
+            if ((x_stride & 31u) == 0u) {
+                const uint4 x0 = X.Load4(xb);
+                const uint4 x1 = X.Load4(xb + 16u);
+                sX[row_l][klocal + 0u] = asfloat(x0.x);
+                sX[row_l][klocal + 1u] = asfloat(x0.y);
+                sX[row_l][klocal + 2u] = asfloat(x0.z);
+                sX[row_l][klocal + 3u] = asfloat(x0.w);
+                sX[row_l][klocal + 4u] = asfloat(x1.x);
+                sX[row_l][klocal + 5u] = asfloat(x1.y);
+                sX[row_l][klocal + 6u] = asfloat(x1.z);
+                sX[row_l][klocal + 7u] = asfloat(x1.w);
+            } else {
+                [unroll]
+                for (uint i = 0u; i < 8u; ++i)
+                    sX[row_l][klocal + i] = asfloat(X.Load(xb + i * 4u));
+            }
         }
 
         GroupMemoryBarrierWithGroupSync();
 
+        // The lane's four rows/columns are fixed for the whole K loop: hoist
+        // them (and drop the clamp, which is identity for TILE=64) so /Od does
+        // not recompute eight index expressions per k.
+        const uint wr0 = ty * 4u;
+        // Columns are interleaved (tx + 16*lc) instead of contiguous
+        // (tx*4 + lc): with LDS stride 33 the contiguous form maps the 16
+        // threads of a wavefront onto 16 banks with two-way conflicts, the
+        // interleaved form onto 16 distinct banks.
+        const uint xc0 = tx;
         [unroll]
         for (uint k = 0u; k < K_TILE; ++k) {
             float wr[4];
             float xc[4];
             [unroll]
             for (uint lr = 0; lr < 4u; ++lr)
-                wr[lr] = sW[min(ty * 4u + lr, TILE - 1u)][k];
+                wr[lr] = sW[wr0 + lr][k];
             [unroll]
             for (uint lc = 0; lc < 4u; ++lc)
-                xc[lc] = sX[min(tx * 4u + lc, TILE - 1u)][k];
+                xc[lc] = sX[xc0 + 16u * lc][k];
             [unroll]
             for (uint ar = 0; ar < 4u; ++ar) {
                 [unroll]
@@ -157,7 +185,7 @@ void CSMain(uint tid : SV_GroupIndex, uint3 gid : SV_GroupID) {
         [unroll]
         for (uint sc = 0; sc < 4u; ++sc) {
             const uint row = row0 + ty * 4u + sr;
-            const uint col = col0 + tx * 4u + sc;
+            const uint col = col0 + tx + 16u * sc; // matches the interleaved read
             if (row < n && col < ncols)
                 Y[col * y_stride + row] = acc[sr][sc];
         }

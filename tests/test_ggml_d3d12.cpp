@@ -266,6 +266,28 @@ TEST_CASE("ggml_d3d12: Q4_K F32X default follows the shader model") {
     CHECK_FALSE(d3d12_default_q4k_f32x(true, 0));     // query failed
 }
 
+TEST_CASE("ggml_d3d12: Q4_K 128-row GEMM tile follows the H47 wave predicate") {
+    // ncols=304 is 5 column tiles: the variant needs ceil(N/128) >= 15.
+    CHECK(d3d12_gemm_q4k_tile128(2048, 304));       // LM gate/up, z: 16*5 = 80 groups
+    CHECK(d3d12_gemm_q4k_tile128(4096, 304));       // LM attn QG: 160 groups
+    CHECK(d3d12_gemm_q4k_tile128(6144, 304));       // LM GDN wqkv: 240 groups
+    CHECK_FALSE(d3d12_gemm_q4k_tile128(1024, 304)); // LM down/out: 8*5 = 40 groups
+    CHECK_FALSE(d3d12_gemm_q4k_tile128(512, 304));  // LM attn K/V: 4*5 = 20 groups
+    // The threshold is on the group count, not on N alone: at 14 row tiles
+    // (N=1792) 304 columns give 70 groups (below 3 waves), at 15 they give 75.
+    CHECK_FALSE(d3d12_gemm_q4k_tile128(1792, 304));
+    CHECK(d3d12_gemm_q4k_tile128(1793, 304));
+    // More column tiles lower the row threshold the same way (3 waves of 24).
+    CHECK(d3d12_gemm_q4k_tile128(1025, 512));       // 9*8 = 72 groups
+    CHECK_FALSE(d3d12_gemm_q4k_tile128(1024, 512)); // 8*8 = 64 groups
+    CHECK(d3d12_gemm_q4k_tile128(9216, 256));       // 72*4 = 288 groups
+    CHECK(d3d12_gemm_q4k_tile128(2177, 256));       // 18*4 = 72 groups
+    CHECK_FALSE(d3d12_gemm_q4k_tile128(2176, 256)); // 17*4 = 68 groups
+    CHECK_FALSE(d3d12_gemm_q4k_tile128(0, 304));
+    CHECK_FALSE(d3d12_gemm_q4k_tile128(2048, 0));
+    CHECK_FALSE(d3d12_gemm_q4k_tile128(-2048, 304));
+}
+
 TEST_CASE("ggml_d3d12: kernel emulation matches the CPU backend (q8 activations)") {
     struct Case {
         ggml_type t;
@@ -397,6 +419,34 @@ TEST_CASE("ggml_d3d12: GET_ROWS emulation equals ggml's Q6_K dequantizer bit for
     }
 }
 
+TEST_CASE("ggml_d3d12: GET_ROWS emulation equals ggml's Q4_K dequantizer bit for bit") {
+    const int k = 2304, rows = 9; // 9 Q4_K blocks per row: 1296-byte rows
+    std::mt19937 rng(13u);
+    std::uniform_real_distribution<float> uni(-1.f, 1.f);
+    std::vector<float> wf(static_cast<std::size_t>(rows) * k);
+    for (float& v : wf)
+        v = uni(rng);
+    const std::size_t row_bytes = ggml_row_size(GGML_TYPE_Q4_K, k);
+    std::vector<std::uint8_t> q(row_bytes * rows + 8);
+    ggml_quantize_chunk(GGML_TYPE_Q4_K, wf.data(), q.data(), 0, rows, k, nullptr);
+    const std::int32_t ids[] = {3, 0, 8, 3, 5};
+    const std::size_t y_stride = static_cast<std::size_t>(k) + 5;
+    std::vector<float> y(y_stride * 5, -7.f);
+    d3d12_get_rows_emulate(GGML_TYPE_Q4_K, q.data(), row_bytes, ids, 5, k, y.data(), y_stride);
+    std::vector<float> ref(static_cast<std::size_t>(k));
+    for (int i = 0; i < 5; ++i) {
+        ggml_get_type_traits(GGML_TYPE_Q4_K)
+            ->to_float(q.data() + ids[i] * row_bytes, ref.data(), k);
+        int mismatches = 0;
+        for (int j = 0; j < k; ++j)
+            mismatches += y[i * y_stride + j] != ref[j] ? 1 : 0;
+        CAPTURE(i);
+        CHECK(mismatches == 0);
+        for (std::size_t p = k; p < y_stride; ++p)
+            CHECK(y[i * y_stride + p] == -7.f);
+    }
+}
+
 TEST_CASE("ggml_d3d12: GET_ROWS emulation equals ggml's Q8_0 dequantizer bit for bit") {
     const int k = 576, rows = 4; // SmolVLM embedding width: 18 Q8_0 blocks
     std::mt19937 rng(11u);
@@ -460,6 +510,17 @@ TEST_CASE("ggml_d3d12: GET_ROWS rules and tied-embedding placement") {
     t = d;
     t.ne10 = 0; // no rows to gather: a no-op the backend still owns
     CHECK(d3d12_get_rows_supported(t));
+    t = d;
+    t.src0_type = GGML_TYPE_Q4_K; // VisionPsy2 tied token_embd (H30); d has K=2048
+    CHECK(d3d12_get_rows_supported(t));
+    t.src0_in_weight_buffer = false; // the Q4_K kernel reads only D3D12_Weights
+    CHECK_FALSE(d3d12_get_rows_supported(t));
+    t = d;
+    t.src0_type = GGML_TYPE_Q4_K;
+    t.ne00 = 1024; // the real embedding width
+    CHECK(d3d12_get_rows_supported(t));
+    t.ne00 = 1025; // not a multiple of the 256-element Q4_K block
+    CHECK_FALSE(d3d12_get_rows_supported(t));
 
     CHECK(d3d12_place_tied_embedding(GGML_TYPE_Q6_K, /*has_output_weight=*/false));
     CHECK_FALSE(d3d12_place_tied_embedding(GGML_TYPE_Q6_K, /*has_output_weight=*/true));
@@ -1115,4 +1176,120 @@ TEST_CASE("d3d12 quant cache: clear empties; later inserts survive") {
     const auto still_k1 = cache.find(k1, 2);
     REQUIRE(still_k1.has_value());
     CHECK(still_k1->off == 30);
+}
+
+// --- Per-request knob refresh helpers (H59 section 3.1 slice 1) ---
+// Strict parse: exact trimmed "0"/"1" or a whole in-range integer applies;
+// absent/empty applies the init default; anything else is a discard
+// (nullopt = caller keeps the current backend value).
+
+TEST_CASE("d3d12 knob refresh: opt-in flag strict parse") {
+    using std::nullopt;
+    using std::optional;
+    using std::string_view;
+    const auto opt_in = [](optional<string_view> c) { return d3d12_refresh_opt_in_flag(c); };
+    CHECK(opt_in(nullopt) == optional<bool>(false));
+    CHECK(opt_in(string_view("")) == optional<bool>(false));
+    CHECK(opt_in(string_view(" \t\r\n")) == optional<bool>(false));
+    CHECK(opt_in(string_view("1")) == optional<bool>(true));
+    CHECK(opt_in(string_view(" 1 \n")) == optional<bool>(true));
+    CHECK(opt_in(string_view("0")) == optional<bool>(false));
+    CHECK(opt_in(string_view(" 0 ")) == optional<bool>(false));
+    CHECK_FALSE(opt_in(string_view("2")));
+    CHECK_FALSE(opt_in(string_view("10")));
+    CHECK_FALSE(opt_in(string_view("1x")));
+    CHECK_FALSE(opt_in(string_view("true")));
+    CHECK_FALSE(opt_in(string_view("-1")));
+    CHECK_FALSE(opt_in(string_view("on")));
+}
+
+TEST_CASE("d3d12 knob refresh: default-on flag strict parse") {
+    using std::nullopt;
+    using std::optional;
+    using std::string_view;
+    const auto def_on = [](optional<string_view> c) { return d3d12_refresh_default_on_flag(c); };
+    CHECK(def_on(nullopt) == optional<bool>(true));
+    CHECK(def_on(string_view("")) == optional<bool>(true));
+    CHECK(def_on(string_view("1")) == optional<bool>(true));
+    CHECK(def_on(string_view("0")) == optional<bool>(false));
+    CHECK(def_on(string_view(" 0\n")) == optional<bool>(false));
+    CHECK_FALSE(def_on(string_view("00")));
+    CHECK_FALSE(def_on(string_view("yes")));
+    CHECK_FALSE(def_on(string_view("0x0")));
+}
+
+TEST_CASE("d3d12 knob refresh: elem_mask strict parse") {
+    using std::nullopt;
+    using std::optional;
+    using std::string_view;
+    const auto mask = [](optional<string_view> c) { return d3d12_refresh_elem_mask(c); };
+    CHECK(mask(nullopt) == optional<unsigned>(0xFFu));
+    CHECK(mask(string_view("")) == optional<unsigned>(0xFFu));
+    CHECK(mask(string_view("0xfe")) == optional<unsigned>(0xFEu));
+    CHECK(mask(string_view("254")) == optional<unsigned>(0xFEu));
+    CHECK(mask(string_view("0")) == optional<unsigned>(0u));
+    CHECK(mask(string_view("0x1ff")) == optional<unsigned>(0xFFu));
+    CHECK(mask(string_view(" 0x0f ")) == optional<unsigned>(0x0Fu));
+    CHECK_FALSE(mask(string_view("-1")));
+    CHECK_FALSE(mask(string_view("0xfe junk")));
+    CHECK_FALSE(mask(string_view("0x")));
+    CHECK_FALSE(mask(string_view("abc")));
+}
+
+TEST_CASE("d3d12 knob refresh: vision_max_ops strict parse") {
+    using std::nullopt;
+    using std::optional;
+    using std::string_view;
+    const auto vmax = [](optional<string_view> c) { return d3d12_refresh_vision_max_ops(c); };
+    CHECK(vmax(nullopt) == optional<int>(0));
+    CHECK(vmax(string_view("")) == optional<int>(0));
+    CHECK(vmax(string_view("0")) == optional<int>(0));
+    CHECK(vmax(string_view("6")) == optional<int>(6));
+    CHECK(vmax(string_view("4096")) == optional<int>(4096));
+    CHECK_FALSE(vmax(string_view("4097")));
+    CHECK_FALSE(vmax(string_view("-1")));
+    CHECK_FALSE(vmax(string_view("6 ops")));
+    CHECK_FALSE(vmax(string_view("0x6")));
+}
+
+TEST_CASE("d3d12 knob refresh: fence timeout strict parse") {
+    using std::nullopt;
+    using std::optional;
+    using std::string_view;
+    const auto fto = [](optional<string_view> c) { return d3d12_refresh_fence_timeout_ms(c); };
+    CHECK(fto(nullopt) == optional<std::uint64_t>(30000));
+    CHECK(fto(string_view("")) == optional<std::uint64_t>(30000));
+    CHECK(fto(string_view("1")) == optional<std::uint64_t>(1));
+    CHECK(fto(string_view("600000")) == optional<std::uint64_t>(600000));
+    CHECK_FALSE(fto(string_view("0")));
+    CHECK_FALSE(fto(string_view("600001")));
+    CHECK_FALSE(fto(string_view("-5")));
+    CHECK_FALSE(fto(string_view("30000ms")));
+}
+
+TEST_CASE("d3d12 knob refresh: init precedences") {
+    // gdn_v2 implies gdn_prefill; gemm disables cols2 (deferred to the
+    // super-set boot, pinned here so the definitions cannot drift).
+    CHECK(d3d12_gdn_prefill_effective(true, false));
+    CHECK(d3d12_gdn_prefill_effective(false, true));
+    CHECK_FALSE(d3d12_gdn_prefill_effective(false, false));
+    CHECK(d3d12_cols2_effective(true, false));
+    CHECK_FALSE(d3d12_cols2_effective(true, true));
+    CHECK_FALSE(d3d12_cols2_effective(false, false));
+    // async_ring: 2 only with async on, no debug forcing, slot 1 ready
+    // (command list + timestamp readback, the init downgrade folded in).
+    CHECK(d3d12_async_ring_for(true, false, false, true) == 2);
+    CHECK(d3d12_async_ring_for(false, false, false, true) == 1);
+    CHECK(d3d12_async_ring_for(true, true, false, true) == 1);
+    CHECK(d3d12_async_ring_for(true, false, true, true) == 1);
+    CHECK(d3d12_async_ring_for(true, false, false, false) == 1);
+}
+
+TEST_CASE("d3d12 knob refresh: unavailable backend applies nothing") {
+    D3d12RequestKnobs knobs;
+    knobs.elem_mask = 0x12u; // poison: the stub must zero the struct
+    CHECK_FALSE(ggml_d3d12_refresh_knobs_for_request(&knobs));
+    CHECK(knobs.elem_mask == 0xFFu);
+    CHECK_FALSE(knobs.valid);
+    CHECK_FALSE(ggml_d3d12_refresh_knobs_for_request(nullptr));
 }
