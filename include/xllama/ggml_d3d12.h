@@ -162,6 +162,39 @@ D3d12MmvPersistPlan d3d12_mmv_persist_plan(std::int64_t n, std::int64_t k, std::
 std::uint32_t d3d12_mmv_persist_tile(const D3d12MmvPersistPlan& plan, std::uint32_t gid_x,
                                      std::uint32_t iter);
 
+// PerfGPU3 (r1 section 6-I): MMV "plug". Consecutive MMV dispatches in one
+// command list often re-bind the same PSO (q/k/v share a kernel width) and
+// sometimes the same root-constant block; a repeated root binding is
+// redundant state. The backend keeps the last binding and writes only what
+// changed. Purely a state-elision: dispatch order, grids and barriers are
+// untouched, so the output is bit-identical. `pso` and `weight` are opaque
+// identities (PSO pointer, weight GPU VA); the caller resets the state on any
+// non-MMV dispatch because those rebind the shared root parameters.
+inline constexpr std::uint32_t kD3d12MmvPlugConstants = 8;
+
+struct D3d12MmvPlugState {
+    bool valid = false;
+    std::uint64_t pso = 0;
+    std::uint64_t weight = 0;
+    std::uint32_t constants[kD3d12MmvPlugConstants] = {};
+};
+
+struct D3d12MmvPlugStep {
+    bool skip_pso = false;
+    bool skip_constants = false;
+    bool skip_weight = false;
+    bool engaged() const {
+        return skip_pso || skip_constants || skip_weight;
+    }
+};
+
+// One MMV bind: with `on` (knob and PSO gate) every field equal to the last
+// recorded binding is skipped and the state advances to this one; with `on`
+// false nothing is skipped and the state is cleared.
+D3d12MmvPlugStep d3d12_mmv_plug_step(D3d12MmvPlugState& state, bool on, std::uint64_t pso,
+                                     std::uint64_t weight,
+                                     const std::uint32_t constants[kD3d12MmvPlugConstants]);
+
 // Gatekeeper (console, serial, One S): scripts/bench-d3d12-selftest.sh
 // packed_gbs at ncols=1 for q4_k 1024x3072 (attn k/v) and 4096x3072 (q),
 // d3d12-mmv-persist.txt present vs absent (5 runs, median). Ship-eligible

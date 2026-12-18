@@ -259,6 +259,44 @@ TEST_CASE("ggml_d3d12: persistent MMV plan window (R9)") {
     }
 }
 
+TEST_CASE("ggml_d3d12: MMV plug elides only a repeated bind") {
+    D3d12MmvPlugState st;
+    const std::uint32_t c0[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+    const std::uint32_t c1[8] = {1, 2, 3, 4, 5, 6, 7, 9};
+    // Knob off: nothing is skipped and nothing is remembered.
+    CHECK_FALSE(d3d12_mmv_plug_step(st, false, 10, 100, c0).engaged());
+    CHECK_FALSE(st.valid);
+    // First bind of a list always writes everything.
+    CHECK_FALSE(d3d12_mmv_plug_step(st, true, 10, 100, c0).engaged());
+    // Same PSO/weight/constants: every bind is redundant.
+    {
+        const D3d12MmvPlugStep s = d3d12_mmv_plug_step(st, true, 10, 100, c0);
+        CHECK(s.skip_pso);
+        CHECK(s.skip_constants);
+        CHECK(s.skip_weight);
+    }
+    // Same PSO, new weight and constants: only the PSO is kept.
+    {
+        const D3d12MmvPlugStep s = d3d12_mmv_plug_step(st, true, 10, 200, c1);
+        CHECK(s.skip_pso);
+        CHECK_FALSE(s.skip_constants);
+        CHECK_FALSE(s.skip_weight);
+    }
+    // New PSO: the PSO is written again; unchanged constants are still kept.
+    {
+        const D3d12MmvPlugStep s = d3d12_mmv_plug_step(st, true, 11, 200, c1);
+        CHECK_FALSE(s.skip_pso);
+        CHECK(s.skip_constants);
+        CHECK(s.skip_weight);
+    }
+    // A non-MMV dispatch invalidates the record (the caller resets valid).
+    st.valid = false;
+    CHECK_FALSE(d3d12_mmv_plug_step(st, true, 11, 200, c1).engaged());
+    // Turning the knob off clears the record.
+    CHECK_FALSE(d3d12_mmv_plug_step(st, false, 11, 200, c1).engaged());
+    CHECK_FALSE(st.valid);
+}
+
 TEST_CASE("ggml_d3d12: Q4_K F32X default follows the shader model") {
     CHECK(d3d12_default_q4k_f32x(true, 0x51));        // Xbox One S
     CHECK_FALSE(d3d12_default_q4k_f32x(true, 0x60));  // Series S/X or newer

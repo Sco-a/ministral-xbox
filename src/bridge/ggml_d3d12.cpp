@@ -82,6 +82,28 @@ std::uint32_t d3d12_mmv_persist_tile(const D3d12MmvPersistPlan& plan, std::uint3
     return tile < plan.tiles_x ? static_cast<std::uint32_t>(tile) : plan.tiles_x;
 }
 
+D3d12MmvPlugStep d3d12_mmv_plug_step(D3d12MmvPlugState& state, bool on, std::uint64_t pso,
+                                     std::uint64_t weight,
+                                     const std::uint32_t constants[kD3d12MmvPlugConstants]) {
+    D3d12MmvPlugStep step;
+    if (!on) {
+        state = D3d12MmvPlugState{};
+        return step;
+    }
+    step.skip_pso = state.valid && state.pso == pso;
+    step.skip_weight = state.valid && state.weight == weight;
+    bool same_constants = state.valid;
+    for (std::uint32_t i = 0; same_constants && i < kD3d12MmvPlugConstants; ++i)
+        same_constants = state.constants[i] == constants[i];
+    step.skip_constants = same_constants;
+    state.valid = true;
+    state.pso = pso;
+    state.weight = weight;
+    for (std::uint32_t i = 0; i < kD3d12MmvPlugConstants; ++i)
+        state.constants[i] = constants[i];
+    return step;
+}
+
 bool d3d12_mm_supported(const D3d12MatmulDesc& d, unsigned optional_ready) {
     return d3d12_weight_type_supported(d.src0_type) &&
            d3d12_optional_mmv_ready(d.src0_type, optional_ready) && d.src0_in_weight_buffer &&
@@ -1387,6 +1409,10 @@ struct Gpu {
     bool mmv_persist = false; // d3d12-mmv-persist.txt (Q4_K F32X t64 only)
     bool mmv_persist_ready = false;
     std::uint32_t mmv_persist_groups = kD3d12MmvPersistGroups;
+    // d3d12-mmv-plug.txt: elide a repeated MMV PSO / root-constant / weight
+    // SRV bind within one command list. Ready only on the Q4_K F32X MMV path.
+    bool mmv_plug = false;
+    bool mmv_plug_ready = false;
     unsigned shader_model = 0;
     bool f32x_mmv_ready[2] = {false, false};
     bool f32x_gemm_q4k_ready = false;
@@ -2262,6 +2288,9 @@ bool init_gpu(Gpu& g) {
         if (groups >= 12 && groups <= 384)
             g.mmv_persist_groups = static_cast<std::uint32_t>(groups);
     }
+    // MMV plug: opt-in pure (absent = OFF). It allocates nothing; readiness is
+    // decided below, once the Q4_K F32X MMV PSOs it is gated on exist.
+    g.mmv_plug = d3d12_flag_enabled(read_local_text("d3d12-mmv-plug.txt"));
         #ifndef XLLAMA_D3D12_HAS_MMV_PERSIST
     if (g.mmv_persist)
         log_output("[xllama] d3d12: a7 blob absent; knob ignored\n");
@@ -2507,6 +2536,12 @@ bool init_gpu(Gpu& g) {
     g.f32x = false;
         #endif
     g.pso_guard = 0x51A7C0DE12345678ull;
+    // The plug elides binds of the Q4_K F32X MMV PSOs only, so the knob is
+    // inert (and logged as such) anywhere that path is not ready.
+    g.mmv_plug_ready =
+        g.mmv_plug && g.f32x && g.q4k_f32x && g.f32x_mmv_q4k_ready[0] && g.f32x_mmv_q4k_ready[1];
+    if (g.mmv_plug && !g.mmv_plug_ready)
+        log_output("[xllama] d3d12: mmv plug inert (Q4_K F32X MMV path unavailable)\n");
     log_output(
         std::string("[xllama] d3d12: vision=") + (g.vision ? "1" : "0") +
         " f32x=" + (g.f32x ? "1" : "0") + " q4k32=" + (g.q4k_f32x ? "1" : "0") +
@@ -2522,7 +2557,8 @@ bool init_gpu(Gpu& g) {
         (g.f32x_mmv_q80_ready[1] ? "1" : "0") + " f16_gemm=" + (g.f32x_gemm_f16_ready ? "1" : "0") +
         " f16_mmv64=" + (g.f32x_mmv_f16_ready[0] ? "1" : "0") +
         " f16_mmv128=" + (g.f32x_mmv_f16_ready[1] ? "1" : "0") + " mmv_persist=" +
-        (g.mmv_persist_ready ? "1" : "0") + " elem_mask=" + std::to_string(g.elem_mask) + "\n");
+        (g.mmv_persist_ready ? "1" : "0") + " mmv_plug=" + (g.mmv_plug_ready ? "1" : "0") +
+        " elem_mask=" + std::to_string(g.elem_mask) + "\n");
         #ifdef XLLAMA_D3D12_HAS_VISION_OPS
     if (g.vision) {
         const auto make_v = [&](const void* code, std::size_t size, const char* name,
@@ -3805,7 +3841,7 @@ std::int64_t dispatch_columns(const ggml_tensor* node) {
 // What a dispatch is, for the per-dispatch profile.
 D3d12DispatchKind dispatch_kind(const ggml_tensor* node, bool cols2 = false, bool gemm = false,
                                 bool fx = false, bool fx_gemm = false, bool attn = false,
-                                bool persist = false, bool fa_v2 = false) {
+                                bool persist = false, bool fa_v2 = false, bool plug = false) {
     const ggml_tensor* w = dispatch_weight(node);
     D3d12DispatchKind k;
     k.columns_per_group = (gemm || fx_gemm) ? kD3d12GemmTile : (cols2 ? 2 : 1);
@@ -3823,9 +3859,14 @@ D3d12DispatchKind dispatch_kind(const ggml_tensor* node, bool cols2 = false, boo
         k.op = "gemm_q4k";
         k.threads = kD3d12GemmThreads;
     } else if (fx) {
-        k.op = w->type == GGML_TYPE_Q4_K
-                   ? (persist ? "mul_mat_q4k_f32x_persist" : "mul_mat_q4k_f32x")
-                   : "mul_mat_f32x";
+        // Persist names first so the A7 receipts keep their row; the plug is a
+        // separate knob and is only ever measured alone.
+        if (w->type == GGML_TYPE_Q4_K)
+            k.op = persist ? "mul_mat_q4k_f32x_persist"
+                   : plug  ? "mul_mat_q4k_f32x_plug"
+                           : "mul_mat_q4k_f32x";
+        else
+            k.op = plug ? "mul_mat_f32x_plug" : "mul_mat_f32x";
         k.threads = d3d12_mm_threads(w->ne[0]);
     } else if (node->op == GGML_OP_ADD) {
         k.op = is_elem_add(node) ? "add_elem" : "add";
@@ -3901,6 +3942,8 @@ struct SubmittedBatch {
     int slot = 0;
     std::uint64_t seq = 0; // collector-assigned submission order
     std::vector<Op> ops;
+    // Per op: the MMV plug elided a redundant bind (profile label only).
+    std::vector<std::uint8_t> plug;
     double record_ms = 0.0;
     double submit_ms = 0.0; // ExecuteCommandLists
     double signal_ms = 0.0; // queue Signal
@@ -4032,7 +4075,8 @@ bool harvest_batch(Gpu& g, const SubmittedBatch& tok, double wait_ms) {
                     .use;
             g.phase.dispatch.add(dispatch_kind(node, use_cols2(node), use_gemm(node),
                                                f32x_available(g, node), f32x_gemm(g, node),
-                                               ops[i].attn_f32, persist, ops[i].fa_v2),
+                                               ops[i].attn_f32, persist, ops[i].fa_v2,
+                                               i < tok.plug.size() && tok.plug[i] != 0),
                                  *ms, bytes, dispatch_columns(node));
         });
     if (mapped) {
@@ -4145,6 +4189,9 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops, int slot_idx = 0, bool async
         const int wide = d3d12_mm_threads(node->src[0]->ne[0]) == kD3d12MmvThreadsLong ? 1 : 0;
         return g.pso_cols2[pi][wide] != nullptr;
     };
+    // Per op: did the MMV plug elide a redundant bind? Carried into the
+    // submission token so the deferred dispatch profile can name the op.
+    std::vector<std::uint8_t> plug_flags(ops.size(), 0);
     const auto record_fn = [&](ID3D12GraphicsCommandList* cl) {
         cl->SetComputeRootSignature(g.root.Get());
         // Boundary UAV barrier between ring submissions: the previous
@@ -4171,11 +4218,18 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops, int slot_idx = 0, bool async
         // to a later dispatch (gallocr reuse), so it is fenced by a UAV
         // barrier on both sides (dt already puts one after each dispatch).
         bool prev = false, prev_add = false;
-        for (const Op& op : ops) {
+        // MMV plug (d3d12-mmv-plug.txt): what the last MMV dispatch left bound.
+        D3d12MmvPlugState plug;
+        for (std::size_t oi = 0; oi < ops.size(); ++oi) {
+            const Op& op = ops[oi];
             const ggml_tensor* node = op.node;
             const ggml_tensor* w = node->src[0];
             const bool is_rope = node->op == GGML_OP_ROPE;
             const bool is_add = node->op == GGML_OP_ADD;
+            // Every other dispatch rebinds the shared root parameters (or the
+            // PSO), so the recorded MMV binding is not live past it.
+            if (op.elem || is_rope || is_add || node->op == GGML_OP_GET_ROWS || op.attn_f32)
+                plug.valid = false;
             // An F32X matmul may read an activation another dispatch wrote
             // in this command list; the UAV barrier is its only ordering.
             const bool fenced = is_add || is_rope || op.elem != 0 || op.f32x || op.attn_f32;
@@ -4824,6 +4878,7 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops, int slot_idx = 0, bool async
             // is untouched.
             bool fx_q4k_tile128 = fx_q4k && fx_cols == 64 && g.gemm_tile128 &&
                                   d3d12_gemm_q4k_tile128(w->ne[1], node->ne[1]);
+            ID3D12PipelineState* sel_pso = nullptr;
             if (fx) {
                 if (fx_q4k) {
                     ID3D12PipelineState* pso = nullptr;
@@ -4847,7 +4902,7 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops, int slot_idx = 0, bool async
                         missing_pso = true;
                         return;
                     }
-                    cl->SetPipelineState(pso);
+                    sel_pso = pso;
                 } else if (w->type == GGML_TYPE_Q6_K) {
                     const int idx = fx_cols == 8    ? 2
                                     : fx_cols == 16 ? 3
@@ -4859,13 +4914,13 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops, int slot_idx = 0, bool async
                         missing_pso = true;
                         return;
                     }
-                    cl->SetPipelineState(pso);
+                    sel_pso = pso;
                 } else if (w->type == GGML_TYPE_Q8_0) {
                     if (fx_cols == 64 && g.gemm_v2 && g.gemm_q80_fast_ready) {
                         // gemm_q8_0_fast: same root constants, bindings and
                         // dispatch as the v1 gemm_q8_0 (raw idx 4); PSO swap
                         // only. Narrow tiles and MMV keep their paths.
-                        cl->SetPipelineState(g.pso_gemm_q80_fast.Get());
+                        sel_pso = g.pso_gemm_q80_fast.Get();
                     } else {
                         const int idx = fx_cols == 8    ? 2
                                         : fx_cols == 16 ? 3
@@ -4877,7 +4932,7 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops, int slot_idx = 0, bool async
                             missing_pso = true;
                             return;
                         }
-                        cl->SetPipelineState(pso);
+                        sel_pso = pso;
                     }
                 } else if (w->type == GGML_TYPE_F16) {
                     const int idx = fx_gemm ? 4 : wide;
@@ -4886,16 +4941,29 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops, int slot_idx = 0, bool async
                         missing_pso = true;
                         return;
                     }
-                    cl->SetPipelineState(pso);
+                    sel_pso = pso;
                 } else
-                    cl->SetPipelineState(fx_gemm ? g.pso_gemm_q40_f32x.Get()
-                                                 : g.pso_mmv_q40_f32x[wide].Get());
+                    sel_pso = fx_gemm ? g.pso_gemm_q40_f32x.Get() : g.pso_mmv_q40_f32x[wide].Get();
             } else if (gemm)
-                cl->SetPipelineState(g.pso_gemm_q4k.Get());
+                sel_pso = g.pso_gemm_q4k.Get();
             else
-                cl->SetPipelineState(cols2 ? g.pso_cols2[pi][wide].Get() : g.pso[pi][wide].Get());
-            cl->SetComputeRoot32BitConstants(0, 8, c, 0);
-            cl->SetComputeRootShaderResourceView(1, tensor_va(w));
+                sel_pso = cols2 ? g.pso_cols2[pi][wide].Get() : g.pso[pi][wide].Get();
+            // MMV plug (d3d12-mmv-plug.txt): a PSO / root-constant block /
+            // weight SRV the previous MMV dispatch already bound is redundant
+            // state; write only what changed. Restricted to the single-column
+            // MMV family so every other dispatch path is untouched.
+            const D3D12_GPU_VIRTUAL_ADDRESS w_va = tensor_va(w);
+            const bool plug_on = g.mmv_plug && g.mmv_plug_ready && !gemm && !fx_gemm && !cols2;
+            const D3d12MmvPlugStep plug_step = d3d12_mmv_plug_step(
+                plug, plug_on,
+                static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(sel_pso)),
+                static_cast<std::uint64_t>(w_va), c);
+            if (!plug_step.skip_pso)
+                cl->SetPipelineState(sel_pso);
+            if (!plug_step.skip_constants)
+                cl->SetComputeRoot32BitConstants(0, 8, c, 0);
+            if (!plug_step.skip_weight)
+                cl->SetComputeRootShaderResourceView(1, w_va);
             cl->SetComputeRootUnorderedAccessView(2, tensor_va(node));
             cl->SetComputeRootUnorderedAccessView(3, op.staged ? xq_va + op.xq_off
                                                                : tensor_va(node->src[1]));
@@ -4912,6 +4980,7 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops, int slot_idx = 0, bool async
                              static_cast<UINT>((node->ne[1] + col_tile - 1) / col_tile), 1);
             } else
                 cl->Dispatch(mmv_persist.use ? mmv_persist.groups_x : d.groups_x, d.groups_y, 1);
+            plug_flags[oi] = plug_step.engaged() ? 1 : 0;
             after_dispatch();
         }
         if (dt)
@@ -4970,6 +5039,7 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops, int slot_idx = 0, bool async
     tok.signal_ms = std::chrono::duration<double, std::milli>(t2b - t2).count();
     tok.ts_used = ts;
     tok.dt_used = dt;
+    tok.plug = std::move(plug_flags);
     if (async_submit) {
         *token_out = std::move(tok);
         return true;
