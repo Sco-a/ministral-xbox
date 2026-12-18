@@ -1073,6 +1073,12 @@ void run_d3d12_selftest(std::vector<D3d12SelftestRow>* out) {
             #include "ggml_d3d12_flash_attn_f16_d128_gqa_vec_dxil.h"
             #include "ggml_d3d12_flash_attn_f16_gqa_vec_dxil.h"
         #endif
+        #if __has_include("ggml_d3d12_flash_attn_f16_gqa_v3_dxil.h") && \
+                          __has_include("ggml_d3d12_flash_attn_f16_d128_gqa_v3_dxil.h")
+            #define XLLAMA_D3D12_HAS_FA_V3 1
+            #include "ggml_d3d12_flash_attn_f16_d128_gqa_v3_dxil.h"
+            #include "ggml_d3d12_flash_attn_f16_gqa_v3_dxil.h"
+        #endif
         #if __has_include("ggml_d3d12_flash_attn_f16_splitk_dxil.h") &&                    \
                           __has_include("ggml_d3d12_flash_attn_f16_d128_splitk_dxil.h") && \
                                         __has_include("ggml_d3d12_flash_attn_reduce_dxil.h")
@@ -1419,6 +1425,10 @@ struct Gpu {
     D3D12_GPU_VIRTUAL_ADDRESS fa_partial_va = 0;
     bool fa_split = false, fa_split_ready = false;
     bool fa_gqa_vec = false; // d3d12-fa-gqa-vec.txt = 0 keeps scalar-V GQA
+    // Decode GQA FA v3: strictly opt-in (d3d12-fa-v3.txt = 1), its own PSO
+    // per dk (64/128); both must exist for the knob to be ready.
+    bool fa_v3 = false, fa_v3_ready = false;
+    ComPtr<ID3D12PipelineState> pso_fa_v3[2];
     int fa_k_param = -1, fa_v_param = -1, fa_mask_param = -1; // t2/t3/t4 root indices
     bool elementwise = false; // elementwise knob, plus t1 when ssmconv/softmax is on
     // Debug mask for the elementwise kernels, from d3d12-elementwise-mask.txt:
@@ -2029,6 +2039,10 @@ bool init_gpu(Gpu& g) {
         const std::string vec_knob = read_local_text("d3d12-fa-gqa-vec.txt");
         g.fa_gqa_vec = vec_knob.empty() || d3d12_flag_enabled(vec_knob);
     }
+            #endif
+            #ifdef XLLAMA_D3D12_HAS_FA_V3
+    // Strict opt-in: absent (or anything but exactly "1") keeps v3 off.
+    g.fa_v3 = d3d12_flag_enabled(read_local_text("d3d12-fa-v3.txt"));
             #endif
         #endif
         #ifdef XLLAMA_D3D12_HAS_KV_OPS
@@ -2662,7 +2676,7 @@ bool init_gpu(Gpu& g) {
         }
             #endif
             #ifdef XLLAMA_D3D12_HAS_FA_SPLIT
-        if (g.fa_split) {
+        if (g.fa_split || g.fa_v3) {
             std::string perr;
             g.fa_partial = d3d12c::create_buffer(
                 g.device.Get(), 16ull * 32ull * 130ull * 4ull, D3D12_HEAP_TYPE_DEFAULT,
@@ -2675,6 +2689,33 @@ bool init_gpu(Gpu& g) {
                 log_output("[xllama] d3d12: FA split partial buffer unavailable: " + perr + "\n");
         }
             #endif
+            #ifdef XLLAMA_D3D12_HAS_FA_V3
+        if (g.fa_v3) {
+            const void* v3_blob[2] = {
+                static_cast<const void*>(kGgmlD3d12FlashAttnF16GqaV3Dxil),
+                static_cast<const void*>(kGgmlD3d12FlashAttnF16D128GqaV3Dxil)};
+            const std::size_t v3_size[2] = {kGgmlD3d12FlashAttnF16GqaV3DxilSize,
+                                            kGgmlD3d12FlashAttnF16D128GqaV3DxilSize};
+            bool v3_dim_ready[2] = {false, false};
+            for (int vi = 0; vi < 2; ++vi) {
+                D3D12_COMPUTE_PIPELINE_STATE_DESC pdv3 = {};
+                pdv3.pRootSignature = g.root.Get();
+                pdv3.CS.pShaderBytecode = v3_blob[vi];
+                pdv3.CS.BytecodeLength = v3_size[vi];
+                const HRESULT hrv3 =
+                    g.device->CreateComputePipelineState(&pdv3, IID_PPV_ARGS(&g.pso_fa_v3[vi]));
+                if (FAILED(hrv3)) {
+                    log_output(std::string("[xllama] d3d12: FLASH_ATTN v3 d") +
+                               (vi ? "128" : "64") + " PSO unavailable: " +
+                               d3d12c::hr_message("CreateComputePipelineState", hrv3) + "\n");
+                    g.pso_fa_v3[vi].Reset();
+                } else {
+                    v3_dim_ready[vi] = true;
+                }
+            }
+            g.fa_v3_ready = v3_dim_ready[0] && v3_dim_ready[1];
+        }
+            #endif
     }
         #else
     if (g.flash_attn)
@@ -2684,7 +2725,10 @@ bool init_gpu(Gpu& g) {
     log_output(std::string("[xllama] d3d12: flash_attn=") + (g.flash_attn ? "1" : "0") +
                " fa_ready=" + (g.fa_ready ? "1" : "0") + " fa128=" + (g.fa_d128_ready ? "1" : "0") +
                " fa32=" + (g.fa_f32_ready ? "1" : "0") +
-               " fa_gqa_vec=" + (g.fa_gqa_vec ? "1" : "0") + "\n");
+               " fa_gqa_vec=" + (g.fa_gqa_vec ? "1" : "0") + " fa_v3=" + (g.fa_v3 ? "1" : "0") +
+               " fa_v3_ready=" + (g.fa_v3_ready ? "1" : "0") + "\n");
+    if (g.fa_v3_ready)
+        log_output("[xllama] d3d12: FA select priority: v3 > gqa-vec > splitk > generic\n");
         #ifdef XLLAMA_D3D12_HAS_KV_OPS
     if (g.kv_ops) {
         const auto make_kv_pso = [&](const void* blob, std::size_t size, const char* name,
@@ -3606,6 +3650,8 @@ struct Op {
     bool fa_split = false;
     // GQA variant: gid.x is the KV head and each group serves RATIO Q heads.
     bool fa_gqa = false;
+    // GQA v3 (decode): same grid, its own PSO.
+    bool fa_v3 = false;
     std::uint32_t fa_splits = 0;
     // elem 16: b is a per-token [1,1,N] scale (Ministral inp_attn_scale).
     bool bcast_tok = false;
@@ -3768,7 +3814,7 @@ std::int64_t dispatch_columns(const ggml_tensor* node) {
 // What a dispatch is, for the per-dispatch profile.
 D3d12DispatchKind dispatch_kind(const ggml_tensor* node, bool cols2 = false, bool gemm = false,
                                 bool fx = false, bool fx_gemm = false, bool attn = false,
-                                bool persist = false) {
+                                bool persist = false, bool fa_v3 = false) {
     const ggml_tensor* w = dispatch_weight(node);
     D3d12DispatchKind k;
     k.columns_per_group = (gemm || fx_gemm) ? kD3d12GemmTile : (cols2 ? 2 : 1);
@@ -3824,7 +3870,7 @@ D3d12DispatchKind dispatch_kind(const ggml_tensor* node, bool cols2 = false, boo
         k.op = "swiglu";
         k.threads = kD3d12SwigluThreads;
     } else if (node->op == GGML_OP_FLASH_ATTN_EXT) {
-        k.op = "flash_attn";
+        k.op = fa_v3 ? "flash_attn_v3" : "flash_attn";
         k.threads = 256;
     } else if (node->op == GGML_OP_SET_ROWS) {
         k.op = "set_rows";
@@ -3995,7 +4041,7 @@ bool harvest_batch(Gpu& g, const SubmittedBatch& tok, double wait_ms) {
                     .use;
             g.phase.dispatch.add(dispatch_kind(node, use_cols2(node), use_gemm(node),
                                                f32x_available(g, node), f32x_gemm(g, node),
-                                               ops[i].attn_f32, persist),
+                                               ops[i].attn_f32, persist, ops[i].fa_v3),
                                  *ms, bytes, dispatch_columns(node));
         });
     if (mapped) {
@@ -4283,6 +4329,15 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops, int slot_idx = 0, bool async
             #endif
                         const int gidx = op.fa_c[4] == 128u ? 1 : 0;
                         bool bound = false;
+            #ifdef XLLAMA_D3D12_HAS_FA_V3
+                        // Decode GQA v3 sits above every other GQA binding:
+                        // priority v3 > gqa-vec > splitk > generic. The planner
+                        // proved N == 1, dk in {64,128} and the 4:1 head ratio.
+                        if (op.fa_v3 && g.pso_fa_v3[gidx]) {
+                            cl->SetPipelineState(g.pso_fa_v3[gidx].Get());
+                            bound = true;
+                        }
+            #endif
             #ifdef XLLAMA_D3D12_HAS_FA_GQA_VEC
                         // Decode-only vec sibling (PerfGPU2 0005):
                         // op.fa_gqa already implies N == 1 (planner
@@ -4290,7 +4345,7 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops, int slot_idx = 0, bool async
                         // is N (planner fa_c[1] = node->ne[2]) re-checked
                         // at this selection site. Prefill (N > 1) never
                         // enters this branch.
-                        if (g.fa_gqa_vec && op.fa_c[1] == 1u) {
+                        if (!bound && g.fa_gqa_vec && op.fa_c[1] == 1u) {
                             if (!fa_gqa_vec_raw[gidx]) {
                                 const void* blob = gidx ? static_cast<const void*>(
                                                               kGgmlD3d12FlashAttnF16D128GqaVecDxil)
@@ -4494,6 +4549,20 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops, int slot_idx = 0, bool async
                                       static_cast<long long>(node->src[1]->ne[1]));
                         log_output(msg);
                     }
+        #ifdef XLLAMA_D3D12_HAS_FA_V3
+                    if (op.fa_v3) {
+                        static bool v3_logged = false; // guarded by g.mu
+                        if (!v3_logged) {
+                            v3_logged = true;
+                            char msg[192];
+                            std::snprintf(msg, sizeof(msg),
+                                          "[xllama] d3d12: flash_attn v3 n_kv=%u splits=%u "
+                                          "kv_heads=%u\n",
+                                          op.fa_c[0], op.fa_splits, op.sc_s);
+                            log_output(msg);
+                        }
+                    }
+        #endif
                     if (g.t1_param < 0 || g.fa_k_param < 0 || g.fa_v_param < 0 ||
                         g.fa_mask_param < 0) {
                         missing_pso = true;
@@ -5639,15 +5708,26 @@ ggml_status backend_graph_compute(ggml_backend_t, ggml_cgraph* cgraph) {
             o.fa_c[13] = mask ? 1u : 0u;
             {
                 const bool f16kv = k->type == GGML_TYPE_F16 && v->type == GGML_TYPE_F16;
-                const bool split_ok = g.fa_split && g.fa_split_ready && f16kv && node->ne[2] == 1 &&
-                                      q->ne[2] <= 32 && (q->ne[0] == 64 || q->ne[0] == 128) &&
-                                      k->ne[1] >= 512 && mask != nullptr;
+                // v3 shares the split-K partial buffer and reduce shader, so a
+                // ready v3 PSO can enable the GQA decode chain even with the
+                // split-K knob off; the non-GQA split-K kernel still needs it.
+                const bool split_ok = (g.fa_split || g.fa_v3_ready) && g.fa_split_ready && f16kv &&
+                                      node->ne[2] == 1 && q->ne[2] <= 32 &&
+                                      (q->ne[0] == 64 || q->ne[0] == 128) && k->ne[1] >= 512 &&
+                                      mask != nullptr;
                 bool gqa_ok = false;
         #ifdef XLLAMA_D3D12_HAS_FA_GQA
                 gqa_ok = split_ok && k->ne[2] > 0 && q->ne[2] == k->ne[2] * 4 && k->ne[1] >= 1024;
         #endif
+                bool v3_ok = false;
+        #ifdef XLLAMA_D3D12_HAS_FA_V3
+                // v3 is a GQA decode kernel (same grid and reduce chain); its
+                // PSO wins over every other binding when it is ready.
+                v3_ok = gqa_ok && g.fa_v3_ready;
+        #endif
                 o.fa_gqa = gqa_ok;
-                o.fa_split = split_ok && !gqa_ok;
+                o.fa_v3 = v3_ok;
+                o.fa_split = g.fa_split && split_ok && !gqa_ok;
                 o.fa_splits =
                     gqa_ok
                         ? static_cast<std::uint32_t>(std::min<std::int64_t>(
@@ -8115,6 +8195,156 @@ D3d12SelftestRow run_flash_attn_case(ggml_backend_t backend) {
     return row;
 }
 
+// FLASH_ATTN decode (N == 1): dk=128, 32 Q heads over 8 KV heads, n_kv = 1024
+// (4 splits), one query token causally attending up to position 900, so slots
+// 901..1023 are masked and the last split takes the causal early-out. Row
+// encoding is the prefill one (n=dk, k=n_head, ncols=N); n_kv and the causal
+// position are fixed by this case contract. On a build with the decode chain
+// (GQA / split-K / v3) this exercises it; the v3 knob only changes which PSO
+// the same row binds. Reference: manual single-token attention over the
+// F16-rounded K/V, max|diff| / max|ref|.
+D3d12SelftestRow run_flash_attn_decode_case(ggml_backend_t backend) {
+    constexpr int dk = 128, n_head = 32, n_head_kv = 8, n_kv = 1024, pos = 900;
+    constexpr double kFlashAttnRelTol = 1e-4;
+    D3d12SelftestRow row;
+    row.type = "flash_attn";
+    row.n = dk;
+    row.k = n_head;
+    row.ncols = 1;
+    const float scale = static_cast<float>(1.0 / std::sqrt(static_cast<double>(dk)));
+    const std::size_t q_count = static_cast<std::size_t>(dk) * n_head;
+    const std::size_t kv_count = static_cast<std::size_t>(dk) * n_kv * n_head_kv;
+
+    ggml_init_params ip = {};
+    ip.mem_size = 16 * ggml_tensor_overhead() + 2 * ggml_graph_overhead();
+    ip.no_alloc = true;
+    ggml_context* ctx_in = ggml_init(ip);
+    ggml_context* ctx_g = ggml_init(ip);
+    if (!ctx_in || !ctx_g) {
+        row.error = "context allocation failed";
+        ggml_free(ctx_g);
+        ggml_free(ctx_in);
+        return row;
+    }
+    ggml_tensor* q = ggml_new_tensor_3d(ctx_in, GGML_TYPE_F32, dk, 1, n_head);
+    ggml_tensor* k = ggml_new_tensor_3d(ctx_in, GGML_TYPE_F16, dk, n_kv, n_head_kv);
+    ggml_tensor* v = ggml_new_tensor_3d(ctx_in, GGML_TYPE_F16, dk, n_kv, n_head_kv);
+    ggml_tensor* mask = ggml_new_tensor_2d(ctx_in, GGML_TYPE_F16, n_kv, 1);
+    ggml_backend_buffer_t inbuf = ggml_backend_alloc_ctx_tensors_from_buft(ctx_in, &kHostBuft);
+    ggml_gallocr_t galloc = nullptr;
+    auto cleanup = [&] {
+        if (galloc)
+            ggml_gallocr_free(galloc);
+        if (inbuf)
+            ggml_backend_buffer_free(inbuf);
+        ggml_free(ctx_g);
+        ggml_free(ctx_in);
+    };
+    if (!inbuf) {
+        row.error = "buffer allocation failed";
+        cleanup();
+        return row;
+    }
+    std::mt19937 rng(20261218u);
+    std::uniform_real_distribution<float> uni(-1.f, 1.f);
+    std::vector<float> qf(q_count);
+    for (float& x : qf)
+        x = uni(rng);
+    std::vector<float> kf(kv_count), vf(kv_count);
+    for (float& x : kf)
+        x = uni(rng);
+    for (float& x : vf)
+        x = uni(rng);
+    // The GPU reads F16 K/V; keep F32 copies of the rounded values.
+    std::vector<ggml_fp16_t> kh(kv_count), vh(kv_count);
+    for (std::size_t i = 0; i < kv_count; ++i) {
+        kh[i] = ggml_fp32_to_fp16(kf[i]);
+        kf[i] = ggml_fp16_to_fp32(kh[i]);
+        vh[i] = ggml_fp32_to_fp16(vf[i]);
+        vf[i] = ggml_fp16_to_fp32(vh[i]);
+    }
+    std::vector<ggml_fp16_t> mh(static_cast<std::size_t>(n_kv));
+    for (int kv = 0; kv < n_kv; ++kv)
+        mh[static_cast<std::size_t>(kv)] = ggml_fp32_to_fp16(kv <= pos ? 0.0f : -65504.0f);
+    ggml_backend_tensor_set(q, qf.data(), 0, q_count * sizeof(float));
+    ggml_backend_tensor_set(k, kh.data(), 0, kh.size() * sizeof(ggml_fp16_t));
+    ggml_backend_tensor_set(v, vh.data(), 0, vh.size() * sizeof(ggml_fp16_t));
+    ggml_backend_tensor_set(mask, mh.data(), 0, mh.size() * sizeof(ggml_fp16_t));
+
+    ggml_tensor* y = ggml_flash_attn_ext(ctx_g, q, k, v, mask, scale, 0.0f, 0.0f);
+    ggml_cgraph* gf = ggml_new_graph(ctx_g);
+    ggml_build_forward_expand(gf, y);
+    galloc = ggml_gallocr_new(&kHostBuft);
+    if (!ggml_gallocr_alloc_graph(galloc, gf)) {
+        row.error = "graph allocation failed";
+        cleanup();
+        return row;
+    }
+    log_output("[xllama] d3d12be: case flash_attn dk=128 n_head=32 n_head_kv=8 "
+               "n_tokens=1 n_kv=1024 compute start\n");
+    ggml_status st = ggml_backend_graph_compute(backend, gf); // warm-up
+    std::vector<double> ms;
+    for (int i = 0; i < kSelftestTimedRuns && st == GGML_STATUS_SUCCESS; ++i) {
+        st = ggml_backend_graph_compute(backend, gf);
+        ms.push_back(gpu().last_gpu_ms);
+    }
+    row.d3d12_ran = st == GGML_STATUS_SUCCESS;
+    if (!row.d3d12_ran) {
+        row.error = gpu().last_error.empty() ? "graph_compute failed" : gpu().last_error;
+        cleanup();
+        return row;
+    }
+    std::nth_element(ms.begin(), ms.begin() + ms.size() / 2, ms.end());
+    row.gpu_ms = ms[ms.size() / 2];
+    std::vector<float> got(q_count);
+    ggml_backend_tensor_get(y, got.data(), 0, q_count * sizeof(float));
+
+    double max_ref = 0.0, max_diff = 0.0;
+    bool finite = true;
+    std::vector<double> logits(static_cast<std::size_t>(n_kv));
+    std::vector<double> probs(static_cast<std::size_t>(n_kv));
+    for (int head = 0; head < n_head; ++head) {
+        const int kv_head = head * n_head_kv / n_head;
+        const float* qp = qf.data() + static_cast<std::size_t>(head) * dk;
+        double lmax = -std::numeric_limits<double>::infinity();
+        for (int kv = 0; kv <= pos; ++kv) {
+            const float* kp = kf.data() + (static_cast<std::size_t>(kv_head) * n_kv + kv) * dk;
+            double dot = 0.0;
+            for (int d = 0; d < dk; ++d)
+                dot += static_cast<double>(qp[d]) * kp[d];
+            logits[static_cast<std::size_t>(kv)] =
+                static_cast<double>(static_cast<float>(dot) * scale);
+            lmax = std::max(lmax, logits[static_cast<std::size_t>(kv)]);
+        }
+        double lsum = 0.0;
+        for (int kv = 0; kv <= pos; ++kv) {
+            probs[static_cast<std::size_t>(kv)] =
+                std::exp(logits[static_cast<std::size_t>(kv)] - lmax);
+            lsum += probs[static_cast<std::size_t>(kv)];
+        }
+        for (int d = 0; d < dk; ++d) {
+            double ref = 0.0;
+            for (int kv = 0; kv <= pos; ++kv) {
+                const float* vp = vf.data() + (static_cast<std::size_t>(kv_head) * n_kv + kv) * dk;
+                ref += probs[static_cast<std::size_t>(kv)] * vp[d];
+            }
+            ref /= lsum;
+            const double g = got[static_cast<std::size_t>(head) * dk + d];
+            if (!std::isfinite(ref) || !std::isfinite(g))
+                finite = false;
+            max_ref = std::max(max_ref, std::fabs(ref));
+            max_diff = std::max(max_diff, std::fabs(ref - g));
+        }
+    }
+    row.rel_err = max_ref > 0.0 ? max_diff / max_ref : max_diff;
+    row.ok = finite && row.rel_err <= kFlashAttnRelTol;
+    if (!row.ok)
+        row.error = finite ? "mismatch vs manual causal flash_attn reference"
+                           : "non-finite flash_attn output";
+    cleanup();
+    return row;
+}
+
 // SIGMOID vs the ggml-cpu definition (llama.cpp/ggml/src/ggml-cpu/
 // unary-ops.cpp): y = 1 / (1 + exp(-x)), no clamp. The ramp covers the
 // transition and the first lanes pin the extremes (saturation at 0/1).
@@ -8361,6 +8591,10 @@ void run_d3d12_selftest(std::vector<D3d12SelftestRow>* out) {
     // fail in submit_ops (missing PSO), not skip.
     if (gpu().fa_d128_ready && include("flash_attn"))
         out->push_back(run_flash_attn_case(backend));
+    // Decode FA (N == 1, GQA/split-K/v3 chain): the row is
+    // (flash_attn, 128, 32, 1), n_kv = 1024 inside the case.
+    if (gpu().fa_d128_ready && include("flash_attn", 128, 32, 1))
+        out->push_back(run_flash_attn_decode_case(backend));
     if (!no_filter && out->empty())
         log_output("[xllama] d3d12be: no cases matched d3d12-selftest-cases.txt\n");
     ggml_backend_free(backend);

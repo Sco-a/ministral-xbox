@@ -85,6 +85,21 @@ class SelftestGate(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exceeds 0.0001"):
             verify(rows + rest + [dict(fa, rel_err="0.0002")], prefill=True)
 
+    def test_decode_fa_row_optional_by_default_required_on_demand(self):
+        rows = receipt("off")
+        template = next(r for r in rows if r["type"] == "q4_k")
+        # The decode row is the prefill FA row with N == 1 (ncols=1); its
+        # rel_err is the console value of the v1/v3 A/B and must fit 1e-4.
+        decode = dict(template, type="flash_attn", n="128", k="32", ncols="1",
+                      rel_err="3.77e-07", gpu_ms="0.2467", packed_gbs="0.00")
+        self.assertEqual(verify(rows + [decode]), len(rows) + 1)  # optional by default
+        self.assertEqual(verify(rows), len(rows))  # older receipts stay valid
+        with self.assertRaisesRegex(ValueError, "missing decode flash_attn row"):
+            verify(rows, decode_fa=True)
+        self.assertEqual(verify(rows + [decode], decode_fa=True), len(rows) + 1)
+        with self.assertRaisesRegex(ValueError, "exceeds 0.0001"):
+            verify(rows + [dict(decode, rel_err="0.0002")], decode_fa=True)
+
     def test_rope_rows_without_the_strict_cold_proof(self):
         rows = receipt("rope")
         self.assertEqual(verify(rows, allow_rope=True), len(rows))

@@ -16,11 +16,16 @@
 # --require-prefill requires the PREFILL rows (ncols=256 GEMM + generic N>1
 # flash_attn) and uploads d3d12-flash-attn.txt before starting the app, which
 # the d128 FA PSO needs at backend init; remove that knob afterwards.
+# --require-decode-fa requires the decode flash_attn row (dk=128, 32 heads,
+# N=1, n_kv=1024) and uploads d3d12-flash-attn.txt and d3d12-fa-splitk.txt (the
+# GQA/split-K decode chain). d3d12-fa-v3.txt is the A/B variable: OFF leaves it
+# absent (gqa-vec default), ON uploads "1" by hand. Remove the uploaded knobs
+# afterwards.
 #
 # Prerequisites: CI MSVC package (unified or llamacpp) installed on Series S.
 # Usage:
 #   source ~/.config/xllama/xbox-env
-#   ./scripts/bench-d3d12-selftest.sh [--out PATH] [--force] [--require-bias-add] [--require-rope] [--allow-rope] [--require-prefill] [--allow-unavailable-mmv] [--device one-s]
+#   ./scripts/bench-d3d12-selftest.sh [--out PATH] [--force] [--require-bias-add] [--require-rope] [--allow-rope] [--require-prefill] [--require-decode-fa] [--allow-unavailable-mmv] [--device one-s]
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -32,6 +37,7 @@ OUT="${REPO_ROOT}/bench/results/d2a-d3d12-selftest.csv"
 TIMEOUT_S=600
 FORCE=0
 REQUIRE_PREFILL=0
+REQUIRE_DECODE_FA=0
 verify_args=()
 while [[ $# -gt 0 ]]; do
 	case "$1" in
@@ -46,6 +52,11 @@ while [[ $# -gt 0 ]]; do
 	--require-prefill)
 		verify_args+=("$1")
 		REQUIRE_PREFILL=1
+		shift
+		;;
+	--require-decode-fa)
+		verify_args+=("$1")
+		REQUIRE_DECODE_FA=1
 		shift
 		;;
 	--require-bias-add | --require-rope | --allow-rope | --allow-unavailable-mmv)
@@ -99,9 +110,13 @@ print(int("xllama.log" in names))
 
 : >"$TMP/d3d12be.flag"
 "${SCRIPT_DIR}/deploy.sh" upload-file "$TMP/d3d12be.flag" "$PFN" "" "d3d12be.flag"
-if ((REQUIRE_PREFILL)); then
+if ((REQUIRE_PREFILL || REQUIRE_DECODE_FA)); then
 	printf '1\n' >"$TMP/d3d12-flash-attn.txt"
 	"${SCRIPT_DIR}/deploy.sh" upload-file "$TMP/d3d12-flash-attn.txt" "$PFN" "" "d3d12-flash-attn.txt"
+fi
+if ((REQUIRE_DECODE_FA)); then
+	printf '1\n' >"$TMP/d3d12-fa-splitk.txt"
+	"${SCRIPT_DIR}/deploy.sh" upload-file "$TMP/d3d12-fa-splitk.txt" "$PFN" "" "d3d12-fa-splitk.txt"
 fi
 if ((${#verify_args[@]})); then
 	: >"$TMP/before.log"
