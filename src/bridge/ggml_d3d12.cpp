@@ -4173,7 +4173,7 @@ bool harvest_batch(Gpu& g, const SubmittedBatch& tok, double wait_ms) {
                                      : static_cast<double>(w->nb[1]) * w->ne[1];
             const bool persist =
                 w->type == GGML_TYPE_Q4_K && node->op == GGML_OP_MUL_MAT &&
-                f32x_available(g, node) && !f32x_gemm(g, node) && !use_gemm(node) &&
+                f32x_available(g, node) && !f32x_gemm(g, node) && !dispatch_use_gemm(g, node) &&
                 d3d12_mmv_persist_plan(node->ne[0], w->ne[0], node->ne[1],
                                        g.mmv_persist && g.mmv_persist_ready, g.mmv_persist_groups)
                     .use;
