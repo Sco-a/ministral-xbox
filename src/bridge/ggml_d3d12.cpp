@@ -1222,6 +1222,13 @@ void run_d3d12_selftest(std::vector<D3d12SelftestRow>* out) {
             #define XLLAMA_D3D12_HAS_Q4K_R128 1
             #include "ggml_d3d12_gemm_q4_k_f32x_r128_dxil.h"
         #endif
+  // Q4_K transposed-LDS b128 GEMM variant (opt-in d3d12-gemm-b128.txt):
+        // same tile, root constants and dispatch as the shipping GEMM, so the
+        // swap is PSO-only. Missing blob only disables the variant.
+        #if __has_include("ggml_d3d12_gemm_q4_k_f32x_b128_dxil.h")
+            #define XLLAMA_D3D12_HAS_Q4K_B128 1
+            #include "ggml_d3d12_gemm_q4_k_f32x_b128_dxil.h"
+        #endif
         #if __has_include("ggml_d3d12_mmv_q6_k_f32x_t64_dxil.h") &&                  \
                           __has_include(                                             \
                               "ggml_d3d12_mmv_q6_k_f32x_t128_dxil.h") &&             \
@@ -1394,6 +1401,10 @@ struct Gpu {
     // the knob is on; the dispatch falls back to the 64-row tile on any miss.
     bool gemm_tile128 = false; // d3d12-gemm-tile128.txt = 1 enables (porteiro FAIL 2026-12-16)
     bool f32x_gemm_q4k_r128_ready = false;
+    // Q4_K transposed-LDS b128 GEMM variant (raw cache idx 8): strict opt-in,
+    // PSO-only swap on the 64-column F32X GEMM.
+    bool gemm_b128 = false; // d3d12-gemm-b128.txt = 1 enables
+    bool f32x_gemm_q4k_b128_ready = false;
     bool f32x_mmv_q4k_ready[2] = {false, false};
     unsigned optional_mmv = 0;                // kD3d12OptionalMmv* bits that created
     ComPtr<ID3D12PipelineState> pso_get_rows; // Q6_K
@@ -1577,9 +1588,10 @@ ID3D12PipelineState* create_raw_pso(Gpu& g, const void* blob, std::size_t size) 
         #ifdef XLLAMA_D3D12_HAS_F32X
 // Index: 0 mmv64, 1 mmv128, 2 n8, 3 n16, 4 gemm64 (default), 5 n32,
 // 6 mmv persist t64 (A7, d3d12-mmv-persist.txt), 7 gemm128x64 (Q4_K only,
-// d3d12-gemm-tile128.txt; idx 7 keeps the local persist slot 6 intact).
+// d3d12-gemm-tile128.txt; idx 7 keeps the local persist slot 6 intact),
+// 8 gemm64 transposed-LDS b128 (Q4_K only, d3d12-gemm-b128.txt).
 ID3D12PipelineState** raw_f32x_cache(ggml_type type) {
-    static ID3D12PipelineState* q4k[8] = {}; // +persist (6) +gemm r128 (7), Q4_K only
+    static ID3D12PipelineState* q4k[9] = {}; // +persist (6) +gemm r128 (7) +gemm b128 (8)
     static ID3D12PipelineState* q6k[8] = {};
     static ID3D12PipelineState* q80[8] = {};
     static ID3D12PipelineState* f16[8] = {};
@@ -1640,6 +1652,14 @@ bool raw_f32x_pso(Gpu& g, ggml_type type, int idx, ID3D12PipelineState** out) {
             break;
             #else
             return false; // no r128 blob: the dispatch keeps the 64-row tile
+            #endif
+        case 8:
+            #ifdef XLLAMA_D3D12_HAS_Q4K_B128
+            blob = kGgmlD3d12GemmQ4KF32xB128Dxil;
+            size = kGgmlD3d12GemmQ4KF32xB128DxilSize;
+            break;
+            #else
+            return false; // no b128 blob: the dispatch keeps the shipping GEMM
             #endif
         default:
             blob = kGgmlD3d12GemmQ4KF32xDxil;
@@ -1817,6 +1837,16 @@ bool f32x_gemm(const Gpu& g, const ggml_tensor* node) {
         return f32x_gemm_cols(g, node) != 0;
     // Q4_0 / F16 have only the 64-column GEMM (no narrow variant).
     return f32x_available(g, node) && node->ne[1] >= kD3d12GemmTile;
+}
+
+// d3d12-gemm-b128.txt: the transposed-LDS b128 GEMM replaces the shipping
+// 64-column Q4_K F32X GEMM (raw idx 4) when the knob is on and its PSO
+// exists. Same geometry and root constants, so this only picks the PSO.
+bool use_gemm_b128(const Gpu& g, const ggml_tensor* node) {
+    if (!g.gemm_b128 || !g.f32x_gemm_q4k_b128_ready || !node || node->op != GGML_OP_MUL_MAT ||
+        !node->src[0] || node->src[0]->type != GGML_TYPE_Q4_K)
+        return false;
+    return f32x_gemm(g, node) && f32x_gemm_cols(g, node) == kD3d12GemmTile;
 }
 
 // Batched F32 x F32 GEMM for the CLIP attention. W [K,N,H], X [K,M,H] and a
@@ -2495,6 +2525,21 @@ bool init_gpu(Gpu& g) {
             ID3D12PipelineState* p = nullptr;
             g.f32x_gemm_q4k_r128_ready = raw_f32x_pso(g, GGML_TYPE_Q4_K, 7, &p);
         }
+        // Q4_K transposed-LDS b128 GEMM: strict opt-in (absent = OFF). The
+        // knob only sticks when its PSO exists; otherwise the shipping
+        // 64-column GEMM stays selected.
+        g.gemm_b128 = d3d12_flag_enabled(read_local_text("d3d12-gemm-b128.txt"));
+            #ifndef XLLAMA_D3D12_HAS_Q4K_B128
+        if (g.gemm_b128)
+            log_output("[xllama] d3d12: b128 blob absent; knob ignored\n");
+        g.gemm_b128 = false;
+            #endif
+        if (g.gemm_b128) {
+            ID3D12PipelineState* p = nullptr;
+            g.f32x_gemm_q4k_b128_ready = raw_f32x_pso(g, GGML_TYPE_Q4_K, 8, &p);
+            if (!g.f32x_gemm_q4k_b128_ready)
+                g.gemm_b128 = false; // PSO rejected: keep the shipping GEMM
+        }
         for (int i : {0, 1, 4}) {
             ID3D12PipelineState* p = nullptr;
             raw_f32x_pso(g, GGML_TYPE_F16, i, &p);
@@ -2515,6 +2560,7 @@ bool init_gpu(Gpu& g) {
         " q4k_mmv64=" + (g.f32x_mmv_q4k_ready[0] ? "1" : "0") +
         " q4k_mmv128=" + (g.f32x_mmv_q4k_ready[1] ? "1" : "0") + " q4k_r128=" +
         (g.f32x_gemm_q4k_r128_ready ? "1" : "0") + " tile128=" + (g.gemm_tile128 ? "1" : "0") +
+        " gemm_b128=" + (g.f32x_gemm_q4k_b128_ready ? "1" : "0") +
         " q6k_mmv64=" + (g.f32x_mmv_q6k_ready[0] ? "1" : "0") + " q6k_mmv128=" +
         (g.f32x_mmv_q6k_ready[1] ? "1" : "0") + " q80_gemm=" + (g.f32x_gemm_q80_ready ? "1" : "0") +
         " q80_mmv64=" + (g.f32x_mmv_q80_ready[0] ? "1" : "0") + " q80_mmv128=" +
@@ -3814,7 +3860,7 @@ std::int64_t dispatch_columns(const ggml_tensor* node) {
 // What a dispatch is, for the per-dispatch profile.
 D3d12DispatchKind dispatch_kind(const ggml_tensor* node, bool cols2 = false, bool gemm = false,
                                 bool fx = false, bool fx_gemm = false, bool attn = false,
-                                bool persist = false, bool fa_v3 = false) {
+                                bool persist = false, bool fa_v3 = false, bool b128 = false) {
     const ggml_tensor* w = dispatch_weight(node);
     D3d12DispatchKind k;
     k.columns_per_group = (gemm || fx_gemm) ? kD3d12GemmTile : (cols2 ? 2 : 1);
@@ -3824,7 +3870,7 @@ D3d12DispatchKind dispatch_kind(const ggml_tensor* node, bool cols2 = false, boo
         k.op = "gemm_f32_attn";
         k.threads = kD3d12GemmThreads;
     } else if (fx_gemm) {
-        k.op = w->type == GGML_TYPE_Q4_K   ? "gemm_q4k_f32x"
+        k.op = w->type == GGML_TYPE_Q4_K   ? (b128 ? "mul_mat_q4k_f32x_b128" : "gemm_q4k_f32x")
                : w->type == GGML_TYPE_Q6_K ? "gemm_q6k_f32x"
                                            : "gemm_q40_f32x";
         k.threads = kD3d12GemmThreads;
@@ -4041,7 +4087,8 @@ bool harvest_batch(Gpu& g, const SubmittedBatch& tok, double wait_ms) {
                     .use;
             g.phase.dispatch.add(dispatch_kind(node, use_cols2(node), use_gemm(node),
                                                f32x_available(g, node), f32x_gemm(g, node),
-                                               ops[i].attn_f32, persist, ops[i].fa_v3),
+                                               ops[i].attn_f32, persist, ops[i].fa_v3,
+                                               use_gemm_b128(g, node)),
                                  *ms, bytes, dispatch_columns(node));
         });
     if (mapped) {
@@ -4833,17 +4880,26 @@ bool submit_ops(Gpu& g, const std::vector<Op>& ops, int slot_idx = 0, bool async
             // is untouched.
             bool fx_q4k_tile128 = fx_q4k && fx_cols == 64 && g.gemm_tile128 &&
                                   d3d12_gemm_q4k_tile128(w->ne[1], node->ne[1]);
+            // Transposed-LDS b128 variant: same 64-column geometry and root
+            // constants as idx 4, so the swap is PSO-only.
+            bool fx_q4k_b128 = use_gemm_b128(g, node);
             if (fx) {
                 if (fx_q4k) {
                     ID3D12PipelineState* pso = nullptr;
                     bool ok = false;
                     if (fx_q4k_tile128)
                         ok = raw_f32x_pso(g, GGML_TYPE_Q4_K, 7, &pso);
+                    else if (fx_q4k_b128)
+                        ok = raw_f32x_pso(g, GGML_TYPE_Q4_K, 8, &pso);
                     if (!ok) {
-                        // No r128 blob (or its PSO failed): the 64-row
-                        // tile covers the same shape, so fall back
+                        // No r128/b128 blob (or its PSO failed): the 64-row
+                        // shipping tile covers the same shape, so fall back
                         // instead of failing the graph.
                         fx_q4k_tile128 = false;
+                        if (fx_q4k_b128) {
+                            g.gemm_b128 = false;
+                            fx_q4k_b128 = false;
+                        }
                         const int idx = mmv_persist.use ? 6
                                         : fx_cols == 8  ? 2
                                         : fx_cols == 16 ? 3
