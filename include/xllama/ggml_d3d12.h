@@ -692,8 +692,9 @@ struct D3d12RequestKnobs {
     int async_ring = 1;
     bool gpu_argmax = false;
     // GET_ROWS may read its rows from the D3D12 KV buffer (recurrent cache
-    // state), not only host/Weights. Opt-out; tier-S (read per request).
-    bool get_rows_kv = true;
+    // state), not only host/Weights. Opt-in (d3d12-getrows-kv.txt), tier-S
+    // (read per request). Default off: the selftest case hangs the console.
+    bool get_rows_kv = false;
     bool valid = false;
 };
 
