@@ -13,7 +13,7 @@ ids, templates, licenses, and campaign notes** — not runtime contracts.
 | Catalogue data                                                 | [`../models.tsv`](../models.tsv) (runtime; generated from `uwp/models/manifest.json`) |
 | Tok/s tables                                                   | [benchmarks.md](./benchmarks.md) only                                                 |
 
-Last updated: **2026-12-22**. Ministral 3B (Instruct/Reasoning Q4_K_M) is the sole product model.
+Last updated: **2026-12-22**. Ministral 3B (Instruct/Reasoning Q4_K_M) is the product model.
 
 ## How to read the columns
 
@@ -51,16 +51,6 @@ Notes:
 - The Ministral 3B Instruct variant is **experimental** (catalogue only, not default).
 - Both share the same Q4_K_M quantization (~2.15 GB) and the Ministral chat template (Mistral official).
 - Vision: the Reasoning model has an mmproj sidecar (`ministral-3-3b-reasoning-2512-q4km.mmproj`, Q8_0, 0.45 GB) for multimodal chat.
-
----
-
-## B. Withdrawn / not shipped
-
-| Model                 | Catalogue                      | Reason                              |
-| --------------------- | ------------------------------ | ----------------------------------- |
-| `qwen25-coder-3b`     | withdrawn                      | Non-commercial research licence     |
-
-All other legacy models (LFM, Qwen, Gemma, Phi, SmolLM, embeddings, diffusion, MoE, speculative, LoRA, research) have been removed from the catalogue and codebase as of the Ministral product purge (2026-12-22).
 
 ---
 
