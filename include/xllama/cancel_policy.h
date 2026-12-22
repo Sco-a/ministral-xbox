@@ -9,8 +9,8 @@
 namespace xllama {
 
 enum class CancelTarget {
-    None,  // nothing is running — a cancel request must be a no-op
-    Text,  // the inference abort flag, polled per token
+    None, // nothing is running — a cancel request must be a no-op
+    Text, // the inference abort flag, polled per token
 };
 
 // Only text inference can be running; the text target is the only

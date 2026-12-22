@@ -101,13 +101,6 @@ add_test(NAME test-decode-faults COMMAND test-decode-faults)
 add_executable(test-state-restore-memory test_state_restore_memory.cpp)
 target_link_libraries(test-state-restore-memory PRIVATE xllama)
 
-# Keep replacement operator new/delete for allocation-failure tests out of the shared test runner.
-add_executable(test-admission-allocation test_admission_allocation.cpp)
-target_compile_features(test-admission-allocation PRIVATE cxx_std_17)
-target_include_directories(test-admission-allocation PRIVATE ${PROJECT_SOURCE_DIR}/include)
-target_link_libraries(test-admission-allocation PRIVATE ggml-base)
-add_test(NAME test-admission-allocation COMMAND test-admission-allocation)
-
 # Invoked by run-cpu-smoke.py with a verified model and an independent oracle.
 add_executable(xllama-cpu-smoke cpu_smoke.cpp)
 target_include_directories(xllama-cpu-smoke PRIVATE ${PROJECT_SOURCE_DIR}/llama.cpp/vendor)

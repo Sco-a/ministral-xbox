@@ -3548,7 +3548,8 @@ void handle_connection(StreamSocket const& socket, uint64_t generation) {
                                      req.path == "/v1/embeddings");
         if (is_embedding_route) {
             write_response(socket, "404 Not Found",
-                           "{\"error\":{\"message\":\"Embeddings are not supported in this build (Ministral-only product).\",\"type\":\"not_supported\"}}");
+                           "{\"error\":{\"message\":\"Embeddings are not supported in this build "
+                           "(Ministral-only product).\",\"type\":\"not_supported\"}}");
             return;
         }
 

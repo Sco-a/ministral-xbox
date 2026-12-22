@@ -116,8 +116,6 @@ struct InferenceParams {
     /// Wrap `prompt` with the model's chat template before inference.
     bool chat_template = false;
 
-
-
     /// Probe CPU memory bandwidth and exit (no model load).
     bool run_membw = false;
 
@@ -241,8 +239,6 @@ struct InferenceResult {
 
     /// GGUF layers actually placed on the d3d12 backend (0 = CPU run).
     int gpu_layers = 0;
-
-    
 
     /// Generated text output.
     std::string output_text;

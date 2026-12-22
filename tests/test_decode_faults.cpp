@@ -111,45 +111,45 @@ bool __wrap_llama_memory_seq_rm(llama_memory_t mem, llama_seq_id seq, llama_pos 
     return script.rewind;
 }
 }
-        expected_count = 2;
-        reason = DecodeTermination::EndOfGeneration;
-    }
-    SUBCASE("stop on matching draft commits stop and removes suffix") {
-        stops = {"B"};
-        expected_text = "A";
-        expected_count = 2;
-        reason = DecodeTermination::StopSequence;
-    }
-    SUBCASE("stop on rejected replacement at cap takes precedence") {
-        stops = {"X"};
-        expected_text = "AB";
-        reason = DecodeTermination::StopSequence;
-    }
-    SUBCASE("cancel during lead before drafting") {
-        p.on_token = [&](std::string_view) { cancel = true; };
-        expected_text = "A";
-        expected_count = 1;
-        reason = DecodeTermination::Cancelled;
-    }
-    SUBCASE("refused rewind after verify leaves state unusable") {
-        script.rewind = false;
-        expected_text = "AB";
-        expected_count = 2;
-        reason = DecodeTermination::RewindFailure;
-    }
-    InferenceResult result;
-    const auto loop = decode_loop(p, result.output_text);
-    InferenceWatchdog wd({0, 0, 0}, nullptr);
-    finish_decode(loop, result, wd);
-    CHECK(result.termination == reason);
-    CHECK(result.output_text == expected_text);
-    CHECK(result.n_eval == expected_count);
-    CHECK(result.hit_token_limit(p.n_predict) == (reason == DecodeTermination::TokenLimit));
-    CHECK(result.success == (reason != DecodeTermination::RewindFailure));
-    if (result.success) {
-        CHECK(history == script.cells);
-        CHECK(history.size() == 3 + static_cast<size_t>(expected_count));
-    }
+expected_count = 2;
+reason = DecodeTermination::EndOfGeneration;
+}
+SUBCASE("stop on matching draft commits stop and removes suffix") {
+    stops = {"B"};
+    expected_text = "A";
+    expected_count = 2;
+    reason = DecodeTermination::StopSequence;
+}
+SUBCASE("stop on rejected replacement at cap takes precedence") {
+    stops = {"X"};
+    expected_text = "AB";
+    reason = DecodeTermination::StopSequence;
+}
+SUBCASE("cancel during lead before drafting") {
+    p.on_token = [&](std::string_view) { cancel = true; };
+    expected_text = "A";
+    expected_count = 1;
+    reason = DecodeTermination::Cancelled;
+}
+SUBCASE("refused rewind after verify leaves state unusable") {
+    script.rewind = false;
+    expected_text = "AB";
+    expected_count = 2;
+    reason = DecodeTermination::RewindFailure;
+}
+InferenceResult result;
+const auto loop = decode_loop(p, result.output_text);
+InferenceWatchdog wd({0, 0, 0}, nullptr);
+finish_decode(loop, result, wd);
+CHECK(result.termination == reason);
+CHECK(result.output_text == expected_text);
+CHECK(result.n_eval == expected_count);
+CHECK(result.hit_token_limit(p.n_predict) == (reason == DecodeTermination::TokenLimit));
+CHECK(result.success == (reason != DecodeTermination::RewindFailure));
+if (result.success) {
+    CHECK(history == script.cells);
+    CHECK(history.size() == 3 + static_cast<size_t>(expected_count));
+}
 }
 
 TEST_CASE("failed generation invalidates Session state and fails run_inference (opt-in model)") {

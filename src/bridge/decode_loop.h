@@ -426,8 +426,8 @@ inline DecodeLoopResult decode_loop(const DecodeLoopParams& p, std::string& outp
                                 ? p.reasoning_close
                                 : (p.grammar ? detail::sample_with_grammar(p)
                                              : (p.greedy && p.argmax_gpu
-                                                 ? detail::sample_greedy_gpu(p)
-                                                 : llama_sampler_sample(p.sampler, p.ctx, -1)));
+                                                    ? detail::sample_greedy_gpu(p)
+                                                    : llama_sampler_sample(p.sampler, p.ctx, -1)));
         out.sample_ms += detail::since_ms(t_samp);
         if (force_close)
             llama_sampler_accept(p.sampler, token); // the chain saw every token

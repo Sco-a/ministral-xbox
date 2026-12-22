@@ -339,8 +339,6 @@ void App::OnLaunched(LaunchActivatedEventArgs const&) {
             ::xllama::start_native_capture(m_controller->Root());
         }
 
-
-
         // D1d (docs/gguf-gpu-decode.md): the same probe with the compositor's
         // D3D12 device alive — chat and the LAN API live in this process.
         std::wstring gpustep_inproc = flag_path_if_present(L"gpustep-inproc.flag");

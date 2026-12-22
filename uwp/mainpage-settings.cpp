@@ -233,8 +233,6 @@ winrt::fire_and_forget MainPageController::ShowSettings() {
     debugToggle.OffContent(winrt::box_value(L"Off"));
     debugToggle.IsOn(m_debug_dashboard);
 
-
-
     #ifndef XLLAMA_STORE_SKU
     const bool api_enabled = std::filesystem::exists(local_wpath(L"api.flag"));
     // The port the server binds (api-server.h), not the raw file text.

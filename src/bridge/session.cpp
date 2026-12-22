@@ -198,8 +198,7 @@ static_assert(kGgufNThreadsMax == GGML_MAX_N_THREADS,
 // context (ensure_ctx) and the memory dry run (estimate_session_memory) both
 // build them here, so the admission measures the context that will be made.
 llama_context_params make_context_params(int n_ctx, int n_threads, int n_batch, int n_ubatch,
-                                         int gpu_layers, bool kv_q8,
-                                         bool for_embedding) {
+                                         int gpu_layers, bool kv_q8, bool for_embedding) {
     llama_context_params cparams = llama_context_default_params();
     cparams.n_ctx = static_cast<uint32_t>(n_ctx);
     cparams.n_threads = n_threads;
@@ -370,13 +369,13 @@ class LlamaSession final : public Session {
 
     explicit LlamaSession(LlamaModelPtr model, LlamaAdapterLoraPtr adapter, float lora_scale,
                           int n_ctx, int n_threads, int n_batch, int n_ubatch, bool kv_q8,
-                          bool prefix_snapshots, int gpu_layers,
-                          std::string model_path, const llama_model_params& mparams,
+                          bool prefix_snapshots, int gpu_layers, std::string model_path,
+                          const llama_model_params& mparams,
                           const SessionMemory* admitted = nullptr)
         : m_model(std::move(model)), m_adapter(std::move(adapter)), m_lora_scale(lora_scale),
           m_n_ctx(n_ctx), m_n_threads(n_threads), m_n_batch(n_batch), m_n_ubatch(n_ubatch),
-          m_kv_q8(kv_q8), m_prefix_snapshots(prefix_snapshots),
-          m_gpu_layers(gpu_layers), m_model_path(std::move(model_path)), m_mparams(mparams) {
+          m_kv_q8(kv_q8), m_prefix_snapshots(prefix_snapshots), m_gpu_layers(gpu_layers),
+          m_model_path(std::move(model_path)), m_mparams(mparams) {
         if (admitted) {
             m_admitted_context_mb = admitted->host_context_mb;
             m_admitted_device_mb = admitted->device_mb;
@@ -425,9 +424,8 @@ class LlamaSession final : public Session {
         if (m_ctx)
             return true;
         {
-            llama_context_params cparams =
-                make_context_params(m_n_ctx, m_n_threads, m_n_batch, m_n_ubatch, m_gpu_layers,
-                                    m_kv_q8, for_embedding);
+            llama_context_params cparams = make_context_params(
+                m_n_ctx, m_n_threads, m_n_batch, m_n_ubatch, m_gpu_layers, m_kv_q8, for_embedding);
             if (for_embedding && !admit_new_context(cparams, err))
                 return false;
             m_ctx.reset(llama_init_from_model(m_model.get(), cparams));
@@ -1939,9 +1937,8 @@ std::optional<LlamaLoadPlan> plan_llama_load(const SessionParams& sp, std::strin
     if (plan.n_ctx < session_n_ctx(sp.n_ctx))
         log_output("[xllama] Session: n_ctx " + std::to_string(session_n_ctx(sp.n_ctx)) +
                    " capped at the model's trained context " + std::to_string(plan.n_ctx) + "\n");
-    plan.chat_cparams =
-        make_context_params(plan.n_ctx, plan.n_threads, sp.n_batch, sp.n_ubatch, plan.gpu_layers,
-                            sp.kv_q8, /*for_embedding=*/false);
+    plan.chat_cparams = make_context_params(plan.n_ctx, plan.n_threads, sp.n_batch, sp.n_ubatch,
+                                            plan.gpu_layers, sp.kv_q8, /*for_embedding=*/false);
     return plan;
 }
 
