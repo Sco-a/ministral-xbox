@@ -242,11 +242,7 @@ struct InferenceResult {
     /// GGUF layers actually placed on the d3d12 backend (0 = CPU run).
     int gpu_layers = 0;
 
-    /// Speculative drafts generated (0 when prompt_lookup is off).
-    int n_drafted = 0;
-
-    /// Speculative drafts accepted.
-    int n_spec_accepted = 0;
+    
 
     /// Generated text output.
     std::string output_text;

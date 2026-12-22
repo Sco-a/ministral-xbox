@@ -106,7 +106,6 @@ Configuration for creating a persistent session.
 | `lora_scale`       | 1.0f    | LoRA scale                                                       |
 | `kv_q8`            | false   | Quantize KV cache to q8_0                                        |
 | `dml_warmup`       | true    | Warm-up DML models at load time                                  |
-| `prompt_lookup`    | false   | Draft-free prompt-lookup speculative decoding                    |
 | `prefix_snapshots` | true    | Hybrid prefix snapshots; `false` or LocalState file `0` opts out |
 
 For GGUF catalogue entries, `resolve_session_params` joins the relative LoRA

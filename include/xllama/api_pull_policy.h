@@ -3,8 +3,6 @@
 
 #pragma once
 
-#include "xllama/withdrawn_models.h"
-
 #include <mutex>
 #include <string>
 #include <utility>
@@ -40,10 +38,6 @@ inline bool api_pull_model_allowed(const PullModelDescriptor& model) {
         model.source_url.rfind("https://", 0) != 0 || model.sha256_pins.empty())
         return false;
     if (model.kind != "gguf")
-        return false;
-    // Defence in depth: /api/pull reads the bundled list today; the same
-    // withdrawn list is dropped from LocalState overrides in LoadModelManifest.
-    if (model_id_is_withdrawn(model.name))
         return false;
     if (!model.role.empty() && model.role != "coding")
         return false;

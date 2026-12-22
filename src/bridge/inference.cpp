@@ -330,7 +330,7 @@ InferenceResult run_inference_llama(const InferenceParams& params) {
         // tokens per matmul. llama.cpp clamps it to n_batch when smaller.
         cparams.n_ubatch = 512;
     }
-    uint32_t outputs_max = gguf_gpu_outputs_max(false, params.prompt_lookup);
+    uint32_t outputs_max = gguf_gpu_outputs_max(false);
     if (params.dump_logits_stride > 0 && !params.dump_logits_path.empty()) {
         // A per-position dump asks for many logits rows per ubatch; the GPU
         // path's one-row reserve would make llama.cpp assert on the first one.
@@ -579,12 +579,8 @@ InferenceResult run_inference_llama(const InferenceParams& params) {
     dlp.on_token = params.on_token;
     dlp.echo_stdout = params.echo_stdout;
     dlp.decode_start = t_gen0;
-    dlp.prompt_lookup = params.prompt_lookup;
-    if (params.prompt_lookup)
-        dlp.spec_k = kGgufSpecDraftK; // one tiled-GEMM verify per weight read
     dlp.ignore_eog = params.ignore_eog;
-    // Prefill has finished. Lookup can append directly to the prompt buffer.
-    dlp.token_history = params.prompt_lookup ? &tokens : nullptr;
+    dlp.token_history = &tokens;
     dlp.watchdog = &wd;
     wd.enter_decode(params.n_predict);
     const DecodeLoopResult dlr = decode_loop(dlp, res.output_text);

@@ -198,7 +198,7 @@ static_assert(kGgufNThreadsMax == GGML_MAX_N_THREADS,
 // context (ensure_ctx) and the memory dry run (estimate_session_memory) both
 // build them here, so the admission measures the context that will be made.
 llama_context_params make_context_params(int n_ctx, int n_threads, int n_batch, int n_ubatch,
-                                         int gpu_layers, bool kv_q8, bool prompt_lookup,
+                                         int gpu_layers, bool kv_q8,
                                          bool for_embedding) {
     llama_context_params cparams = llama_context_default_params();
     cparams.n_ctx = static_cast<uint32_t>(n_ctx);
@@ -221,7 +221,7 @@ llama_context_params make_context_params(int n_ctx, int n_threads, int n_batch, 
     // no submit ever carries 128+ tokens with FA or 64+ without it.
     cparams.n_batch = static_cast<uint32_t>(cb.chunk);
     cparams.n_ubatch = static_cast<uint32_t>(cb.n_ubatch);
-    apply_gguf_gpu_context(gpu_layers, cparams, gguf_gpu_outputs_max(for_embedding, prompt_lookup));
+    apply_gguf_gpu_context(gpu_layers, cparams, gguf_gpu_outputs_max(for_embedding));
     if (for_embedding) {
         // Non-causal embedding graphs cannot split a sequence into physical
         // micro-batches (llama.cpp asserts instead of failing).
@@ -351,7 +351,6 @@ class LlamaSession final : public Session {
     std::string m_model_path;       // the .gguf the session loaded, for the memory dry run
     llama_model_params m_mparams;   // as loaded (GPU placement included)
     bool m_kv_q8 = false;           // #171: q8_0 KV + forced flash attention
-    bool m_prompt_lookup = false;   // #210: draft-free speculative decoding
     bool m_prefix_snapshots = true; // hybrid prefix snapshots; false = opt out
     int m_gpu_layers = 0;           // layers on the d3d12 backend (llama_gpu.h)
     // C4: the dry-run numbers already charged at load, logged when the lazy
@@ -371,12 +370,12 @@ class LlamaSession final : public Session {
 
     explicit LlamaSession(LlamaModelPtr model, LlamaAdapterLoraPtr adapter, float lora_scale,
                           int n_ctx, int n_threads, int n_batch, int n_ubatch, bool kv_q8,
-                          bool prompt_lookup, bool prefix_snapshots, int gpu_layers,
+                          bool prefix_snapshots, int gpu_layers,
                           std::string model_path, const llama_model_params& mparams,
                           const SessionMemory* admitted = nullptr)
         : m_model(std::move(model)), m_adapter(std::move(adapter)), m_lora_scale(lora_scale),
           m_n_ctx(n_ctx), m_n_threads(n_threads), m_n_batch(n_batch), m_n_ubatch(n_ubatch),
-          m_kv_q8(kv_q8), m_prompt_lookup(prompt_lookup), m_prefix_snapshots(prefix_snapshots),
+          m_kv_q8(kv_q8), m_prefix_snapshots(prefix_snapshots),
           m_gpu_layers(gpu_layers), m_model_path(std::move(model_path)), m_mparams(mparams) {
         if (admitted) {
             m_admitted_context_mb = admitted->host_context_mb;
@@ -428,7 +427,7 @@ class LlamaSession final : public Session {
         {
             llama_context_params cparams =
                 make_context_params(m_n_ctx, m_n_threads, m_n_batch, m_n_ubatch, m_gpu_layers,
-                                    m_kv_q8, m_prompt_lookup, for_embedding);
+                                    m_kv_q8, for_embedding);
             if (for_embedding && !admit_new_context(cparams, err))
                 return false;
             m_ctx.reset(llama_init_from_model(m_model.get(), cparams));
@@ -437,7 +436,7 @@ class LlamaSession final : public Session {
                            "to default cache types (#171)\n");
                 cparams =
                     make_context_params(m_n_ctx, m_n_threads, m_n_batch, m_n_ubatch, m_gpu_layers,
-                                        /*kv_q8=*/false, m_prompt_lookup, for_embedding);
+                                        /*kv_q8=*/false, for_embedding);
                 if (!admit_new_context(cparams, err))
                     return false;
                 m_ctx.reset(llama_init_from_model(m_model.get(), cparams));
@@ -1005,10 +1004,6 @@ class LlamaSession final : public Session {
         dlp.on_token = gp.on_token;
         dlp.on_accepted = [this](llama_token t) { m_kv_tokens.push_back(t); };
         dlp.decode_start = t_decode0;
-        // W2: seed + live history is m_kv_tokens (prefill already recorded above).
-        dlp.prompt_lookup = m_prompt_lookup;
-        if (m_prompt_lookup)
-            dlp.spec_k = kGgufSpecDraftK; // one tiled-GEMM verify per weight read
         dlp.token_history = &m_kv_tokens;
         dlp.watchdog = &wd;
         wd.enter_decode(n_predict_eff);
@@ -1946,7 +1941,7 @@ std::optional<LlamaLoadPlan> plan_llama_load(const SessionParams& sp, std::strin
                    " capped at the model's trained context " + std::to_string(plan.n_ctx) + "\n");
     plan.chat_cparams =
         make_context_params(plan.n_ctx, plan.n_threads, sp.n_batch, sp.n_ubatch, plan.gpu_layers,
-                            sp.kv_q8, sp.prompt_lookup, /*for_embedding=*/false);
+                            sp.kv_q8, /*for_embedding=*/false);
     return plan;
 }
 
@@ -2041,7 +2036,7 @@ std::unique_ptr<Session> create_llama(const SessionParams& sp, std::string* err)
     }
     auto session = std::make_unique<LlamaSession>(
         LlamaModelPtr(raw_model), std::move(adapter), sp.lora_scale, n_ctx, n_threads, sp.n_batch,
-        sp.n_ubatch, sp.kv_q8, sp.prompt_lookup, sp.prefix_snapshots, gpu_layers, abs_path, mparams,
+        sp.n_ubatch, sp.kv_q8, sp.prefix_snapshots, gpu_layers, abs_path, mparams,
         need ? &*need : nullptr);
 
     // P4: one decision, at load time. The LocalState flag and an explicit

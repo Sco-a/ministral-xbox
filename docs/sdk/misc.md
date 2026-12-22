@@ -40,17 +40,6 @@ std::string json_escape(const std::string& s);
 bool json_read_string(const std::string& s, size_t& pos, std::string& out);
 ```
 
-## Speculative Decoding (Phase 15 W2)
-
-```cpp
-inline constexpr int kSpecDraftKDefault = 2;
-inline constexpr int kSpecNgramDefault = 2;
-
-std::vector<int32_t> prompt_lookup_draft(const std::vector<int32_t>& history,
-                                         int n_gram = kSpecNgramDefault,
-                                         int k_max = kSpecDraftKDefault);
-```
-
 ## Preference Capture
 
 ```cpp

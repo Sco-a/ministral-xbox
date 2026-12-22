@@ -18,7 +18,6 @@
     #include "xllama/path_utils.h"
     #include "xllama/prefix_snapshot.h"
     #include "xllama/session_spec.h"
-    #include "xllama/withdrawn_models.h"
 
     #include "inference-bridge.h" // gguf_gpu_layers_knob
     #include "xllama/platform.h"
@@ -1078,7 +1077,6 @@ SessionParams CatalogueSessionParams(const std::string& model) {
         resolve_session_params(model, c, resolve_model_path(model), bridge::gguf_gpu_layers_knob(),
                                bridge::gguf_n_threads_knob());
     sp.prefix_snapshots = prefix_snapshots_enabled(bridge::hybrid_prefix_snapshots_knob());
-    sp.prompt_lookup = bridge::prompt_lookup_knob() != 0;
     sp.kv_q8 = bridge::kv_q8_knob() != 0;
     return sp;
 }
@@ -1141,15 +1139,6 @@ std::vector<ManifestEntry> LoadModelManifest(ManifestTrust* trust, bool include_
     (void)override_entries;
     override_entries.clear();
     #endif
-    if (!override_entries.empty()) {
-        for (const auto& e : override_entries) {
-            if (model_id_is_withdrawn(e.name)) {
-                log_output("[manifest] ignoring withdrawn id " + wstring_to_utf8(e.name) +
-                           " in LocalState override\n");
-            }
-        }
-        drop_withdrawn_entries(override_entries);
-    }
     if (!override_entries.empty()) {
         log_output("[manifest] merging LocalState\\manifest.json override (per-entry)\n");
         merge_manifest_entries(entries, std::move(override_entries));

@@ -9,7 +9,6 @@
 #include "xllama/inference_params.h"
 #include "xllama/inference_progress.h" // prefill/decode progress + stall watchdog
 #include "xllama/platform.h"           // log_output
-#include "xllama/speculative.h"        // prompt_lookup_draft (#210)
 
 #include <atomic>
 #include <chrono>
@@ -121,8 +120,7 @@ struct DecodeLoopParams {
     // every special token is dropped from the output.
     const std::unordered_set<llama_token>* preserved_tokens = nullptr;
     // A tool template's grammar (ADR 0005, sampler_chain.h); null = none. It
-    // turns speculative drafting off: drafts are accepted into samplers before
-    // a rejected tail is rolled back, and a grammar cannot rewind.
+    // disables drafting: a rejected tail is rolled back, and a grammar cannot rewind.
     llama_sampler* grammar = nullptr;
     // Greedy fast path: a backend GPU argmax (no grammar), or the sampler chain.
     bool greedy = false;
@@ -147,22 +145,6 @@ struct DecodeLoopParams {
 
     // Start of the decode phase, used to expose time-to-first-token.
     std::chrono::steady_clock::time_point decode_start{};
-
-    // Phase 15 W2 (#210): draft-free prompt-lookup speculative decoding.
-    // Default OFF. Requires token_history seeded with the prefill tokens.
-    // History ownership: when on_accepted is set it must update the same
-    // vector (Session: on_accepted pushes m_kv_tokens); when null the loop
-    // appends to token_history itself (CLI path).
-    bool prompt_lookup = false;
-    std::vector<llama_token>* token_history = nullptr;
-    int spec_n_gram = kSpecNgramDefault;
-    int spec_k = kSpecDraftKDefault;
-
-    // Bench only: keep decoding through end-of-generation so every run decodes
-    // exactly n_predict tokens. Two backends whose arithmetic differs (CPU q8
-    // activations vs d3d12 f32) reach EOG at different points, and a decode
-    // tok/s over a handful of tokens is noise (D2b). Default off.
-    bool ignore_eog = false;
 
     // Optional stall watchdog / decode-progress logger. Shared with prefill.
     InferenceWatchdog* watchdog = nullptr;
@@ -229,8 +211,7 @@ inline void finish_decode(const DecodeLoopResult& loop, InferenceResult& res,
             res.error_msg = "backend failure";
             break;
         case DecodeTermination::RewindFailure:
-            res.error_msg =
-                "speculative KV rewind unsupported (disable prompt lookup for this model)";
+            res.error_msg = "KV rewind unsupported for this model";
             break;
         default:
             break;
@@ -412,7 +393,6 @@ inline bool classic_step(const DecodeLoopParams& p, llama_token token, std::stri
 // counting version, which is why LlamaSession's figure moves by one token on a
 // stop-sequence finish.
 //
-// When prompt_lookup is on, the lead token is always committed with the same
 // classic path as non-spec (so greedy output matches). Drafts are then verified
 // with a multi-token batch of *only* the draft tokens (W2.2). Rejected tails
 // use llama_memory_seq_rm; a refused rewind ends generation (W2.3).
@@ -429,8 +409,6 @@ inline DecodeLoopResult decode_loop(const DecodeLoopParams& p, std::string& outp
                                p.reasoning_close >= 0 && p.grammar == nullptr;
     bool in_reasoning = reasoning_cap && p.reasoning_open_prefilled;
     int reasoning_tokens = 0;
-    const bool spec_enabled = p.prompt_lookup && p.token_history != nullptr && p.spec_k > 0 &&
-                              p.grammar == nullptr && !reasoning_cap;
 
     auto interrupted = [&]() {
         if ((p.abort_flag && p.abort_flag->load()) || (p.watchdog && p.watchdog->aborted())) {
@@ -448,19 +426,19 @@ inline DecodeLoopResult decode_loop(const DecodeLoopParams& p, std::string& outp
                                 ? p.reasoning_close
                                 : (p.grammar ? detail::sample_with_grammar(p)
                                              : (p.greedy && p.argmax_gpu
-                                                    ? detail::sample_greedy_gpu(p)
-                                                    : llama_sampler_sample(p.sampler, p.ctx, -1)));
+                                                 ? detail::sample_greedy_gpu(p)
+                                                 : llama_sampler_sample(p.sampler, p.ctx, -1)));
         out.sample_ms += detail::since_ms(t_samp);
         if (force_close)
             llama_sampler_accept(p.sampler, token); // the chain saw every token
         if (detail::stops_at_eog(p, token)) {
             out.termination = DecodeTermination::EndOfGeneration;
-            log_output("[xllama] EOG after " + std::to_string(out.n_generated) + " tokens\n");
+            log_output("[xllama] EOG after " + std::to_string(out.n_generated) + " tokens
+");
             break;
         }
 
-        // Always commit the sampled token via the classic path first. Spec never
-        // changes this step — that is what keeps greedy text identical.
+        // Always commit the sampled token via the classic path.
         {
             if (out.n_generated == 0 && out.first_token_ms == 0.0 &&
                 p.decode_start != std::chrono::steady_clock::time_point{}) {
@@ -488,139 +466,8 @@ inline DecodeLoopResult decode_loop(const DecodeLoopParams& p, std::string& outp
         if (out.n_generated >= p.n_predict)
             break;
 
-        if (!spec_enabled)
-            continue;
         if (interrupted())
             break;
-
-        // Read the accepted history in place. The small returned draft owns its
-        // tokens, so subsequent accepts may safely reallocate the history.
-        const int room =
-            std::min(p.n_predict - out.n_generated, static_cast<int>(llama_n_batch(p.ctx)));
-        const auto feed =
-            prompt_lookup_draft(*p.token_history, p.spec_n_gram, std::min(p.spec_k, room));
-        if (feed.empty())
-            continue;
-
-        const int n_feed = static_cast<int>(feed.size());
-        out.n_drafted += n_feed;
-
-        // Verify draft[0] against the logits we already have after the lead
-        // (same sample classic would take next). If it disagrees, that sample
-        // *is* the true next token — classic_step it and skip the batch.
-        const llama_token first = llama_sampler_sample(p.sampler, p.ctx, -1);
-        if (detail::stops_at_eog(p, first)) {
-            out.termination = DecodeTermination::EndOfGeneration;
-            log_output("[xllama] EOG after " + std::to_string(out.n_generated) +
-                       " tokens (pre-draft)\n");
-            break;
-        }
-        if (first != feed.front()) {
-            if (!detail::classic_step(p, first, output_text, out))
-                break;
-            continue;
-        }
-
-        // first == draft[0]: at least one draft token is free. Batch-decode all
-        // drafts; logits[i] predict the token after draft[i].
-        llama_memory_t mem = llama_get_memory(p.ctx);
-        const llama_pos pos_before = llama_memory_seq_pos_max(mem, 0);
-
-        const auto t_verify = std::chrono::steady_clock::now();
-        if (const int rc = detail::decode_verify_batch(p.ctx, feed)) {
-            out.decode_ms += detail::since_ms(t_verify);
-            // Abort and fatal errors can leave processed ubatches resident.
-            // Do not sample or retry from this context.
-            out.fail_decode(rc);
-            break;
-        }
-        out.decode_ms += detail::since_ms(t_verify);
-
-        auto fail_rewind = [&]() {
-            log_output("[xllama] speculative: seq_rm refused — aborting generation "
-                       "(hybrid/SWA caches cannot tail-rewind; disable prompt_lookup "
-                       "for this model)\n");
-            out.termination = DecodeTermination::RewindFailure;
-        };
-
-        if (interrupted()) {
-            if (!detail::trim_verify_tail(mem, pos_before, 0, n_feed))
-                fail_rewind();
-            break;
-        }
-
-        // Commit draft[0] (already verified equal to |first|).
-        int n_keep = 0;
-        auto commit_draft = [&](llama_token tok) -> bool {
-            // returns false → stop outer loop
-            if (detail::stops_at_eog(p, tok)) {
-                out.termination = DecodeTermination::EndOfGeneration;
-                log_output("[xllama] EOG after " + std::to_string(out.n_generated) +
-                           " tokens (spec)\n");
-                return false;
-            }
-            const bool stopped = detail::emit_token(p, tok, output_text);
-            detail::accept_token(p, tok); // verified cells already contain this token
-            ++n_keep;
-            ++out.n_generated;
-            if (stopped) {
-                out.termination = DecodeTermination::StopSequence;
-                return false;
-            }
-            return true;
-        };
-
-        ++out.n_accepted;
-        if (!commit_draft(first)) {
-            if (!detail::trim_verify_tail(mem, pos_before, n_keep, n_feed))
-                fail_rewind();
-            break;
-        }
-
-        bool stop_all = false;
-        for (size_t i = 1; i < feed.size(); ++i) {
-            if (interrupted()) {
-                if (!detail::trim_verify_tail(mem, pos_before, n_keep, n_feed))
-                    fail_rewind();
-                stop_all = true;
-                break;
-            }
-            // Logits after feed[i-1] (batch index i-1) predict feed[i].
-            const llama_token cand =
-                llama_sampler_sample(p.sampler, p.ctx, static_cast<int32_t>(i - 1));
-            const llama_token drafted = feed[i];
-            if (cand == drafted) {
-                ++out.n_accepted;
-                if (!commit_draft(cand)) {
-                    if (!detail::trim_verify_tail(mem, pos_before, n_keep, n_feed))
-                        fail_rewind();
-                    stop_all = true;
-                    break;
-                }
-                continue;
-            }
-            // Reject: keep accepted drafts, drop the rest, commit |cand|.
-            if (!detail::trim_verify_tail(mem, pos_before, n_keep, n_feed)) {
-                fail_rewind();
-                stop_all = true;
-                break;
-            }
-            if (detail::stops_at_eog(p, cand)) {
-                out.termination = DecodeTermination::EndOfGeneration;
-                log_output("[xllama] EOG after " + std::to_string(out.n_generated) +
-                           " tokens (spec reject)\n");
-                stop_all = true;
-                break;
-            }
-            stop_all = !detail::classic_step(p, cand, output_text, out);
-            break;
-        }
-
-        if (stop_all)
-            break;
-        if (p.watchdog)
-            p.watchdog->on_decode_token(out.n_generated);
-        // All drafts accepted: logits after the last draft are ready for -1.
     }
     return out;
 }

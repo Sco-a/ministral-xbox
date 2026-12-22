@@ -104,7 +104,6 @@ Key test files:
 
 - `tests/test_routing_policy.cpp` — routing policy, token estimation, KV reuse gates
 - `tests/test_sampling.cpp` — sampling config agreement between surfaces
-- `tests/test_speculative.cpp` — prompt-lookup speculative decoding
 
 ## Model Support
 

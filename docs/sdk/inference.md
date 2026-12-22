@@ -28,7 +28,6 @@ Configuration for a single inference call. Used by the CLI, benchmarks, and `run
 | `chat_template`       | false      | Wrap prompt with chat template                                    |
 | `lora_path`           | ""         | GGUF LoRA adapter path                                            |
 | `lora_scale`          | 1.0f       | LoRA scale                                                        |
-| `prompt_lookup`       | false      | Draft-free prompt-lookup speculative decoding                     |
 | `on_status`           | —          | Callback for status changes                                       |
 | `on_token`            | —          | Callback per generated token                                      |
 | `echo_stdout`         | false      | Stream to stdout (interactive CLI)                                |
@@ -58,8 +57,6 @@ Result of an inference call.
 | `peak_ws_mb`       | size_t      | Peak working set (MiB)                      |
 | `gpu_mem_mb`       | size_t      | Per-process GPU memory (CurrentUsage)       |
 | `gpu_budget_mb`    | size_t      | OS-granted GPU budget                       |
-| `n_drafted`        | int         | Speculative drafts (0 if prompt_lookup off) |
-| `n_spec_accepted`  | int         | Speculative accepted                        |
 | `output_text`      | std::string | Generated text                              |
 | `error_msg`        | std::string | Error description on failure                |
 | `stalled`          | bool        | Stall watchdog ended the run                |
@@ -88,6 +85,6 @@ void write_bench_csv(const InferenceParams& params, const InferenceResult& res,
 
 ## GGUF decode outcomes
 
-At llama.cpp pin `d8123504`, `llama_decode` returns 1 when there is no KV slot, 2 on backend abort, -1 on an invalid batch, and less than -1 on a fatal backend error. Abort and fatal errors can leave processed ubatches resident. Both `Session::generate` and `run_inference` report a nonzero return as `success == false`, preserve the raw value in `decode_rc`, and set `termination` and `error_msg`. A failed speculative verification is terminal. A resident session drops its sampler, KV cells, token bookkeeping and prefix snapshots and advances its KV epoch. Retry with the full prompt.
+At llama.cpp pin `d8123504`, `llama_decode` returns 1 when there is no KV slot, 2 on backend abort, -1 on an invalid batch, and less than -1 on a fatal backend error. Abort and fatal errors can leave processed ubatches resident. Both `Session::generate` and `run_inference` report a nonzero return as `success == false`, preserve the raw value in `decode_rc`, and set `termination` and `error_msg`. A resident session drops its sampler, KV cells, token bookkeeping and prefix snapshots and advances its KV epoch. Retry with the full prompt.
 
 On generation, `n_eval` counts sampled output tokens, including an emitted piece whose subsequent KV write failed. History advances only after a successful write. A textual stop retains its final token in the KV for continuation and strips the marker from the returned text. EOG consumes no output token. The effective token limit, EOG, textual stop and a caller cancellation observed between steps are distinct outcomes. A caller receiving a cancelled generation can display the partial reply and must send the full prompt to resume. A stall fails the run. A partial result on error retains text already generated.

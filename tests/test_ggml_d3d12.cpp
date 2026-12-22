@@ -357,29 +357,26 @@ TEST_CASE("ggml_d3d12: GPU-layer request maps to llama params") {
     llama_context_params cp = llama_context_default_params();
     const bool kqv_default = cp.offload_kqv;
     REQUIRE(cp.flash_attn_type == LLAMA_FLASH_ATTN_TYPE_AUTO);
-    apply_gguf_gpu_context(0, cp, gguf_gpu_outputs_max(false, false));
+    apply_gguf_gpu_context(0, cp, gguf_gpu_outputs_max(false));
     CHECK(cp.offload_kqv == kqv_default);
     CHECK(cp.flash_attn_type == LLAMA_FLASH_ATTN_TYPE_AUTO);
     const uint32_t outputs_default = cp.n_outputs_max;
-    apply_gguf_gpu_context(0, cp, gguf_gpu_outputs_max(false, false));
+    apply_gguf_gpu_context(0, cp, gguf_gpu_outputs_max(false));
     CHECK(cp.n_outputs_max == outputs_default);
-    apply_gguf_gpu_context(28, cp, gguf_gpu_outputs_max(false, false));
+    apply_gguf_gpu_context(28, cp, gguf_gpu_outputs_max(false));
     CHECK_FALSE(cp.offload_kqv);   // KV and attention stay on the CPU
     CHECK(cp.n_outputs_max == 1u); // compute reserve sized for one logits row (#309)
     // Same attention as the CPU-only path, where AUTO resolves to enabled.
     CHECK(cp.flash_attn_type == LLAMA_FLASH_ATTN_TYPE_ENABLED);
     llama_context_params no_fa = llama_context_default_params();
     no_fa.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_DISABLED;
-    apply_gguf_gpu_context(28, no_fa, gguf_gpu_outputs_max(false, false));
+    apply_gguf_gpu_context(28, no_fa, gguf_gpu_outputs_max(false));
     CHECK(no_fa.flash_attn_type == LLAMA_FLASH_ATTN_TYPE_DISABLED); // a caller's choice stands
 
-    // llama.cpp asserts when a batch asks for more outputs than n_outputs_max,
-    // so the cap follows what the context will request: a prompt-lookup verify
-    // batch reads 1 + draft rows, an embedding context every token.
-    CHECK(gguf_gpu_outputs_max(false, true) == 1u + kGgufSpecDraftK);
-    CHECK(gguf_gpu_outputs_max(true, false) == 0u);
+    CHECK(gguf_gpu_outputs_max(false) == 1u);
+    CHECK(gguf_gpu_outputs_max(true) == 0u);
     llama_context_params emb = llama_context_default_params();
-    apply_gguf_gpu_context(28, emb, gguf_gpu_outputs_max(true, true));
+    apply_gguf_gpu_context(28, emb, gguf_gpu_outputs_max(true));
     CHECK(emb.n_outputs_max == outputs_default); // left to llama.cpp
 
 #if !defined(_WIN32)
@@ -643,7 +640,7 @@ TEST_CASE("llama_gpu: GPU-path context accepts a prompt-lookup verify batch (opt
     REQUIRE(model);
     llama_context_params cp = llama_context_default_params();
     cp.n_ctx = 512;
-    apply_gguf_gpu_context(1, cp, gguf_gpu_outputs_max(false, true));
+    apply_gguf_gpu_context(1, cp, gguf_gpu_outputs_max(false));
     llama_context* ctx = llama_init_from_model(model, cp);
     REQUIRE(ctx);
     const llama_vocab* vocab = llama_model_get_vocab(model);
@@ -651,7 +648,7 @@ TEST_CASE("llama_gpu: GPU-path context accepts a prompt-lookup verify batch (opt
     const int n = llama_tokenize(vocab, "The quick brown fox", 19, toks.data(), 16, true, false);
     REQUIRE(n > 0);
     CHECK(llama_decode(ctx, llama_batch_get_one(toks.data(), n)) == 0);
-    const int n_verify = 1 + kSpecDraftKDefault;
+    const int n_verify = 1;
     llama_batch b = llama_batch_init(n_verify, 0, 1);
     for (int i = 0; i < n_verify; ++i) {
         b.token[i] = toks[static_cast<std::size_t>(i % n)];

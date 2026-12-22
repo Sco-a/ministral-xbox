@@ -63,7 +63,6 @@ Header modules (`include/xllama/`), all WinRT-free so they are host-testable:
 | `routing_policy.h`                 | `decide_routing`, `gpu_ready_for_routing`, `kv_reuse_supported_for_model`, prompt budget                                                                                                              |
 | `embedding.h`                      | Embedding params/results, pooling-aware trim, normalization and float32 base64                                                                                                                        |
 | `api_pull_policy.h`                | Trusted catalogue pull admission and API-only pull gate                                                                                                                                               |
-| `withdrawn_models.h`               | Catalogue ids that must not be downloadable; the manifest loader and `api_pull_model_allowed` drop them                                                                                               |
 | `model_write.h`                    | Shared atomic RAII writer permit; guarded marker publication and stale-base cleanup                                                                                                                   |
 | `model_provision.h`                | `dir_satisfies_expected_files`, `normalize_model_path`                                                                                                                                                |
 | `model_file_plan.h`                | Per-file catalogue pin check; `files[].role`; `weight_pins_verified`; `gpu_tree_ready_for_routing`                                                                                                    |
@@ -91,7 +90,6 @@ Header modules (`include/xllama/`), all WinRT-free so they are host-testable:
 | `ramceil.h`                        | `probe_ram_ceiling` — heap ceiling probe (commits in steps, records platform counters)                                                                                                                |
 | `diskbw.h`                         | `measure_diskbw` — NVMe/disk bandwidth probe (sequential + random patterns)                                                                                                                           |
 | `d3d12_dyn.h`                      | Dynamic d3d12.dll entry-point resolve (PE hygiene for AppContainer)                                                                                                                                   |
-| `speculative.h`                    | `prompt_lookup_draft` — Phase 15 W2 draft-free prompt lookup (pure, host-testable)                                                                                                                    |
 | `prefix_snapshot.h`                | `plan_prefix_snapshot` — hybrid-cache prefix restore (longest shared checkpoint, #601) vs #170a rewind vs full prefill; checkpoint grid and budget (pure, host-testable)                              |
 | `gpubw.h`                          | Phase 15 W3: GPU STREAM probe helpers + kill gate (#211)                                                                                                                                              |
 | `gpugemv.h`                        | Phase 15 H6.1–H6.3: Q4_K GEMV density probe, naive/wave32/rows/dot4 kernels (#228)                                                                                                                    |
@@ -905,7 +903,6 @@ The following are **not** implemented and must not be half-added:
 | Chat instruct (all catalogue text models)        | **In scope**    | One `ChatFormat` + `Session::generate`                                                                                                                            |
 | Coding **chat** (`role: coding`, larger `n_ctx`) | **In scope**    | Same path; catalogue policy only                                                                                                                                  |
 | Thinking models (basename `thinking`)            | **In scope**    | ChatML; `strip_thinking_content` → `postprocess_output` drops `<think>…</think>` for display/persist (KV still saw full stream). Catalogue: `lfm25-1.2b-thinking` |
-| Prompt-lookup speculative (#210, k=2)            | **In (opt-in)** | Same `decode_loop` / `Session`; **default OFF** after console M3 1.04× FAIL gate. Not a second backend. Campaign: [phase15-re-opt.md](phase15-re-opt.md)          |
 | FIM / fill-in-middle / IDE completion            | **Out**         | Second prompt surface (`render_fim` + completions route); not wired                                                                                               |
 | Tool-calling / agent loops                       | **Out**         | Schema + multi-step orchestration above `Session`                                                                                                                 |
 
@@ -976,7 +973,7 @@ One doctest binary, `xllama-tests`, built from `tests/test_*.cpp`. CI does not p
 | `test_debug_dashboard.cpp`         | `debug_dashboard.h`                                                                                                                                   |
 | `test_api_config.cpp`              | LAN API config validation (`uwp/api-server.h`)                                                                                                        |
 | `test_api_policy.cpp`              | `api_policy.h` numeric admission (F01)                                                                                                                |
-| `test_api_pull.cpp`                | `api_pull_policy.h`, `withdrawn_models.h`                                                                                                             |
+| `test_api_pull.cpp`                | `api_pull_policy.h`                                                                                                                                   |
 | `test_app_settings.cpp`            | `app_settings.h` — settings.json parse/format, per-field fallback, legacy file, round trip                                                            |
 | `test_autopilot.cpp`               | `autopilot.h`                                                                                                                                         |
 | `test_bench.cpp`                   | bench CSV (`inference.h`), `platform.h`, `benchmark_identity.h`                                                                                       |
@@ -987,7 +984,7 @@ One doctest binary, `xllama-tests`, built from `tests/test_*.cpp`. CI does not p
 | `test_main.cpp`                    | doctest entry point; stall watchdog off unless `XLLAMA_INFER_STALL_TIMEOUT_S` is exported                                                             |
 | `test_cli.cpp`                     | `cli.h`                                                                                                                                               |
 | `test_decode_loop.cpp`             | `decode_loop.h` via `run_inference` (opt-in model)                                                                                                    |
-| `test_decode_faults.cpp`           | GGUF decode outcomes, speculative KV alignment, and model-backed Session recovery under injected backend faults                                       |
+| `test_decode_faults.cpp`           | GGUF decode outcomes and model-backed Session recovery under injected backend faults                                                                   |
 | `test_inference_progress.cpp`      | `inference_progress.h` cadence, stall policy, watchdog                                                                                                |
 | `test_local_knob.cpp`              | `local_knob.h` LocalState file read/write, CRLF/trim normalisation, strict integer knobs                                                              |
 | `test_diskbw.cpp`                  | `diskbw.h`                                                                                                                                            |
@@ -1001,7 +998,7 @@ One doctest binary, `xllama-tests`, built from `tests/test_*.cpp`. CI does not p
 | `test_kv_store.cpp`                | `kv_store.h`                                                                                                                                          |
 | `test_logit_parity.cpp`            | `logit_dump.h` (opt-in model)                                                                                                                         |
 | `test_tensor_capture.cpp`          | `tensor_capture.h`                                                                                                                                    |
-| `test_manifest_merge.cpp`          | `manifest_merge.h`, `withdrawn_models.h`                                                                                                              |
+| `test_manifest_merge.cpp`          | `manifest_merge.h`                                                                                                                                    |
 | `test_membw.cpp`                   | `membw.h`                                                                                                                                             |
 | `test_context_admission.cpp`       | Public GGUF session, failed quantized context, default-KV admission under pressure and retry after relief (pinned CPU fixture)                        |
 | `test_memory_admission.cpp`        | `memory_admission.h` (host limit, GPU budget, refusal prefix); `Session::estimate_memory` opt-in in `test_session.cpp`                                |
@@ -1024,7 +1021,6 @@ One doctest binary, `xllama-tests`, built from `tests/test_*.cpp`. CI does not p
 | `test_sdk_consumer.cpp`            | Linux CMake consumer compile, link and upstream header visibility                                                                                     |
 | `test_session.cpp`                 | `session.h`, `session_hub.h`                                                                                                                          |
 | `test_session_spec.cpp`            | `session_spec.h`, hub reuse rule                                                                                                                      |
-| `test_speculative.cpp`             | `speculative.h`                                                                                                                                       |
 | `test_sse.cpp`                     | `sse.h` framing and UTF-8 boundaries                                                                                                                  |
 | `test_stability_attribution.cpp`   | `stability_attribution.h`                                                                                                                             |
 | `test_stop_filter.cpp`             | `stop_sequence_filter.h` parity with `apply_stop_sequences`                                                                                           |
@@ -1159,7 +1155,6 @@ write's `on_done` so the two do not contend for the single gate.
 | `--batch <N>`                  | Logical prefill batch (`n_batch`)                                    |
 | `--ubatch <N>`                 | Physical prefill chunk (`n_ubatch`)                                  |
 | `--kv-q8`                      | q8_0 KV cache + flash attention                                      |
-| `--prompt-lookup`              | Draft-free speculative decoding (GGUF)                               |
 | `--gpu-layers <n>`             | GGUF layers on the d3d12 backend (no D3D12 on Linux → CPU)           |
 | `--lora <path>`                | GGUF LoRA adapter                                                    |
 | `--lora-scale <f>`             | LoRA scale                                                           |

@@ -256,7 +256,6 @@ Load-bearing headers agents usually touch:
 | `thinking_split.h`                   | `reasoning` vs content, batch and streamed                                                   |
 | `reasoning_control.h`                | `decide_reasoning`: per-request reasoning on or off where the template allows it             |
 | `api_pull_policy.h`                  | Trusted catalogue pulls and API pull admission                                               |
-| `withdrawn_models.h`                 | Catalogue ids that must not be downloadable                                                  |
 | `model_write.h`                      | Shared writer ownership before model mutation                                                |
 | `api_policy.h`                       | Classifies a tool proposal (no executor); `response_format`, numeric and `num_ctx` checks    |
 | `app_settings.h`                     | settings.json model: parse, format, ranges the dialog uses                                   |
