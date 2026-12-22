@@ -23,8 +23,6 @@
     #include "xllama/chat_prompt.h"
     #include "xllama/compute_admission.h"
     #include "xllama/debug_dashboard.h"
-    #include "xllama/diffusion/request.h"
-    #include "xllama/diffusion/residency.h"
     #include "xllama/kv_store.h"
     #include "xllama/local_knob.h"
     #include "xllama/model_file_plan.h"

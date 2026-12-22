@@ -333,6 +333,8 @@ def main() -> int:
         "measure-diffusion-coexistence.sh",
         "console_taesd_result.py",
         "zenodo-deposit.py",
+        "check-sdk-embedding-receipt.py",
+        "merge_onnx_external_data.py",
     }
     missing = [s for s in missing if s not in exempt_missing]
     if missing:

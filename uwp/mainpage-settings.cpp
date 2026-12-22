@@ -89,21 +89,12 @@ winrt::fire_and_forget MainPageController::ShowSettings() {
     std::vector<std::wstring> model_lora_status; // read-only adapter status per entry
     int model_sel = 0;
     for (auto const& e : manifest) {
-        if (e.kind == L"diffusion")
-            continue; // image models belong to the Image dialog, not the chat picker
-        if (::xllama::role_is_embedding(::xllama::wstring_to_utf8(e.role)))
-            continue; // embedding models are LAN-API only; not for chat
         modelBox.Items().Append(winrt::box_value(winrt::hstring(e.display)));
         if (m_model_filename == e.name)
             model_sel = (int)model_keys.size();
         model_keys.push_back(e.name);
         model_is_gguf.push_back(e.kind == L"gguf");
-        if (e.lora.empty()) {
-            model_lora_status.push_back(L"Runtime LoRA: none");
-        } else {
-            model_lora_status.push_back(L"Runtime LoRA: " + e.lora + L" (scale " +
-                                        std::to_wstring(e.lora_scale) + L")");
-        }
+        model_lora_status.push_back(L"Runtime LoRA: none");
     }
     if (!m_model_filename.empty() && !::xllama::FindManifestEntry(manifest, m_model_filename)) {
         modelBox.Items().Append(winrt::box_value(winrt::hstring(m_model_filename + L" (custom)")));
@@ -117,8 +108,7 @@ winrt::fire_and_forget MainPageController::ShowSettings() {
     winrt::Windows::UI::Xaml::Controls::TextBlock loraStatus;
     loraStatus.TextWrapping(TextWrapping::Wrap);
     loraStatus.Opacity(0.7);
-    if (model_sel >= 0 && model_sel < static_cast<int>(model_lora_status.size()))
-        loraStatus.Text(model_lora_status[static_cast<size_t>(model_sel)]);
+    loraStatus.Text(L"Runtime LoRA: not supported");
 
     // --- System prompt TextBox ---
     winrt::Windows::UI::Xaml::Controls::TextBox sysPromptBox;
@@ -243,15 +233,7 @@ winrt::fire_and_forget MainPageController::ShowSettings() {
     debugToggle.OffContent(winrt::box_value(L"Off"));
     debugToggle.IsOn(m_debug_dashboard);
 
-    // --- EP routing ComboBox (experimental; needs the DML fp16 model on device) ---
-    winrt::Windows::UI::Xaml::Controls::ComboBox routingBox;
-    routingBox.Header(winrt::box_value(L"EP routing (per conversation)"));
-    routingBox.FontSize(16);
-    routingBox.HorizontalAlignment(HorizontalAlignment::Stretch);
-    routingBox.Items().Append(winrt::box_value(L"CPU only (default)"));
-    routingBox.Items().Append(winrt::box_value(L"GPU only (DML)"));
-    routingBox.Items().Append(winrt::box_value(L"Auto (long prompts → GPU)"));
-    routingBox.SelectedIndex(m_routing >= 0 && m_routing <= 2 ? m_routing : 0);
+
 
     #ifndef XLLAMA_STORE_SKU
     const bool api_enabled = std::filesystem::exists(local_wpath(L"api.flag"));
@@ -345,7 +327,6 @@ winrt::fire_and_forget MainPageController::ShowSettings() {
     panel.Children().Append(nPredSlider);
     panel.Children().Append(kvToggle);
     panel.Children().Append(debugToggle);
-    panel.Children().Append(routingBox);
     #ifndef XLLAMA_STORE_SKU
     panel.Children().Append(apiToggle);
     panel.Children().Append(apiPortBox);

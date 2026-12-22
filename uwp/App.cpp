@@ -339,37 +339,7 @@ void App::OnLaunched(LaunchActivatedEventArgs const&) {
             ::xllama::start_native_capture(m_controller->Root());
         }
 
-        // §7 experiment: the 887A0036 device conflict was measured with ORT
-        // GenAI's Agility-factory device; diffuse.cpp uses plain ORT DML, whose
-        // device may coexist with the compositor device the line above just
-        // created. diffuse-inproc.flag runs the diffusion pipeline on a
-        // background MTA thread INSIDE the XAML process to test exactly that.
-        // Consumed before the run, same semantics as the headless flags.
-        // Store SKU: research flags omitted (docs/release-readiness.md).
-        std::wstring inproc = flag_path_if_present(L"diffuse-inproc.flag");
-        if (!inproc.empty()) {
-            _wremove(inproc.c_str());
-            auto compute_permit = ::xllama::try_acquire_compute_job();
-            if (!compute_permit) {
-                log_write("[xllama] diffuse-inproc skipped: another compute job is active\n");
-            } else {
-                log_write("[xllama] diffuse-inproc.flag detected -> in-process diffusion "
-                          "(compositor alive)\n");
-                std::thread([permit = std::move(compute_permit)] {
-                    (void)permit;
-                    winrt::init_apartment(); // MTA: run_diffuse uses ApplicationData
-                    // Same residency rule as the Image dialog and the API (#548).
-                    if (::xllama::diffusion::make_room_for_diffusion(
-                            ::xllama::session_hub(), ::xllama::working_set_mb(),
-                            ::xllama::app_memory_limit_mb()))
-                        log_write("[xllama] diffuse-inproc: released the resident chat model\n");
-                    ::xllama::bridge::run_diffuse();
-                    ::xllama::log_output(
-                        "[xllama] diffuse-inproc: run returned (result/error above; "
-                        "XAML window still up)\n");
-                }).detach();
-            }
-        }
+
 
         // D1d (docs/gguf-gpu-decode.md): the same probe with the compositor's
         // D3D12 device alive — chat and the LAN API live in this process.
@@ -541,14 +511,6 @@ int __stdcall wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // SKU — retail builds always take the interactive XAML path.
         // Consume the flag BEFORE the run:
         // a later start without the flag goes back to interactive.
-        std::wstring diffuse_flag = flag_path_if_present(L"diffuse.flag");
-        if (!diffuse_flag.empty()) {
-            _wremove(diffuse_flag.c_str());
-            ::xllama::log_output("[xllama] diffuse.flag detected -> headless diffusion mode\n");
-            winrt::Windows::ApplicationModel::Core::CoreApplication::Run(winrt::make<HeadlessView>(
-                +[] { (void)::xllama::bridge::run_diffuse(); }, "diffuse"));
-            return 0; // not reached: CoreApplication::Exit terminates the process
-        }
         std::wstring bench_flag = flag_path_if_present(L"bench.flag");
         if (!bench_flag.empty()) {
             _wremove(bench_flag.c_str());

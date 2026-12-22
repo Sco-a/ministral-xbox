@@ -90,7 +90,6 @@ add_library(xllama STATIC
     src/bridge/inference.cpp
     src/bridge/session.cpp
     src/bridge/prefix_snapshot.cpp
-    src/bridge/embedding.cpp
     src/bridge/kv_store.cpp
     src/bridge/bench.cpp
     src/bridge/platform.cpp
@@ -107,7 +106,6 @@ add_library(xllama STATIC
     src/bridge/reasoning_control.cpp
     src/bridge/thinking_split.cpp
     src/bridge/tool_budget.cpp
-    src/bridge/moe_streaming.cpp
     src/bridge/http_framing.cpp
     src/bridge/sse.cpp
     src/bridge/stop_sequence_filter.cpp

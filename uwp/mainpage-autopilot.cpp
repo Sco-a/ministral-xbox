@@ -62,12 +62,10 @@ bool MainPageController::ApParseScript(const std::string& json_utf8, std::vector
                 break;
             }
         }
-        // Same contract as the Image dialog and the LAN API; clamped before any
-        // double->int conversion (xllama/diffusion/request.h).
-        a.steps = ::xllama::diffusion::interactive_steps(
-            obj.GetNamedNumber(L"steps", ::xllama::diffusion::kDefaultSteps));
-        a.seed = ::xllama::diffusion::request_seed(
-            obj.GetNamedNumber(L"seed", ::xllama::diffusion::kDefaultSeed));
+        // Note: the steps/seed parameters are accepted for compatibility but ignored
+        // since image generation has been removed (Ministral-only product).
+        obj.GetNamedNumber(L"steps", 1);
+        obj.GetNamedNumber(L"seed", 42);
         a.has_enabled = obj.HasKey(L"enabled");
         a.has_text = obj.HasKey(L"text");
         a.enabled = obj.GetNamedBoolean(L"enabled", false);
@@ -355,11 +353,6 @@ void MainPageController::ApRun(std::vector<ApAction> actions, std::chrono::secon
                 m_kv_reuse = on;
                 SaveSettings();
             });
-        } else if (a.op == "set_taesd") {
-            // No diffusion backend in this fork: fail fast instead of
-            // persisting a knob nothing reads.
-            throw std::runtime_error("action " + std::to_string(i) +
-                                     " set_taesd: not available in this build");
         } else if (a.op == "set_system_prompt") {
             ApDispatchSync([this, text = ::xllama::wstring_to_utf8(a.arg)]() {
                 m_system_prompt = text;
@@ -391,11 +384,6 @@ void MainPageController::ApRun(std::vector<ApAction> actions, std::chrono::secon
             }
             if (idle_streak < kIdlePolls)
                 throw std::runtime_error("action " + std::to_string(i) + " wait_idle: timeout");
-        } else if (a.op == "generate_image") {
-            // No diffusion backend in this fork: fail fast instead of
-            // writing knobs and dispatching into the stub.
-            throw std::runtime_error("action " + std::to_string(i) +
-                                     " generate_image: not available in this build");
         } else if (a.op == "gpu_selftest" || a.op == "dump_logits") {
             if (!not_running())
                 throw std::runtime_error("action " + std::to_string(i) + " " + a.op + ": busy");

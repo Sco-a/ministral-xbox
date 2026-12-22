@@ -33,8 +33,6 @@
     #include "xllama/api_sampling.h"
     #include "xllama/chat_prompt.h"
     #include "xllama/compute_admission.h"
-    #include "xllama/diffusion/request.h"
-    #include "xllama/diffusion/residency.h"
     #include "xllama/http_framing.h"
     #include "xllama/local_knob.h"
     #include "xllama/model_provision.h"
@@ -2931,21 +2929,11 @@ std::string handle_preferences(const std::string& body, const char*& status) {
     return winrt::to_string(ok.Stringify());
 }
 
-// POST /v1/images/generations — image generation is not part of this fork
-// (no diffusion backend, no image model in the catalogue): validate the
-// shape, then fail 501 without writing knobs or releasing the resident model.
+// Image generation is not part of this fork (Ministral-only product).
+// Return 404 for all image generation endpoints.
 std::string handle_images_locked(const std::string& body, const char*& status) {
-    JsonObject root{nullptr};
-    if (!JsonObject::TryParse(winrt::to_hstring(body), root) || root == nullptr) {
-        status = "400 Bad Request";
-        return error_json("invalid JSON body");
-    }
-    if (winrt::to_string(root.GetNamedString(L"prompt", L"")).empty()) {
-        status = "400 Bad Request";
-        return error_json("missing 'prompt'");
-    }
-    status = "501 Not Implemented";
-    return error_json("image generation is not available in this build");
+    status = "404 Not Found";
+    return error_json("image generation is not supported in this build (Ministral-only product)");
 }
 
 bool same_pull_manifest_entry(const ::xllama::ManifestEntry& a, const ::xllama::ManifestEntry& b) {
@@ -3553,53 +3541,14 @@ void handle_connection(StreamSocket const& socket, uint64_t generation) {
             return;
         }
 
-        EmbeddingApi embedding_api;
+        // Embeddings have been removed from this fork (Ministral-only product).
+        // Return 404 for all embedding endpoints.
         const bool is_embedding_route =
             req.method == "POST" && (req.path == "/api/embed" || req.path == "/api/embeddings" ||
                                      req.path == "/v1/embeddings");
         if (is_embedding_route) {
-            embedding_api = req.path == "/api/embed"        ? EmbeddingApi::Ollama
-                            : req.path == "/api/embeddings" ? EmbeddingApi::Legacy
-                                                            : EmbeddingApi::OpenAI;
-            auto compute_permit = acquire_compute_job_or_busy();
-            if (!compute_permit) {
-                activity().busy();
-                write_response(socket, ::xllama::kApiBusyStatus,
-                               embedding_error_json(embedding_api, "busy"));
-                return;
-            }
-            std::unique_lock<std::mutex> lk = acquire_hub_or_busy();
-            if (!lk.owns_lock()) {
-                activity().busy();
-                write_response(socket, "503 Service Unavailable",
-                               embedding_error_json(embedding_api, "busy"));
-                return;
-            }
-            bool active = false;
-            {
-                std::lock_guard<std::mutex> state_lock(g_state_mtx);
-                active = g_status.state == ServerState::Running && generation == g_generation;
-            }
-            if (!active) {
-                write_response(socket, "503 Service Unavailable",
-                               embedding_error_json(embedding_api, "server stopped"));
-                return;
-            }
-            auto ticket = activity().begin("embeddings");
-            const char* status = "200 OK";
-            std::string json;
-            try {
-                json = handle_embedding_locked(req.body, status, embedding_api, ticket);
-            } catch (...) {
-                const ::xllama::ApiFailureReply failure = reply_for_current_exception(
-                    "embeddings", "malformed embedding request", "internal error");
-                status = failure.status;
-                json = embedding_error_json(embedding_api, failure.message);
-            }
-            // Record before writing: a client that disconnects makes
-            // write_response throw, and the request was still served.
-            record_outcome(ticket, status, json);
-            write_response(socket, status, json);
+            write_response(socket, "404 Not Found",
+                           "{\"error\":{\"message\":\"Embeddings are not supported in this build (Ministral-only product).\",\"type\":\"not_supported\"}}");
             return;
         }
 

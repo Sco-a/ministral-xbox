@@ -124,8 +124,6 @@ struct ModelInfo {
     bool tools = false;             // its chat template renders a tool schema
     bool reasoning = false;         // reasons by default (model_is_thinking)
     bool reasoning_control = false; // a request may switch it (model_supports_reasoning_control)
-    bool vision = false;      // accepts image_url parts (has a vision projector)
-    bool ollama_chat = false; // /api/chat and /api/generate serve it (ollama_chat_model)
     // The sampling a request that sets none of the fields gets, and where each
     // value came from (model_sampling.h). Written for chat models only.
     bool has_sampling = false;

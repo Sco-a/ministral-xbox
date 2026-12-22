@@ -13,10 +13,10 @@ namespace {
 // Ops the driver implements. Adding one here without adding a branch to ApRun
 // makes a script that validates and then fails at run time, so the two lists
 // belong together; check-coherence.py asserts the documentation side.
-constexpr std::array<const char*, 18> kOps = {
+constexpr std::array<const char*, 16> kOps = {
     "send",         "new_chat",       "load_chat",    "set_model", "set_api",
-    "set_routing",  "set_sampling",   "set_kv_reuse", "set_taesd", "set_system_prompt",
-    "wait_idle",    "generate_image", "mark",         "show_pane", "rate",
+    "set_routing",  "set_sampling",   "set_kv_reuse", "set_system_prompt",
+    "wait_idle",    "mark",           "show_pane",    "rate",
     "gpu_selftest", "dump_logits",    "quit"};
 
 // Panes show_pane can open. Each is a ContentDialog with an existing coroutine
@@ -60,7 +60,7 @@ bool validate_autopilot_script(const std::vector<AutopilotAction>& actions, bool
         }
 
         if (a.op == "send" || a.op == "load_chat" || a.op == "set_model" ||
-            a.op == "generate_image" || a.op == "dump_logits" || a.op == "rate") {
+            a.op == "dump_logits" || a.op == "rate") {
             // Every one of these carries its payload in the same slot, and an
             // empty one is never meaningful: an empty send generates from
             // nothing, an empty model name clears the selection, an empty chat
@@ -112,14 +112,18 @@ bool validate_autopilot_script(const std::vector<AutopilotAction>& actions, bool
 
         // 'enabled' defaulting to false would make a missing key mean "disable",
         // so an op that silently did nothing would still be reported as applied.
-        if ((a.op == "set_kv_reuse" || a.op == "set_taesd") && !a.has_enabled) {
+        if (a.op == "set_kv_reuse" && !a.has_enabled) {
             err = where(i, a.op) + "'enabled' is required";
             return false;
         }
 
         // Clearing the system prompt to "" is legitimate, so presence of the key
         // is what is required, not a non-empty value.
-        if ((a.op == "set_system_prompt" || a.op == "dump_logits") && !a.has_text) {
+        if (a.op == "set_system_prompt" && !a.has_text) {
+            err = where(i, a.op) + "'text' is required";
+            return false;
+        }
+        if (a.op == "dump_logits" && !a.has_text) {
             err = where(i, a.op) + "'text' is required";
             return false;
         }
@@ -129,10 +133,7 @@ bool validate_autopilot_script(const std::vector<AutopilotAction>& actions, bool
             return false;
         }
 
-        if (a.op == "generate_image" && a.steps < 1) {
-            err = where(i, a.op) + "'steps' must be >= 1";
-            return false;
-        }
+
 
         if (a.timeout.count() < 0) {
             err = where(i, a.op) + "'timeout_s' must not be negative";

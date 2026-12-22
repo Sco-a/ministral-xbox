@@ -118,9 +118,6 @@ struct InferenceParams {
 
 
 
-    /// Draft-free prompt-lookup speculative decoding (GGUF path only; default OFF).
-    bool prompt_lookup = false;
-
     /// Probe CPU memory bandwidth and exit (no model load).
     bool run_membw = false;
 
@@ -141,15 +138,6 @@ struct InferenceParams {
 
     /// Probe heap ceiling and exit (no model load).
     bool run_ramceil = false;
-
-    /// Run embedding smoke test and exit (load model, embed inputs, report metrics).
-    bool run_embed = false;
-
-    /// Embedding input strings for --embed mode.
-    std::vector<std::string> embed_inputs;
-
-    /// Requested embedding dimensions for --embed mode (0 = native).
-    int embed_dimensions = 0;
 
     /// UI callback: status changes (e.g. "loading model"). Called from inference thread.
     std::function<void(const std::string&)> on_status;

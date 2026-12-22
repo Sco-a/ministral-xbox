@@ -21,7 +21,7 @@ namespace xllama {
 // WinRT-free so validation and tests need neither XAML nor a console.
 struct AutopilotAction {
     std::string op;   // send|new_chat|load_chat|set_model|set_api|set_routing|set_sampling|
-                      // set_kv_reuse|set_taesd|set_system_prompt|wait_idle|generate_image|
+                      // set_kv_reuse|set_system_prompt|wait_idle|
                       // mark|show_pane|rate|gpu_selftest|dump_logits|quit
     std::wstring arg; // text / id / model or pane name / image prompt / rate label
     // The name the host waits for at a rendez-vous, kept in its own slot rather
@@ -30,10 +30,9 @@ struct AutopilotAction {
     // "name" ahead of "label" — so sharing would have dropped the label in
     // silence and left the host waiting for a mark that never matched.
     std::wstring label; // mark / show_pane
-    int steps{1};       // generate_image (diffusion/request.h contract)
     std::uint32_t seed{42};
-    bool enabled{false};           // set_api / set_kv_reuse / set_taesd
-    bool has_enabled{false};       // 'enabled' was present (set_kv_reuse and set_taesd
+    bool enabled{false};           // set_api / set_kv_reuse
+    bool has_enabled{false};       // 'enabled' was present (set_kv_reuse
                                    // require it: the default would silently mean "disable")
     bool has_text{false};          // 'text' was present (set_system_prompt/dump_logits require it;
                                    // clearing the prompt to "" is a legitimate value)

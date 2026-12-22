@@ -148,9 +148,7 @@ class MainPageController : public std::enable_shared_from_this<MainPageControlle
     void StartApiPanel();
     void RefreshApiPanel();
     #endif
-    // Image generation UX: currently reports unavailable (no diffusion
-    // backend in this fork); kept as the entry point for a future backend.
-    winrt::fire_and_forget ShowImageDialog();
+
     bool SaveCurrentConversation(bool partial = false);
     // #170b: hand the KV of the conversation we are leaving to disk, off the UI
     // thread. Call BEFORE the switch clears m_kv_valid / m_active_model.
@@ -297,7 +295,6 @@ class MainPageController : public std::enable_shared_from_this<MainPageControlle
 
     std::atomic<bool> m_abort{false};
     std::atomic<bool> m_is_running{false};
-    std::atomic<bool> m_diffuse_running{false};
     // A ContentDialog is on screen. XAML allows exactly one, and opening a
     // second throws inside a fire_and_forget — whose unhandled_exception()
     // calls std::terminate(). That is a silent process death with no
@@ -308,8 +305,6 @@ class MainPageController : public std::enable_shared_from_this<MainPageControlle
     // Set once EnsureModelAsync lands a usable chat model (any source); the
     // autopilot driver gates its first action on this.
     std::atomic<bool> m_model_ready{false};
-    winrt::Windows::UI::Xaml::DispatcherTimer m_diffuse_timer{nullptr};
-    winrt::event_token m_diffuse_tick_token{};
     std::wstring m_model_filename;
 };
 

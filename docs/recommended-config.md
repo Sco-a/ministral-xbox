@@ -108,8 +108,7 @@ P=298/1000 (`phase13b-threadsbatch-{before,after}.csv`,
 
 Swap without MSIX rebuild: `test-dml-config.sh (upstream)` (upstream).
 
-Models must be **self-contained** `model.onnx` (< 2 GB merged) — run
-[`scripts/merge_onnx_external_data.py`](../scripts/merge_onnx_external_data.py) before upload.
+Models must be **self-contained** `model.onnx` (< 2 GB merged). The ONNX/DML pipeline has been removed from this fork; no external data merge is needed for GGUF models.
 
 ## App settings (`LocalState/settings.json`)
 
