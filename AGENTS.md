@@ -220,6 +220,7 @@ tools/              Catalogue and frontend embedding helpers (gen-models-tsv, em
 docs/               SSOT map is docs/README.md
 shaders/            HLSL and generated DXIL for the GPU probes and the d3d12 backend
 bench/              Raw results and comparison policy
+Plano/              Worktree-specific plans and agent coordination
 patches/            llama.cpp patches applied by scripts/apply-llama-patches.sh
 llama.cpp/          Submodule. Do not edit in place.
 LICENSES/           Upstream licence texts (MSIX runtime notices; SOURCES.md)

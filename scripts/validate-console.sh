@@ -570,12 +570,11 @@ PY
 
 validate_routing() {
 	echo "=== §2 routing A/B ==="
-	# #91 lifted for the rmsfix asset (dml_text_model_ok, routing_policy.h):
 	# routing=auto must send the >ROUTING_THRESHOLD-token turn to the GPU model and the short
 	# turns to CPU. Both models are preconditions now.
 	local m
-	for m in smollm2-360m-cpu-int4 smollm2-360m-dml-fp16-v2; do
-		if ! model_provisioned "$m"; then
+	for m in ministral-3-3b-reasoning-2512-q4km; do
+		if ! model_provisioned_gguf "$m"; then
 			echo "  FAIL: $m is not in LocalState\\models\\"
 			echo "  Seed it first:  ./scripts/provision-models.sh $m"
 			echo "§2 routing: FAIL"
@@ -588,10 +587,10 @@ validate_routing() {
 	cat >"${TMPDIR_LOCAL}/settings.json" <<'JSON'
 {
   "system_prompt": "You are a helpful AI assistant.",
-  "model": "smollm2-360m-cpu-int4",
+  "model": "ministral-3-3b-reasoning-2512-q4km",
   "kv_reuse": true,
   "routing": 2,
-  "gpu_model": "smollm2-360m-dml-fp16-v2",
+  "gpu_model": "ministral-3-3b-reasoning-2512-q4km",
   "diffuse_taesd_vae": false,
   "sampling": {"temperature": 0.8, "top_p": 0.9, "top_k": 40, "repetition_penalty": 1.1, "n_predict": 256}
 }
@@ -766,7 +765,7 @@ validate_gguf() {
 	marker=$(
 		run_autopilot 900 <<'JSON'
 {"total_timeout_s": 300, "actions": [
-  {"op": "set_model", "name": "lfm25-350m"},
+  {"op": "set_model", "name": "ministral-3-3b-reasoning-2512-q4km"},
   {"op": "new_chat"},
   {"op": "send", "text": "Say hello in one short sentence.", "timeout_s": 180},
   {"op": "quit"}
@@ -1364,7 +1363,7 @@ PYROOM
 	marker=$(
 		run_autopilot 900 <<JSON
 {"total_timeout_s": 800, "actions": [
-  {"op": "set_model", "name": "lfm25-350m", "timeout_s": 300},
+  {"op": "set_model", "name": "ministral-3-3b-reasoning-2512-q4km", "timeout_s": 300},
   {"op": "set_kv_reuse", "enabled": true},
   {"op": "set_sampling", "n_predict": ${n_predict}, "temperature": 0.7},
   {"op": "load_chat", "id": "${cid}"},
@@ -1564,7 +1563,7 @@ JSON
 	return $verdict
 }
 
-# --- settings ops (routing / sampling / KV-reuse) --------------------------
+# --- settings ops (routing / sampling / KV-reuse / system_prompt) --------------------------
 
 # The Settings dialog is unreachable in Dev Mode (no text input, #117), so the
 # only way to prove the three preference writers work end-to-end is to drive
@@ -1574,10 +1573,10 @@ JSON
 # upload and asserts on routing *behaviour*; this one asserts that the in-app
 # ops actually mutate and persist state.
 validate_settings() {
-	echo "=== settings ops (routing / sampling / kv_reuse / taesd / system_prompt) ==="
-	if ! model_provisioned "smollm2-360m-cpu-int4"; then
-		echo "  FAIL: smollm2-360m-cpu-int4 is not in LocalState\\models\\"
-		echo "  Seed it first:  ./scripts/provision-models.sh smollm2-360m-cpu-int4"
+	echo "=== settings ops (routing / sampling / kv_reuse / system_prompt) ==="
+	if ! model_provisioned_gguf "ministral-3-3b-reasoning-2512-q4km"; then
+		echo "  FAIL: ministral-3-3b-reasoning-2512-q4km is not in LocalState\\models\\"
+		echo "  Seed it first:  ./scripts/provision-models.sh ministral-3-3b-reasoning-2512-q4km"
 		echo "settings ops: FAIL"
 		return 1
 	fi
@@ -1586,11 +1585,10 @@ validate_settings() {
 	cat >"${TMPDIR_LOCAL}/settings.json" <<'JSON'
 {
   "system_prompt": "You are a helpful AI assistant.",
-  "model": "smollm2-360m-cpu-int4",
+  "model": "ministral-3-3b-reasoning-2512-q4km",
   "kv_reuse": true,
   "routing": 2,
-  "gpu_model": "smollm2-360m-dml-fp16-v2",
-  "diffuse_taesd_vae": false,
+  "gpu_model": "ministral-3-3b-reasoning-2512-q4km",
   "sampling": {"temperature": 0.8, "top_p": 0.9, "top_k": 40, "repetition_penalty": 1.1, "n_predict": 256}
 }
 JSON
@@ -1603,7 +1601,6 @@ JSON
   {"op": "set_routing", "routing": 0},
   {"op": "set_sampling", "temperature": 0.55, "top_p": 0.8, "top_k": 20, "repetition_penalty": 1.25, "n_predict": 128},
   {"op": "set_kv_reuse", "enabled": false},
-  {"op": "set_taesd", "enabled": true},
   {"op": "set_system_prompt", "text": "You are a terse assistant."},
   {"op": "quit"}
 ]}
@@ -1617,7 +1614,7 @@ JSON
 		verdict=1
 	}
 	local op
-	for op in set_routing set_sampling set_kv_reuse set_taesd set_system_prompt; do
+	for op in set_routing set_sampling set_kv_reuse set_system_prompt; do
 		if grep -aq "\[autopilot\] action .* ${op} end" "$log"; then
 			echo "  ok: ${op} dispatched"
 		else
@@ -1648,7 +1645,6 @@ want = [
     ("repetition_penalty", smp.get("repetition_penalty"), 1.25, "near"),
     ("n_predict", smp.get("n_predict"), 128, "exact"),
     # Seeded false / "You are a helpful AI assistant." above, so a no-op op fails.
-    ("diffuse_taesd_vae", s.get("diffuse_taesd_vae"), True, "exact"),
     ("system_prompt", s.get("system_prompt"), "You are a terse assistant.", "exact"),
 ]
 rc = 0
@@ -1682,7 +1678,7 @@ validate_store() {
 	echo "=== Store SKU smoke (chat + catalogue download) ==="
 	local marker log verdict=0
 
-	echo "  -- first-run catalogue download + GGUF chat (lfm25-350m)"
+	echo "  -- first-run catalogue download + GGUF chat (ministral-3-3b-reasoning-2512-q4km)"
 	marker=$(
 		run_autopilot 900 <<'JSON'
 {"total_timeout_s": 850, "actions": [
@@ -1705,14 +1701,14 @@ JSON
 			echo "  FAIL: download started but did not complete"
 			verdict=1
 		fi
-	elif grep -aq "EnsureModel: 'lfm25-350m' already provisioned" "$log"; then
-		echo "  ok: lfm25-350m already on device (install start-app finished the download)"
+	elif grep -aq "EnsureModel: 'ministral-3-3b-reasoning-2512-q4km' already provisioned" "$log"; then
+		echo "  ok: ministral-3-3b-reasoning-2512-q4km already on device (install start-app finished the download)"
 	else
 		echo "  FAIL: no catalogue download and no already-provisioned line"
 		verdict=1
 	fi
 	if grep -aq 'GGUF model loaded via llama.cpp' "$log"; then
-		echo "  ok: lfm25-350m loaded via llama.cpp"
+		echo "  ok: ministral-3-3b-reasoning-2512-q4km loaded via llama.cpp"
 	else
 		echo "  FAIL: no llama.cpp GGUF session load in the log"
 		verdict=1
@@ -1779,7 +1775,7 @@ run_gate() {
 }
 
 usage() {
-	echo "Usage: $0 <routing|settings|gguf|longchat|kvsnap|coderpaste|thinkcut|thinkdone|genroom|taesd|store|all|cleanup>" >&2
+	echo "Usage: $0 <routing|settings|gguf|longchat|kvsnap|coderpaste|genroom|store|all|cleanup>" >&2
 	echo "  cleanup — retry verified removal of chats listed in XLLAMA_CHAT_JOURNAL" >&2
 	echo "            (the retained chat-cleanup.pending from a failed gate)" >&2
 }
@@ -1788,7 +1784,7 @@ CMD="${1:-}"
 # Before any gate touches the console (#645). The app state is read before
 # backup_user_settings stops the app. cleanup and usage touch neither.
 case "$CMD" in
-routing | settings | gguf | longchat | kvsnap | coderpaste | thinkcut | thinkdone | genroom | taesd | store | all)
+routing | settings | gguf | longchat | kvsnap | coderpaste | genroom | store | all)
 	record_app_state
 	backup_user_settings || exit 1
 	;;
@@ -1801,10 +1797,7 @@ gguf) run_gate gguf validate_gguf ;;
 longchat) run_gate longchat validate_longchat ;;
 kvsnap) run_gate kvsnap validate_kvsnap ;;
 coderpaste) run_gate coderpaste validate_coderpaste ;;
-thinkcut) run_gate thinkcut validate_thinkcut ;;
-thinkdone) run_gate thinkdone validate_thinkdone ;;
 genroom) run_gate genroom validate_genroom ;;
-taesd) run_gate taesd validate_taesd ;;
 store)
 	# Two-line arm on purpose: check-coherence.py treats `name) run_gate` on
 	# one line as a hardware gate in `all`. Store smoke is a separate SKU.
@@ -1812,8 +1805,8 @@ store)
 	;;
 all)
 	rc=0
-	if ! model_provisioned "smollm2-360m-cpu-int4"; then
-		echo "  WARN: smollm2-360m-cpu-int4 missing — launch the app once for catalogue download"
+	if ! model_provisioned_gguf "ministral-3-3b-reasoning-2512-q4km"; then
+		echo "  WARN: ministral-3-3b-reasoning-2512-q4km missing — launch the app once for catalogue download"
 	fi
 	run_gate routing validate_routing || rc=1
 	run_gate settings validate_settings || rc=1
@@ -1821,10 +1814,7 @@ all)
 	run_gate longchat validate_longchat || rc=1
 	run_gate kvsnap validate_kvsnap || rc=1
 	run_gate coderpaste validate_coderpaste || rc=1
-	run_gate thinkcut validate_thinkcut || rc=1
-	run_gate thinkdone validate_thinkdone || rc=1
 	run_gate genroom validate_genroom || rc=1
-	run_gate taesd validate_taesd || rc=1
 	echo
 	echo "=== summary ==="
 	[[ $rc -eq 0 ]] && echo "ALL PASS" || echo "SOME FAILED (exit ${rc})"
