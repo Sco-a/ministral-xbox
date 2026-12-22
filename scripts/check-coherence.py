@@ -320,7 +320,7 @@ def main() -> int:
         ):
             script_refs.add(m.group(1))
     missing = [s for s in sorted(script_refs) if not (ROOT / "scripts" / s).exists()]
-    # Exempt scripts that were intentionally removed as part of the Ministral purge
+    # Exempt scripts that were intentionally removed (Ministral-only product)
     exempt_missing = {
         "bench-spec-w2-console.sh",
         "bench-spec-w2.sh",
@@ -783,7 +783,7 @@ def main() -> int:
                 broken.append(link)
         return broken
 
-    # Exempt known broken links to intentionally removed files (Ministral purge)
+    # Exempt known broken links to intentionally removed files (Ministral-only product)
     exempt_broken_links = {
         # Removed release notes
         "docs/releases/v1.7.0.md",

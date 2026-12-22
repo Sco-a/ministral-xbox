@@ -356,8 +356,7 @@ replaces the other:
 - `/api/catalog` is **downloadable**: every entry of the catalogue bundled in
   the installed package, the same list `POST /api/pull` downloads from
   (`LoadModelManifest(&trust, false)`), installed or not. A LocalState catalogue
-  override is not in it. Withdrawn ids (`include/xllama/withdrawn_models.h`) and
-  diffusion assets are left out (`catalog_lists_entry` in
+  override is not in it. Diffusion assets are left out (`catalog_lists_entry` in
   `include/xllama/api_discovery.h`).
 
 A client that suggests downloads reads `/api/catalog` instead of keeping its

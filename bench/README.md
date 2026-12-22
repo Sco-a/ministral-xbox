@@ -255,7 +255,7 @@ Timing is printed by the bridge's `write_bench_csv()` in `src/bridge/bench.cpp`.
 | `results/2026-12-22-ministral-validation/ministral-3-3b-reasoning-2512-q4km-d3d12-t6.csv` | Validation | D3D12 (One S) | Ministral One S validation run |
 | `results/2026-09-30-h9-rescore.jsonl` | 16+ | LAN API (One S) | **Canonical H9 source** (#243): full re-run on the corrected `grounded_qa` scorer |
 | `results/phase10-console-devtrain-result.json` | 10 | D3D12 (One S) | Phase 10 evidence |
-| `results/phase14-console.csv` | 14 | D3D12 (One S) | Phase 14 console validation (historical, legacy models) |
+| `results/phase14-console.csv` | 14 | D3D12 (One S) | Phase 14 console validation |
 
 ## Prompts
 

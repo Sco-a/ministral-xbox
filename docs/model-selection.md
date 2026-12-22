@@ -63,7 +63,7 @@ only (D3D12 on console).
 | Ministral 3 3B Instruct 2512   | Q4_K_M   | ~2.15 GB  | ✅ Experimental (`ministral-3-3b-instruct-2512-q4km`)         |
 | Ministral 3 3B Reasoning mmproj| Q8_0     | ~0.45 GB  | ✅ Vision sidecar (`ministral-3-3b-reasoning-2512-q4km.mmproj`) |
 
-All other legacy models (LFM, Qwen, Gemma, Phi, SmolLM, embeddings, diffusion, MoE, speculative, LoRA, research) have been removed from the catalogue.
+
 
 ## Add your own model (manifest override, no reinstall)
 
