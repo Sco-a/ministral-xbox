@@ -38,7 +38,7 @@
 set -uo pipefail
 
 REPO_URL="${REPO_URL:-https://github.com/Sco-a/ministral-xbox.git}"
-BRANCH="${BRANCH:-feat/ones-gpu-vision-cols2}"
+BRANCH="${BRANCH:-main}"
 WORKDIR="${WORKDIR:-/work/xllama}"
 BUILD_PRESET="${BUILD_PRESET:-linux-test}"
 CI_JOBS="${CI_JOBS:-$(nproc 2>/dev/null || echo 4)}"

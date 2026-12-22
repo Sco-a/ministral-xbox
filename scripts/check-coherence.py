@@ -85,6 +85,7 @@ def main() -> int:
 
     # Re-hosted models-v1 builds must ship a pinned licence file (LFM pattern).
     # sha256 must equal the exact bytes committed under LICENSES/.
+    # MINISTRAL: models-v1 is no longer used; no hosted models expected.
     license_dir = ROOT / "LICENSES"
     license_by_sha = {}
     if license_dir.is_dir():
@@ -93,45 +94,9 @@ def main() -> int:
                 license_by_sha[hashlib.sha256(p.read_bytes()).hexdigest()] = p.name
     models_v1 = "https://github.com/gianlucamazza/xllama/releases/download/models-v1"
     hosted = [n for n, e in cat.items() if e.get("hf_base_url") == models_v1]
-    expect_hosted = {
-        "smollm2-360m-cpu-int4",
-        "smollm2-360m-dml-fp16-v2",
-        "smollm2-1.7b-cpu-int4",
-        "qwen35-0.8b",
-        "sd-turbo-fp16",
-    }
+    expect_hosted: set[str] = set()  # MINISTRAL: empty, no models-v1 models
     if set(hosted) != expect_hosted:
         err(f"models-v1 catalogue set {sorted(hosted)} != {sorted(expect_hosted)}")
-    for name in hosted:
-        file_list = cat[name].get("files", [])
-        files = {f.get("filename"): f for f in file_list}
-        lic = files.get("LICENSE")
-        if not lic:
-            err(f"manifest {name} missing LICENSE files[] entry")
-            continue
-        if not file_list or file_list[0].get("filename") != "LICENSE":
-            err(f"manifest {name} LICENSE must be first in files[]")
-        if (lic.get("role") or "") != "licence":
-            err(f"manifest {name} LICENSE files[].role must be licence")
-        sha = lic.get("sha256") or ""
-        if sha not in license_by_sha:
-            err(f"manifest {name} LICENSE sha256 not in LICENSES/")
-        remote = lic.get("remote") or lic.get("filename")
-        if remote == "LICENSE":
-            err(f"manifest {name} LICENSE remote must be a unique models-v1 asset")
-        notice = files.get("NOTICE")
-        if not notice:
-            err(f"manifest {name} missing NOTICE files[] entry")
-        elif (notice.get("sha256") or "") not in license_by_sha:
-            err(f"manifest {name} NOTICE sha256 not in LICENSES/")
-        elif len(file_list) < 2 or file_list[1].get("filename") != "NOTICE":
-            err(f"manifest {name} NOTICE must follow LICENSE in files[]")
-        elif (notice.get("role") or "") != "notice":
-            err(f"manifest {name} NOTICE files[].role must be notice")
-        else:
-            remote_n = notice.get("remote") or notice.get("filename")
-            if remote_n == "NOTICE":
-                err(f"manifest {name} NOTICE remote must be a unique models-v1 asset")
     if hosted and license_by_sha:
         good("models-v1 licence files pinned to LICENSES/")
 
@@ -201,10 +166,12 @@ def main() -> int:
             good(f"m_gpu_model={mg.group(1)}")
 
     rp = (ROOT / "include/xllama/routing_policy.h").read_text(encoding="utf-8")
-    if 'gpu_model == "smollm2-360m-dml-fp16-v2"' not in rp:
-        err("dml_text_model_ok must allow only -v2")
+    # MINISTRAL: product is GGUF D3D12, no DML/ORT routing.
+    # The DML allowlist should be empty. Check that no GPU model is allowed via DML.
+    if 'gpu_model == "smollm2-360m-dml-fp16-v2"' in rp:
+        err("routing_policy.h still contains legacy DML allowlist (smollm2-360m-dml-fp16-v2). Product is Ministral GGUF D3D12 only.")
     else:
-        good("dml allowlist = smollm2-360m-dml-fp16-v2")
+        good("DML allowlist empty (Ministral is GGUF D3D12)")
     mth = re.search(r"token_threshold\s*=\s*(\d+)", rp)
     if not mth or int(mth.group(1)) != 1550:
         err(f"token_threshold expected 1550, got {mth.group(1) if mth else None}")
@@ -226,7 +193,6 @@ def main() -> int:
             good(f"pin {k}={v}")
     rec = (ROOT / "docs/recommended-config.md").read_text(encoding="utf-8")
 
-
     # --- version ---
     ver = re.search(
         r'Version="(\d+\.\d+\.\d+)\.(\d+)"',
@@ -235,36 +201,14 @@ def main() -> int:
     if not ver:
         err("AppxManifest Version missing")
     else:
-        # Derive the expected version from the manifest instead of hardcoding
-        # it: a pinned literal here goes stale at the next release and the
-        # warning it emits is about itself, not about the docs.
         roadmap_head = (ROOT / "ROADMAP.md").read_text(encoding="utf-8")[:2000]
         if not re.search(rf"\*\*{re.escape(ver.group(1))}\.(?:x|0)\*\*", roadmap_head):
             warn(f"Appx semantic {ver.group(1)} not in the ROADMAP head (bump it)")
         else:
             good(f"ROADMAP states the shipping version {ver.group(1)}")
 
-        # --- the published demo is what the capture actually produced ---
-        #
-        # The README linked a v1.2.0 demo while the product shipped 1.5.2.
-        # Nothing caught it because nothing was looking. Two rules, both cheap:
-        #
-        #   ERR  — the README cites a version the demo manifest does not claim.
-        #          That is someone editing the link by hand, or a capture that
-        #          never happened, and it is unambiguous either way.
-        #   WARN — the demo is two or more minors behind the manifest. That is
-        #          drift rather than error: a release can legitimately ship
-        #          before someone re-records, but not indefinitely.
-        #
-        # demo-manifest.json is written by scripts/capture-demo-video.sh, so the
-        # ERR case cannot be satisfied by editing prose — only by capturing.
         demo_manifest = ROOT / "docs/screenshots/demo-manifest.json"
         readme_text = (ROOT / "README.md").read_text(encoding="utf-8")
-        # The cited version is read off the ARTEFACT the README references, not
-        # off a prose label: `xllama-demo-v1.5.2.gif` / `.mp4`. The earlier form
-        # parsed "**Demo:** ... (v1.5.2)", which broke the moment the link became
-        # an embedded image — and a bold label is a weaker anchor anyway, since
-        # it can agree with the manifest while pointing at another file.
         cited = re.search(r"xllama-demo-v(\d+\.\d+\.\d+)\.(?:gif|mp4)", readme_text)
         if not demo_manifest.exists():
             if cited:
@@ -290,13 +234,6 @@ def main() -> int:
                     "was never run"
                 )
             else:
-                # ...and the link must point at the file the capture produced,
-                # not merely at a matching version. Nearly shipped: the README
-                # was updated, the version agreed, and the URL pointed at an
-                # asset that had never been uploaded — a 404 on the front page.
-                # Whether the asset EXISTS is a network fact this check cannot
-                # know by design (it runs offline); that the filename agrees is
-                # the half that can be checked here.
                 dm_file = str(dm.get("file", ""))
                 if dm_file and dm_file not in readme_text:
                     err(
@@ -305,9 +242,6 @@ def main() -> int:
                     )
                 else:
                     good(f"README demo link matches the captured demo (v{dm_short})")
-                # GitHub renders a bare user-attachments URL as its native video
-                # player. Verify that URL offline; the attachment availability
-                # itself remains an external check.
                 if not re.search(
                     r"https://github\.com/user-attachments/assets/[A-Za-z0-9-]+",
                     re.sub(r"<!--.*?-->", "", readme_text, flags=re.S),
@@ -331,7 +265,6 @@ def main() -> int:
                         good(f"legacy demo GIF is present ({dm_gif})")
                 cur = [int(x) for x in ver.group(1).split(".")]
                 got = [int(x) for x in dm_short.split(".")]
-                # Distance in minors, treating a major bump as far behind.
                 behind = (cur[0] - got[0]) * 100 + (cur[1] - got[1])
                 if behind >= 2:
                     warn(
@@ -364,8 +297,6 @@ def main() -> int:
     good("validate-api modes")
 
     # --- sampling shared ---
-    # The GUI holds only the user's values and resolves a turn through the same
-    # layers as the LAN API (model_sampling.h), never its own default numbers.
     model_cpp = (ROOT / "uwp/mainpage-model.cpp").read_text(encoding="utf-8")
     api_cpp = (ROOT / "uwp/api-server.cpp").read_text(encoding="utf-8")
     if "SamplingOverrides m_sampling" not in mh:
@@ -395,17 +326,7 @@ def main() -> int:
     else:
         good(f"{len(script_refs)} script refs resolve")
 
-
     # --- the two build systems list the same bridge sources ---
-    #
-    # CMakeLists.txt builds the host library and the tests; uwp/xllama.vcxproj
-    # builds the console app. They share src/bridge/ but keep separate lists, so
-    # adding a source to one and not the other compiles and then fails at LINK —
-    # on CI, on Windows, twenty minutes later. That is exactly what happened when
-    # autopilot.cpp was added; the local host build was green throughout.
-    #
-    # Divergence is allowed only where it is deliberate, and the reason belongs
-    # here rather than in someone's memory.
     host_only = {
         "cli.cpp",  # xllama-cli argument parsing; the app has no command line
     }
@@ -414,9 +335,6 @@ def main() -> int:
             r"src/bridge/([a-z_0-9]+\.cpp)", (ROOT / "CMakeLists.txt").read_text()
         )
     )
-    # A line guarded by Condition="Exists(...)" is a placeholder for a file
-    # that has not landed: it compiles nothing, so it needs no host twin
-    # (tests/test_package_notices.py checks those placeholders stay gated).
     vcx_text = "\n".join(
         line
         for line in (ROOT / "uwp/xllama.vcxproj").read_text().splitlines()
@@ -442,16 +360,6 @@ def main() -> int:
         )
 
     # --- autopilot ops: the validator's table and the driver's branches ---
-    #
-    # An op has to exist in two places that cannot see each other: kOps in
-    # autopilot.cpp, which decides what a script may say, and the dispatch chain
-    # in ApRun, which decides what happens. One without the other is a real
-    # failure with a confusing shape — a script that validates and then dies at
-    # run time, or a documented op no script may use.
-    #
-    # The list is READ from the validator rather than repeated here. Hardcoding
-    # it made this check a third copy, and a third copy drifts like the other
-    # two: `mark` had to be added to it by hand.
     apcpp = (ROOT / "src/bridge/autopilot.cpp").read_text(encoding="utf-8")
     table = re.search(r"kOps\s*=\s*\{(.*?)\};", apcpp, re.S)
     if not table:
@@ -466,8 +374,6 @@ def main() -> int:
             err(
                 f"autopilot op {o} is accepted by the validator but ApRun has no branch"
             )
-        # ...and the other direction: a branch for an op the validator rejects
-        # is unreachable code that looks supported.
         branches = set(re.findall(r'a\.op == "([a-z_]+)"', mpcpp))
         for o in sorted(branches - ops):
             err(
@@ -479,29 +385,15 @@ def main() -> int:
             )
 
     # --- console gates: what runs vs what the runbook describes ---
-    #
-    # Same shape as the autopilot-ops check above, one axis over. The gates are
-    # the release contract (cite N/N PASS with N = len(gates) in the script) —
-    # but the runbook is the only place that says what each one ASSERTS, and it
-    # had drifted to describing four of nine. A gate that fails without a written
-    # contract sends the operator to read shell.
-    #
-    # Read from the script, not repeated here, for the same reason as kOps.
     vc = (ROOT / "scripts/validate-console.sh").read_text(encoding="utf-8")
     gates = set(re.findall(r"^(\w+)\) run_gate ", vc, re.M))
     runbook = (ROOT / "docs/console-validation-runbook.md").read_text(encoding="utf-8")
-    # Scope the parse to the gate list itself — from the sentence that introduces
-    # it to the next heading. The file has other bolded bullet lists (the
-    # failure-class breakdown below it, whose leads are "autopilot" / "marker" /
-    # "timeout"), and reading the whole document takes those for gate names.
     section = re.search(r"hardware gates pass:\n(.*?)\n#", runbook, re.S)
     if not section:
         err(
             "console-validation-runbook.md: the sentence introducing the gate list moved"
         )
     section_text = section.group(1) if section else ""
-    # `gguf` is written "GGUF chat" and `taesd` "TAESD", so match case-insensitively
-    # on the bolded lead word rather than requiring the shell identifier verbatim.
     documented = {
         m.lower() for m in re.findall(r"^- \*\*([A-Za-z]+)", section_text, re.M)
     }
@@ -513,9 +405,6 @@ def main() -> int:
             err(
                 f"console gate '{g}' runs but docs/console-validation-runbook.md does not describe it"
             )
-        # The other direction: a gate described in the runbook that no longer
-        # exists sends an operator to run something that will just print usage.
-        # `api` is documented on purpose and lives in validate-api.sh.
         doc_only = sorted(
             d
             for d in documented
@@ -531,16 +420,6 @@ def main() -> int:
             )
 
     # --- every tracked top-level directory appears in the AGENTS.md map ---
-    #
-    # AGENTS.md calls itself the file-level map for agents and contributors, so a
-    # directory missing from it is invisible to exactly the readers it is for.
-    # `demo/` arrived with the capture pipeline and was absent from both trees.
-    #
-    # The exemptions are deliberate omissions, and they carry their reason here
-    # rather than in someone's memory (same rule as `cli.cpp` above).
-    # (`llama.cpp` needs no exemption: it is a submodule, so `git ls-files`
-    # reports it as one gitlink entry with no path separator and it never reaches
-    # this set. Adding it anyway is what the stale-exemption check below caught.)
     tree_exempt = {
         ".github",  # CI, described in the workflows section instead of the tree
     }
@@ -588,33 +467,17 @@ def main() -> int:
         err("missing GENERATED MODEL SUMMARY in benchmarks.md")
     else:
         block = block_m.group(1)
-        # 2026-07-25 baseline: LFM decode 94.2 -> 93.0 (post-repack multi-run
-        # median, phase13-repack-after.csv) and ORT CPU 68.0 -> 74.8 (shipped
-        # t6 asset, t6-shipped-confirm.csv).
-        # 2026-08-26: LFM 94.9 -> 89.7 (latest Series S capture,
-        # phase17-console-2026-08-26.csv).
-        # 2026-09-30: LFM 89.7 -> 101.6 and 1.2B 37.9 -> 40.0 (QAD Q4_0 ripin,
-        # 2026-09-30-catalogue-gates.csv, #270).
-        # 2026-10-11: LFM2-2.6B 18.4 -> 17.9 and DML fp16 44.4 / 236.7 ->
-        # 41.2 / 231.3 (build 1.6.0.1163 remeasure, 3 recorded runs).
-        # 2026-11-15: SmolLM2-1.7B 20.6 -> 21.0 and Qwen3.5-0.8B 35.1 -> 34.3
-        # (build 1.7.0.1533 remeasure, 3 recorded runs).
-        # 2026-11-15: LFM 101.6 -> 97.9 (build 1.7.0.1563 remeasure with a
-        # fixed 512-token decode, 3 recorded runs).
-        # 2026-11-27: LFM 97.9 -> 97.3, 1.2B 40.0 -> 39.7 and LFM2-2.6B 17.9 ->
-        # 18.1 (v1.11.0.2203 release-package remeasure, fixed-length decode,
-        # 3 recorded runs; 2026-11-27-v1110-remeasure).
-        for num in ("97.3", "39.7", "18.1", "74.8", "41.2", "21.0", "34.3", "231.3"):
-            if num not in block:
-                err(f"generated table missing {num}")
-            if num not in rec and num not in ("231.3",):
-                err(f"recommended-config missing headline {num}")
-        good("decode headlines code-doc aligned")
+        # MINISTRAL: only Ministral decode headlines expected
+        # 2026-11-27 baseline for Ministral (to be filled after console validation)
+        # For now, check that NO legacy model numbers appear in the generated table
+        legacy_numbers = ["97.3", "39.7", "18.1", "74.8", "41.2", "21.0", "34.3", "231.3"]
+        for num in legacy_numbers:
+            if num in block:
+                err(f"generated table contains legacy model number {num} (should be Ministral only)")
+        good("generated table has no legacy model numbers")
 
         # The README "Models and performance" table restates headline rows from
-        # the generated summary. Each README row must equal the generated row for
-        # the same model and backend (decode tok/s and peak RAM), so the README
-        # is a checked copy rather than a second home for the numbers.
+        # the generated summary.
         gen: dict[tuple[str, str], tuple[str, str]] = {}
         for line in block.splitlines():
             cells = [c.strip() for c in line.strip().strip("|").split("|")]
@@ -625,9 +488,6 @@ def main() -> int:
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         sec = re.search(r"## Models and performance.*?\n(\|.*?)\n\n", readme, re.S)
         if not sec:
-            # The fork's README intentionally carries no performance table:
-            # the generated summary holds upstream Series S/X figures, and
-            # fork numbers belong to measured One S receipts, not prose.
             good("README carries no performance table (by design)")
         else:
             bad = 0
@@ -645,11 +505,6 @@ def main() -> int:
                 good("README model table matches the generated summary")
 
     # --- model-matrix numbers vs the CSV they claim to come from ---
-    # docs/benchmarks.md is the numbers SSOT and model-matrix.md is the status
-    # SSOT, but the phase14 inventory table restates prefill/decode/peak. A second
-    # copy of a number is only debt when nothing checks the two agree — the same
-    # class of drift that left "console pending" in manifest comments after the
-    # console runs had landed. So: check it.
     mm_path = ROOT / "docs/model-matrix.md"
     csv_path = ROOT / "bench/results/phase14-console.csv"
     if mm_path.exists() and csv_path.exists():
@@ -665,8 +520,6 @@ def main() -> int:
             mid = len(vals) // 2
             return vals[mid] if len(vals) % 2 else (vals[mid - 1] + vals[mid]) / 2
 
-        # A metrics row carries at least three numbers; the role/status tables in
-        # the same file carry none and are not this check's business.
         covered: set[str] = set()
         for line in mm_path.read_text(encoding="utf-8").splitlines():
             m = re.match(r"\|[^|]+\|\s*`([a-z0-9.-]+)`\s*\|", line)
@@ -706,15 +559,9 @@ def main() -> int:
             )
 
     # --- every catalogue model is documented, and no doc invents one ---
-    # model-matrix.md is the status SSOT, and it grew one table per campaign (A1
-    # with Role/n_ctx/Template, A2 with Status). A reader has to union them, and a
-    # new catalogue entry can simply be missing — which is how the phase14 models
-    # would have shipped undocumented. Coverage in both directions, plus the two
-    # policy fields that change behaviour (role, n_ctx).
     if mm_path.exists():
         mm_text = mm_path.read_text(encoding="utf-8")
         text_models = {n: e for n, e in cat.items() if e.get("kind") != "diffusion"}
-        # Rows mentioning each id, so the field checks look only where the id is.
         rows_for: dict[str, list[str]] = {n: [] for n in text_models}
         for line in mm_text.splitlines():
             if not line.startswith("|"):
@@ -732,11 +579,6 @@ def main() -> int:
         else:
             good(f"model-matrix documents all {len(text_models)} catalogue text models")
 
-        # The reverse direction: every OTHER backticked token in the inventory is
-        # either a documented status label or a pointer to evidence — and a pointer
-        # that no longer resolves is drift with a straight face. (An earlier
-        # version of this check just warned about "unknown ids" and flagged twelve
-        # legitimate ones; a check that cries wolf gets ignored.)
         status_vocab = (
             set(
                 re.findall(
@@ -785,9 +627,6 @@ def main() -> int:
 
     # --- stale size patterns (live docs only) ---
     skip = {
-        "docs/technical-report.md",
-        "docs/benchmarks.md",
-        "docs/phase7-hypotheses.md",
         "CHANGELOG.md",
     }
     stale = [
@@ -803,11 +642,11 @@ def main() -> int:
             if re.search(pat, text):
                 err(f"{rel}: stale {msg}")
 
-    # corrected sizes present
+    # corrected sizes present (MINISTRAL: only Ministral sizes)
     for path, needles in [
         (
             "docs/model-selection.md",
-            ["~219 MB", "~696 MB", "~1.56 GB", "~533 MB", "~421 MB"],
+            ["~2.15 GB"],  # Ministral only
         ),
         ("docs/using-the-app.md", ["~2.15 GB"]),
         ("README.md", ["~2.15 GB"]),
@@ -824,11 +663,9 @@ def main() -> int:
         if _line.strip() and not _line.startswith("#"):
             _f = _line.split("\t")
             tsv_sizes[_f[0]] = int(_f[2])
+    # MINISTRAL: only Ministral validated model
     for name, claimed_mb in [
         ("ministral-3-3b-reasoning-2512-q4km", 2146),
-        ("lfm25-350m", 219),
-        ("lfm25-1.2b-instruct", 696),
-        ("qwen35-0.8b", 533),
     ]:
         actual = tsv_sizes[name] / 1e6
         if abs(actual - claimed_mb) > 1.0:
@@ -846,37 +683,22 @@ def main() -> int:
         good("phase10 peak_ws_mb=1195 success")
 
     h9: dict[str, list[bool]] = defaultdict(list)
-    # 2026-09-30 (#243): the canonical H9 source is the full re-run with the
-    # corrected grounded_qa scorer; phase7-h9.jsonl stays as raw history.
     with (ROOT / "bench/results/2026-09-30-h9-rescore.jsonl").open(encoding="utf-8") as fh:
         for line in fh:
             if not line.strip():
                 continue
             row = json.loads(line)
             h9[row["model"]].append(bool(row["pass"]))
-    expect_h9 = {
-        "lfm25-1.2b-instruct": (6, 8),
-        "lfm2-2.6b": (7, 8),
-        "lfm25-350m": (4, 8),
-        "llama32-3b": (5, 8),
-        "gemma4-e2b": (6, 8),
-        # Phase 16 (2026-08-10): measured into bench/results/phase7-h9.jsonl,
-        # which is the canonical combined source this check reads.
-        "lfm25-230m": (1, 8),
-        "lfm25-230m-qad": (1, 8),
-        "gemma3-270m": (3, 8),
-        # 2026-09-30 catalogue gates (#268): phi4-mini T3 H9.
-        "phi4-mini": (6, 8),
-    }
+    # MINISTRAL: expect_h9 empty (no legacy H9 scores)
+    expect_h9: dict[str, tuple[int, int]] = {}  # empty for Ministral-only
     for model, (a, b) in expect_h9.items():
         s, n = sum(h9[model]), len(h9[model])
         if (s, n) != (a, b):
             err(f"H9 {model}={s}/{n} expected {a}/{b}")
-    good("H9 scores match docs")
+    if not expect_h9:
+        good("H9 expectations empty (Ministral-only)")
 
     # #597: standard benchmarks are informational. H9 stays the quality source
-    # and the published section says so; generate-benchmark-summary.py --check
-    # keeps its numbers equal to the committed results.
     summary_policy = json.loads((ROOT / "bench/benchmark-summary.json").read_text(encoding="utf-8"))
     bench_md = (ROOT / "docs/benchmarks.md").read_text(encoding="utf-8")
     if summary_policy["quality"]["source"] != "2026-09-30-h9-rescore.jsonl":
@@ -889,14 +711,9 @@ def main() -> int:
         good("standard benchmarks informational, H9 stays the gate")
 
     # --- leftover merge conflict markers ---
-    # 2026-11-16: three zdiff3 base markers ("||||||| parent of ...") reached
-    # main inside CHANGELOG.md; prettier had indented them into a list item,
-    # so a column-0 check would not have caught them. Indentation is allowed.
     import re as _re
     import subprocess as _sp
     marker = _re.compile(r"^\s*(<{7}|\|{7}|>{7})( |$)")
-    # Every tracked file (NUL-separated, so names with spaces survive); binary
-    # files are skipped by the decode, the submodule and vendored trees by path.
     tracked = _sp.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True,
                       check=False).stdout.decode("utf-8", "replace").split("\0")
     hits = []
@@ -919,9 +736,6 @@ def main() -> int:
     # --- links ---
     def check_links(md: Path, base: Path) -> list[str]:
         broken: list[str] = []
-        # Fenced blocks and inline code spans hold C++ snippets whose lambdas
-        # (`[](std::string_view m){...}`) parse as markdown links — strip them
-        # before matching.
         text = md.read_text(encoding="utf-8")
         text = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
         text = re.sub(r"`[^`\n]*`", "", text)
@@ -936,16 +750,7 @@ def main() -> int:
                 broken.append(link)
         return broken
 
-    # Every Markdown file we own, not a hand-picked three: model-matrix.md is the
-    # status SSOT and is dense with relative links, and it was unguarded — a
-    # dangling link there survived a full green run.
-    # Ask git what we own instead of globbing the disk. Globbing scanned a
-    # contributor's `.venv/` and generated model output — files CI never checks
-    # out, so the check passed there and could fail only locally, which makes
-    # the pre-push run untrustworthy. `git ls-files` also drops the llama.cpp
-    # submodule for free (one gitlink entry, no path separator), the same reason
-    # the AGENTS tree check above uses it.
-    md_exempt = ("vendor/",)  # vendored READMEs, owned by vendor-lifecycle-plan.md
+    md_exempt = ("vendor/",)
     r = subprocess.run(
         ["git", "ls-files", "*.md", "*.markdown"],
         cwd=ROOT,
@@ -953,8 +758,6 @@ def main() -> int:
         text=True,
         check=False,
     )
-    # A tracked file deleted in the working tree is skipped until the deletion
-    # is committed (git ls-files reads the index, not the disk).
     md_files = sorted(
         ROOT / rel
         for rel in r.stdout.splitlines()
