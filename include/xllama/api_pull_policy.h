@@ -22,12 +22,6 @@ struct PullModelDescriptor {
 };
 
 inline std::string resolve_pull_model_name(const std::string& name) {
-    if (name == "bge-m3")
-        return "embed-bge-m3";
-    if (name == "nomic-embed-text-v2-moe")
-        return "embed-nomic-v2-moe";
-    if (name == "qwen3-embedding:4b")
-        return "embed-qwen3-4b";
     return name;
 }
 
@@ -45,17 +39,13 @@ inline bool api_pull_model_allowed(const PullModelDescriptor& model) {
     if (!model.trusted_catalogue || model.name.empty() ||
         model.source_url.rfind("https://", 0) != 0 || model.sha256_pins.empty())
         return false;
-    if (model.kind != "gguf" && model.kind != "ort-genai")
-        return false;
-    if (model.role == "diffusion" || model.role == "image")
-        return false;
-    if (model.role == "embedding" && model.kind != "gguf")
+    if (model.kind != "gguf")
         return false;
     // Defence in depth: /api/pull reads the bundled list today; the same
     // withdrawn list is dropped from LocalState overrides in LoadModelManifest.
     if (model_id_is_withdrawn(model.name))
         return false;
-    if (!model.role.empty() && model.role != "coding" && model.role != "embedding")
+    if (!model.role.empty() && model.role != "coding")
         return false;
     for (const auto& pin : model.sha256_pins) {
         if (!valid_pull_sha256(pin))

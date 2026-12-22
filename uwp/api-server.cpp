@@ -2716,11 +2716,13 @@ std::string handle_embedding_locked(const std::string& body, const char*& status
         }
         dimensions = static_cast<int>(raw);
     }
-    // BGE-M3 is not Matryoshka-trained: prefix truncation is not its
-    // catalogue contract. Keep its native vector width on every adapter.
-    if (model == "embed-bge-m3" && dimensions != 0 && dimensions != 1024) {
-        status = "400 Bad Request";
-        return embedding_error_json(api, "BGE-M3 dimensions must be 0 or 1024");
+    // Validate dimensions against catalogue entry if present
+    const CatalogueSessionPolicy policy = catalogue_session_policy(model);
+    if (policy.embedding && dimensions != 0) {
+        if (policy.embedding_dimensions > 0 && dimensions != policy.embedding_dimensions) {
+            status = "400 Bad Request";
+            return embedding_error_json(api, "dimensions must match model's embedding_dimensions");
+        }
     }
     bool truncate = true;
     if (root.HasKey(L"truncate"))

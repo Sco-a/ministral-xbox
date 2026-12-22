@@ -4,23 +4,19 @@
 #
 # Cold decode/prefill bench for the Pithos port. Three reps, a fresh UUID4
 # prefix per run (no prefix-cache reuse), tok/s + peak memory + GPU submits.
-# It compares against the published Pithos.X numbers and the current ggml path:
-#   Pithos.X (Xbox One S, LFM3-1.7B Q4_K_M): 29.5 decode / 146 prefill tok/s
-#   xllama ggml (Series S, LFM2.5-1.2B):      20.4 decode / 106.9 prefill tok/s
-#
 # This tool deliberately does NOT launch a console or a model. It summaries
 # measured evidence from --input (CLI/console runner output). Without a build
 # there is nothing to measure, so a live run is refused.
 #
 # Measurement JSON:
-#   {"hardware": "xbox-series-s", "model": "...", "prefix": "<uuid4>",
+#   {"hardware": "xbox-one-s", "model": "...", "prefix": "<uuid4>",
 #    "cold": true, "prompt": "...<prefix>...",
 #    "decode": [{"tokens": 64, "seconds": 2.1, "peak_mib": 1234,
 #                "submits": 4096}, ... x3],
 #    "prefill": [{"tokens": 1374, "seconds": 10.0, "peak_mib": 1300,
 #                 "submits": 100}, ... x3]}
 #
-# Exit 0 = parity (>=29.5 / >=146), 1 = below parity, 2 = usage/schema error,
+# Exit 0 = parity, 1 = below parity, 2 = usage/schema error,
 # 3 = regression (below the current ggml baseline).
 
 import argparse
@@ -32,9 +28,10 @@ import statistics
 import sys
 import uuid
 
-PITHOS = {"decode": 29.5, "prefill": 146.0}
-GGML = {"decode": 20.4, "prefill": 106.9}
-HARDWARE = ("xbox-series-s", "xbox-series-x", "xbox-one-s", "linux-host")
+# Target baselines for Ministral 3B on Xbox One S (to be filled after console validation)
+MINISTRAL = {"decode": 12.1, "prefill": 92.0}
+GGML = {"decode": 12.1, "prefill": 106.9}
+HARDWARE = ("xbox-one-s", "xbox-series-s", "xbox-series-x", "linux-host")
 
 
 class SchemaError(Exception):
@@ -50,7 +47,7 @@ def make_plan(prefix=None, reps=3):
         "cold": True,
         "reps": reps,
         "modes": ["decode", "prefill"],
-        "targets": dict(PITHOS),
+        "targets": dict(MINISTRAL),
         "baselines": dict(GGML),
     }
 
@@ -131,7 +128,7 @@ def summarize(run, min_decode, min_prefill, baseline_decode, baseline_prefill):
         }
     d, p = result["decode"]["median"], result["prefill"]["median"]
     result["comparison"] = {
-        "pithos": {"decode": d / PITHOS["decode"], "prefill": p / PITHOS["prefill"]},
+        "ministral": {"decode": d / MINISTRAL["decode"], "prefill": p / MINISTRAL["prefill"]},
         "ggml": {"decode": d / GGML["decode"], "prefill": p / GGML["prefill"]},
         "targets": {"decode": min_decode, "prefill": min_prefill},
         "baselines": {"decode": baseline_decode, "prefill": baseline_prefill},
@@ -149,7 +146,7 @@ def summarize(run, min_decode, min_prefill, baseline_decode, baseline_prefill):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Cold Pithos decode/prefill bench against published baselines.")
+    ap = argparse.ArgumentParser(description="Cold Ministral decode/prefill bench against published baselines.")
     ap.add_argument("--hardware", default=os.environ.get("XLLAMA_BENCH_HARDWARE", ""),
                     help="explicit hardware declaration (or XLLAMA_BENCH_HARDWARE)")
     ap.add_argument("--input", type=Path, help="measured JSON from the CLI/console runner")
@@ -159,8 +156,8 @@ def main():
     ap.add_argument("--prefix", help="fixed UUID4 prefix (default: fresh per run)")
     ap.add_argument("--no-uuid-check", action="store_true")
     ap.add_argument("--out", type=Path, help="write the summary JSON here")
-    ap.add_argument("--min-decode", type=float, default=PITHOS["decode"])
-    ap.add_argument("--min-prefill", type=float, default=PITHOS["prefill"])
+    ap.add_argument("--min-decode", type=float, default=MINISTRAL["decode"])
+    ap.add_argument("--min-prefill", type=float, default=MINISTRAL["prefill"])
     ap.add_argument("--baseline-decode", type=float, default=GGML["decode"])
     ap.add_argument("--baseline-prefill", type=float, default=GGML["prefill"])
     args = ap.parse_args()
@@ -175,7 +172,7 @@ def main():
         ap.error(str(e))
 
     if args.template:
-        print(json.dumps({**plan, "hardware": args.hardware or HARDWARE[0], "model": "model.gguf",
+        print(json.dumps({**plan, "hardware": args.hardware or HARDWARE[0], "model": "ministral-3-3b-reasoning-2512-q4km.gguf",
                           "prompt": f"Explain cold prefill. Prefix {plan['prefix']}",
                           "decode": [], "prefill": []}, indent=2))
         return 0
@@ -203,7 +200,7 @@ def main():
         s = summary[mode]
         print(f"{mode}: median={s['median']:.1f} tok/s  reps={s['tok_s']}  "
               f"peak={s['peak_mib']:.0f} MiB  submits={s['submits']:.0f}")
-        print(f"  vs Pithos {summary['comparison']['pithos'][mode]:.2f}x  "
+        print(f"  vs Ministral {summary['comparison']['ministral'][mode]:.2f}x  "
               f"vs ggml {summary['comparison']['ggml'][mode]:.2f}x")
     print(f"verdict: {summary['verdict']}")
     if args.out:

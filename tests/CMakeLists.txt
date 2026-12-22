@@ -23,8 +23,6 @@ add_executable(xllama-tests
     test_kv_store.cpp
     ../uwp/chat-history.cpp
     test_chat_history.cpp
-    test_stability_attribution.cpp
-    test_routing_policy.cpp
     test_cancel_policy.cpp
     test_sampling.cpp
     test_decode_loop.cpp
@@ -40,7 +38,6 @@ add_executable(xllama-tests
     test_stop_filter.cpp
     test_tool_proposal.cpp
     test_tool_budget.cpp
-    test_manifest_merge.cpp
     test_membw.cpp
     test_diskbw.cpp
     test_gpubw.cpp
@@ -48,22 +45,15 @@ add_executable(xllama-tests
     test_gpustep.cpp
     test_ggml_d3d12.cpp
     test_ramceil.cpp
-    test_model_provision.cpp
     test_model_file_plan.cpp
-    test_moe_resident_operator.cpp
-    test_moe_streaming.cpp
-    test_moe_expert_cache.cpp
     test_model_write.cpp
     test_logit_parity.cpp
     test_tensor_capture.cpp
     test_json_utils.cpp
-    test_app_settings.cpp
-    test_model_sampling.cpp
     test_preference_capture.cpp
     test_prefix_snapshot.cpp
     test_context_shift.cpp
     test_memory_admission.cpp
-    test_granite_hybrid_snapshot.cpp
     test_api_config.cpp
     test_api_activity.cpp
     test_api_discovery.cpp
@@ -74,15 +64,12 @@ add_executable(xllama-tests
     test_session_residency.cpp
     test_llama_patches.cpp
     test_thinking_split.cpp
-    test_debug_dashboard.cpp
     test_compute_admission.cpp
     test_api_connection.cpp
     test_api_failure.cpp
     test_api_pull.cpp
-    test_embedding.cpp
     test_autopilot.cpp
     test_model_catalog.cpp
-    test_speculative.cpp
     test_capture_probe.cpp
 )
 

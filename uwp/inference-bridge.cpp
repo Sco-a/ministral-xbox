@@ -370,7 +370,7 @@ void run_logits() {
     if (model_name.empty())
         model_name = ::xllama::read_local_text("model.txt");
     if (model_name.empty())
-        model_name = "smollm2-360m-cpu-int4";
+        model_name = "ministral-3-3b-reasoning-2512-q4km";
 
     log_output("[xllama] logits model: " + model_name + "\n");
     log_output("[xllama] logits prompt: " + prompt.substr(0, 80) + "\n");

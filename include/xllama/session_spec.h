@@ -128,8 +128,6 @@ struct CatalogueLoad {
     bool gguf = false;  // kind "gguf" (llama.cpp); else ORT GenAI
     int n_ctx = 0;      // raw catalogue value, bounded by catalogue_n_ctx
     int gpu_layers = 0; // catalogue default; the operator knob may override it
-    std::string lora;   // adapter file relative to the model directory
-    float lora_scale = 1.0f;
 };
 
 // Operator override for llama.cpp thread count on interactive GGUF sessions
@@ -163,15 +161,6 @@ inline SessionParams resolve_session_params(const std::string& model, const Cata
         if (c.gguf) {
             sp.backend = Backend::LlamaCpp;
             sp.n_gpu_layers = resolve_gguf_gpu_layers(c.gpu_layers, gpu_layers_knob);
-            if (!c.lora.empty()) {
-                sp.lora_path = model_dir;
-                constexpr char sep = static_cast<char>(std::filesystem::path::preferred_separator);
-                if (!sp.lora_path.empty() && sp.lora_path.back() != sep &&
-                    sp.lora_path.back() != '/')
-                    sp.lora_path.push_back(sep);
-                sp.lora_path += c.lora;
-                sp.lora_scale = c.lora_scale;
-            }
         }
     }
     // The catalogue (or CLI) request is the default; settings.json may raise

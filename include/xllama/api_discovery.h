@@ -81,10 +81,7 @@ inline constexpr int kApiContractVersion = 1;
 struct ApiCapabilities {
     bool tools = false;             // tool proposals on /v1/chat/completions
     bool tools_stream = false;      // the same, with "stream": true
-    bool embeddings = false;        // /api/embed, /api/embeddings, /v1/embeddings
-    bool images = false;            // /v1/images/generations (diffusion)
     bool vision = false;            // image_url parts on /v1/chat/completions (mtmd)
-    bool pull = false;              // /api/pull
     bool preferences = false;       // /v1/preferences
     bool reasoning_content = false; // message.reasoning_content on chat replies
     bool reasoning_tokens = false;  // usage.completion_tokens_details.reasoning_tokens
@@ -120,14 +117,13 @@ std::string health_json(const std::string& version, const ApiCapabilities& caps,
 struct ModelInfo {
     std::string id;
     std::string display;            // catalogue display name; empty when not catalogued
-    std::string kind;               // "gguf", "ort-genai" or "diffusion"; empty when unknown
-    std::string role;               // catalogue role ("", "coding", "embedding")
+    std::string kind;               // "gguf"; empty when unknown
+    std::string role;               // catalogue role ("", "coding")
     int n_ctx = 0;                  // context the session uses (resident one, else catalogue)
     bool active = false;            // the resident session's model
     bool tools = false;             // its chat template renders a tool schema
     bool reasoning = false;         // reasons by default (model_is_thinking)
     bool reasoning_control = false; // a request may switch it (model_supports_reasoning_control)
-    bool embedding = false;
     bool vision = false;      // accepts image_url parts (has a vision projector)
     bool ollama_chat = false; // /api/chat and /api/generate serve it (ollama_chat_model)
     // The sampling a request that sets none of the fields gets, and where each

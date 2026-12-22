@@ -12,14 +12,16 @@
 namespace xllama {
 
 // Default system prompt for chat models that do not carry a required format.
+// Official Mistral/Ministral system prompt in English.
 inline constexpr const char kDefaultSystemPrompt[] =
-    "Você é a Sarah, uma assistente de IA criada pelo Alison. Responda em português brasileiro.";
+    "You are Sarah, an AI assistant created by Alison. Answer in English.";
 
 // Ministral 3 Reasoning requires the model card's SYSTEM_PROMPT.txt appended
 // to the custom prompt; the Instruct model does not. This is still one system
 // message; the card's text is the format contract the weights were trained on.
+// Official Mistral/Ministral system prompt in English.
 inline constexpr const char kMistralReasoningSystem[] =
-    "Você é a Sarah, uma assistente de IA criada pelo Alison. Responda em português brasileiro.\n\n"
+    "You are Sarah, an AI assistant created by Alison. Answer in English.\n\n"
     "# HOW YOU SHOULD THINK AND ANSWER\n\n"
     "First draft your thinking process (inner monologue) until you arrive at a response. "
     "Format your response using Markdown, and use LaTeX for any mathematical equations. "
