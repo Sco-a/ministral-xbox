@@ -1,21 +1,14 @@
 # Pithos.Xllama
 
-Pithos.Xllama (repository `ministral-xbox`) is an independent project that
-pairs the
+Pithos.Xllama is an independent project that pairs the
 [Pithos](https://github.com/benmaster82/Pithos) frontend (MIT, in `uwp/web/`)
 with the D3D12 backend from [xllama](https://github.com/gianlucamazza/xllama)
-(MIT), adapted to run **Ministral 3 3B Reasoning 2512 (Q4_K_M)** on an
-**Xbox One S** in Developer Mode. The VisionPsy2 product lives in its own
-repository. It is deliberately not a general inference
-engine: one backend (llama.cpp on D3D12), no model files inside the
-package.
+(MIT), adapted to run **Ministral 3 3B (Instruct/Reasoning Q4_K_M)** on an
+**Xbox One S** in Developer Mode. It is deliberately not a general inference
+engine: one backend (llama.cpp on D3D12), no model files inside the package.
 
 [![build-uwp](https://github.com/Sco-a/ministral-xbox/actions/workflows/build-uwp.yml/badge.svg)](https://github.com/Sco-a/ministral-xbox/actions/workflows/build-uwp.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-
-<!-- XLLAMA_DOI_START -->
-<!-- DOI badge will be added after the first Zenodo deposit. -->
-<!-- XLLAMA_DOI_END -->
 
 Inference runs entirely on the console. The package is about 5 MB and ships no
 model: on first launch it downloads the default model (~2.15 GB) into
@@ -59,9 +52,9 @@ is [docs/install-release.md](docs/install-release.md).
   frontend) and on the TV (the native Pithos TV view).
 - **Vision**: the Ministral projector downloads with the model; send images
   with chat messages.
-- **LAN API**: OpenAI-compatible chat, embeddings and model pull on the local
-  network, plus Pithos discovery at `/props`. Tool schemas are accepted as
-  proposals — the console does not execute tools.
+- **LAN API**: OpenAI-compatible chat, model pull on the local network, plus
+  Pithos discovery at `/props`. Tool schemas are accepted as proposals — the
+  console does not execute tools.
 - **Linux CLI** (`xllama-cli`) for host-side tests and benchmarks.
 
 ```sh
@@ -89,10 +82,7 @@ rules and [docs/model-matrix.md](docs/model-matrix.md) for measured status.
 On an Xbox One S with the default model, greedy decoding measures about
 12.1 tok/s and prefill about 92 tok/s on a 2131-token prompt (TTFT about
 23 s), headless-bench medians on the current package. The D3D12 backend
-selftest passes its gate (77 cases, `--device one-s`). Session notes:
-[docs/research/evidence/one-s-ministral-performance.md](docs/research/evidence/one-s-ministral-performance.md).
-Upstream Series S/X figures remain in [docs/benchmarks.md](docs/benchmarks.md)
-as historical reference.
+selftest passes its gate (77 cases, `--device one-s`).
 
 ## How it works
 
@@ -135,21 +125,6 @@ Issues and pull requests belong to this fork's repository. Never commit
 credentials, certificates or `.env` files. Console credentials live only in
 `~/.config/xllama/xbox-env`. See [SECURITY.md](SECURITY.md) for reporting.
 
-## Citation
-
-If you use this project, cite it. GitHub also shows **Cite this repository**
-from [CITATION.cff](CITATION.cff).
-
-```bibtex
-@software{sco_pithos_xllama_2026,
-  author = {Sco},
-  title  = {{Pithos.Xllama}: Ministral 3 inference on Xbox One S},
-  year   = {2026},
-  url    = {https://github.com/Sco-a/ministral-xbox},
-  note   = {Independent project built on xllama (Gianluca Mazza) and the Pithos frontend (benmaster82)}
-}
-```
-
 ## Acknowledgements and licence
 
 - [Pithos](https://github.com/benmaster82/Pithos) (MIT) — frontend and
@@ -160,5 +135,5 @@ from [CITATION.cff](CITATION.cff).
 
 Pithos.Xllama is an independent project and is not affiliated with or endorsed
 by Microsoft. Xbox is a trademark of the Microsoft group of companies. Other
-product names are trademarks of their respective owners and are used only to
+product names are trademarks of their respective owners and used only to
 describe compatibility.

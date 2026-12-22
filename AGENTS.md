@@ -7,8 +7,8 @@ of copying tables, tok/s figures, or constraint numbers into a second place.
 ## Project overview
 
 This fork serves the Pithos chat frontend (imported in `uwp/web/`) on top of
-part of the xllama D3D12 backend, adapted for Ministral 3 on the Xbox One S
-(Developer Mode), with a Linux host CLI for tests.
+the xllama D3D12 backend, adapted for Ministral 3B (Instruct/Reasoning Q4_K_M)
+on the Xbox One S (Developer Mode), with a Linux host CLI for tests.
 The shared core is C++17 under
 `include/xllama/` (WinRT-free, host-testable) and `src/bridge/`. Two front
 ends call it: `xllama-cli` on Linux, and the C++/WinRT UWP app in `uwp/`.
@@ -122,8 +122,6 @@ Python checks that CI runs outside ctest:
 ```bash
 python3 scripts/check-coherence.py
 python3 scripts/generate-benchmark-summary.py --check
-python3 scripts/build-research-package.py --check
-python3 scripts/check-release-metadata.py
 # After the linux-test build, reuse the smoke's verified GGUF for the
 # model-backed Session and run_inference failure/recovery cases, as in
 # required Linux CI.
@@ -131,19 +129,16 @@ python3 scripts/run-cpu-smoke.py --build-dir build/linux-test --model build/cpu-
 XLLAMA_TEST_DECODE_FAULT_MODEL="$PWD/build/cpu-smoke/model.gguf" \
   ctest --test-dir build/linux-test --output-on-failure --no-tests=error
 python3 -m unittest tests/test_validate_benchmark.py tests/test_benchmark_sidecar.py \
-  tests/test_research_package.py tests/test_xab_contract.py \
-  tests/test_release_metadata.py tests/test_release_bundle.py \
-  tests/test_make_shape_gguf.py tests/test_bench_run_status.py \
   tests/test_wdp_curl_auth.py tests/test_package_identity.py \
   tests/test_console_run_log.py tests/test_console_temp_chats.py tests/test_console_settings_restore.py \
-  tests/test_console_taesd_result.py tests/test_api_framing_status.py \
+  tests/test_api_framing_status.py \
   tests/test_measure_api_ttfb.py \
   tests/test_catalog_licenses.py tests/test_package_notices.py \
-  tests/test_redact_recorded_path.py tests/test_phase16_coding.py \
+  tests/test_redact_recorded_path.py \
   tests/test_dependency_monitoring.py \
-  tests/test_d3d12_layer_log.py tests/test_d3d12_selftest.py tests/test_bench_kv_driver.py tests/test_eval_standard.py tests/test_hellaswag_token_mean.py \
-  tests/test_eval_standard_generative.py tests/test_benchmark_summary_standard.py tests/test_models_tsv.py \
-  tests/test_apply_llama_patches.py tests/test_distributed_inference_model.py
+  tests/test_d3d12_layer_log.py tests/test_d3d12_selftest.py tests/test_bench_kv_driver.py tests/test_eval_standard_generative.py tests/test_hellaswag_token_mean.py \
+  tests/test_benchmark_summary_standard.py tests/test_models_tsv.py \
+  tests/test_apply_llama_patches.py
 # Pithos parity/state/bench harnesses (separate CI step in build-linux.yml):
 python3 -m unittest tests/pithos_state.py tests/pithos_bench.py tests/pithos_parity.py
 # ASan/UBSan audit (sanitizers.yml):
@@ -153,9 +148,8 @@ python3 -m unittest tests/test_check_sanitizer_build.py
 The numerical comparator tests need numpy (and `pyyaml` for gguf-py in `test_make_moe_fixture.py`), which CI installs for them:
 
 ```bash
-python3 -m unittest tests/test_cpu_smoke.py tests/test_compare_logits.py tests/test_verify_moe_parity.py tests/test_compare_tensors.py \
+python3 -m unittest tests/test_cpu_smoke.py tests/test_compare_logits.py tests/test_compare_tensors.py \
   tests/test_control_parity.py tests/test_check_matmul_reference.py \
-  tests/test_paired_bench_summary.py tests/test_make_moe_fixture.py \
   tests/test_adr0010_maincoder_declaration.py
 ```
 
@@ -170,10 +164,10 @@ part of the Linux CI job. Procedure:
 
 ```bash
 source ~/.config/xllama/xbox-env
-# gates: routing|settings|gguf|longchat|kvsnap|coderpaste|thinkcut|thinkdone|genroom|taesd|store|cleanup|all
+# gates: routing|settings|gguf|longchat|kvsnap|coderpaste|thinkcut|thinkdone|genroom|store|cleanup|all
 # (all excludes store, a separate SKU; cleanup removes the gates' temporary chats)
 ./scripts/validate-console.sh <gate|all>
-./scripts/validate-api.sh <spike|discovery|chat|stream|admission|disconnect|budget|tools|framing|embed|pull|prefs|compat|all>
+./scripts/validate-api.sh <spike|discovery|chat|stream|admission|disconnect|budget|tools|framing|prefs|all>
 ```
 
 ## Code style
@@ -215,7 +209,6 @@ hand-edit that file or `docs/benchmarks-charts.html`.
 
 ```
 include/xllama/     WinRT-free headers. One concern per header.
-  diffusion/        Image request contract (image surface disabled in this fork)
 src/bridge/         Shared .cpp for Linux and UWP (inference, session, probes)
 src/main.cpp        Linux CLI entry point (argument parsing in src/bridge/cli.cpp)
 uwp/                C++/WinRT app, LAN API, headless flags, AppxManifest, vcxproj
@@ -227,11 +220,9 @@ tools/              Catalogue and frontend embedding helpers (gen-models-tsv, em
 docs/               SSOT map is docs/README.md
 shaders/            HLSL and generated DXIL for the GPU probes and the d3d12 backend
 bench/              Raw results and comparison policy
-demo/               Capture scripts: what the demo video records, reviewable in a PR
 patches/            llama.cpp patches applied by scripts/apply-llama-patches.sh
-paper/              Citable research package
 llama.cpp/          Submodule. Do not edit in place.
-LICENSES/           Upstream licence texts (models-v1 + MSIX runtime notices; SOURCES.md)
+LICENSES/           Upstream licence texts (MSIX runtime notices; SOURCES.md)
 cmake/              CMake helpers
 ```
 
@@ -253,7 +244,7 @@ Load-bearing headers agents usually touch:
 | `debug_dashboard.h`                  | Optional debug dashboard snapshot (real readings)                                            |
 | `inference_params.h` / `inference.h` | Params, result, `run_inference`                                                              |
 | `inference_progress.h`               | Prefill/decode progress logs and stall watchdog                                              |
-| `routing_policy.h`                   | Prompt budget and token estimation (no DML backend in this fork)                             |
+| `routing_policy.h`                   | Prompt budget and token estimation                                                           |
 | `model_file_plan.h`                  | Per-file catalogue fetch plan; `files[].role`; GPU marker heal                               |
 | `prompt_budget.h`                    | `fit_prompt` and `fit_tool_transcript`                                                       |
 | `memory_admission.h`                 | Pre-load GGUF memory admission (weights + KV + compute)                                      |
@@ -261,9 +252,8 @@ Load-bearing headers agents usually touch:
 | `sampling.h`                         | Sampler defaults shared by CLI, bench, GUI, API                                              |
 | `model_sampling.h`                   | Per-model catalogue sampling; global < model < user < request                                |
 | `chat_prompt.h`                      | `ChatFormat` and stop sequences                                                              |
-| `thinking_split.h`                   | `<think>` reasoning vs content, batch and streamed                                           |
+| `thinking_split.h`                   | `reasoning` vs content, batch and streamed                                                   |
 | `reasoning_control.h`                | `decide_reasoning`: per-request reasoning on or off where the template allows it             |
-| `embedding.h`                        | Embedding params and pooling trim                                                            |
 | `api_pull_policy.h`                  | Trusted catalogue pulls and API pull admission                                               |
 | `withdrawn_models.h`                 | Catalogue ids that must not be downloadable                                                  |
 | `model_write.h`                      | Shared writer ownership before model mutation                                                |
@@ -271,8 +261,6 @@ Load-bearing headers agents usually touch:
 | `app_settings.h`                     | settings.json model: parse, format, ranges the dialog uses                                   |
 | `json_utils.h`                       | JSON escape / parse (header-only)                                                            |
 | `local_knob.h`                       | LocalState knob/input files: read, write, strict int parse                                   |
-| `diffusion/request.h`                | Image request contract: steps and seed on every surface                                      |
-| `stability_attribution.h`            | Image-dialog Stability §IV.a credit predicate                                                |
 | `catalog_trust.h`                    | UWP-only catalogue signature types                                                           |
 
 The sampler chain is not a header under `include/`: `src/bridge/sampler_chain.h`
@@ -327,8 +315,7 @@ CI stamps the fourth component (revision) to `github.run_number` via
 `build-uwp.ps1 -BuildRevision`, so each CI package is a unique in-place
 update. Local builds leave `.0`.
 
-Current identity is `Pithos.Xllama` (this repository; the VisionPsy2 product
-in the sibling repository uses `Pithos.Xbox`). **1.5.0.0** moved
+Current identity is `Pithos.Xllama`. **1.5.0.0** moved
 `VenereLabs.xllama` to `GianlucaMazza.xllama`, and the `Pithos.Xllama` identity
 came later; there is no in-place update across an identity change (new app,
 fresh LocalState). `scripts/deploy.sh` keeps
@@ -361,8 +348,6 @@ If you change a contract, update the owning doc in the same PR
 
 | Change                                            | Update                                                                                             |
 | ------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| MoE milestone, sequence or gate                   | `docs/superpowers/plans/2026-11-24-moe-engineering-program.md` (plan of record)                    |
-| SSD MoE contribution stage or acceptance evidence | `docs/research/moe-upstream-readiness.md` (evidence), `ROADMAP.md` (summary), #479–#481 (tracking) |
 | Product intent / public positioning               | `docs/positioning.md` and `docs/reuse-in-a-game.md`                                                |
 | Module boundaries, routing, session ownership     | `docs/architecture.md`                                                                             |
 | User-facing UI steps                              | `docs/using-the-app.md`                                                                            |
