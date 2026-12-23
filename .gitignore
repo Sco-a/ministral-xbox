@@ -84,3 +84,6 @@ testdir/
 # Downloaded ORT profiling runs (can be tens of MB each)
 bench/results/profiles/*
 !bench/results/profiles/.gitkeep
+
+# Personal planning system (not for public repo)
+Plano/
