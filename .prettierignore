@@ -15,3 +15,6 @@ bench/results/2026-11-24-v181-series-s-release/
 bench/results/2026-11-24-granite40-h-tiny/h9-20261125/
 
 bench/results/2026-11-26-v190-series-s-release/
+
+# Byte-pinned CPU smoke golden (digest checked by run-cpu-smoke.py).
+tests/golden/cpu-smoke.json
