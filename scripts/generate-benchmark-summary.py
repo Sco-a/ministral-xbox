@@ -275,12 +275,12 @@ def standard_markdown(std: dict) -> str:
 
 def max_kv_reuse(policy: dict) -> float:
     values = []
-    for source in policy["kv_reuse_sources"]:
+    for source in policy.get("kv_reuse_sources", []):
         for row in load_csv(source):
             if row.get("speedup"):
                 values.append(float(row["speedup"]))
     if not values:
-        raise ValueError("no KV-reuse speedup values found")
+        return 0.0
     return max(values)
 
 
