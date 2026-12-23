@@ -5,7 +5,6 @@
 // eliminating the ~1-2s per-call reload overhead of run_inference().
 #pragma once
 
-#include "xllama/embedding.h"
 #include "xllama/grammar_spec.h"
 #include "xllama/inference_params.h"
 #include "xllama/memory_admission.h"
@@ -307,15 +306,6 @@ struct Session {
 
     // Token count for routing/heuristics (encode-only; no generation).
     virtual int count_tokens(const std::string& prompt) = 0;
-
-    // Encode one input with an embedding-capable backend. Text-generation-only
-    // backends report an explicit unsupported error by default.
-    virtual EmbeddingResult embed(const EmbeddingParams& params) {
-        (void)params;
-        EmbeddingResult result;
-        result.error_msg = "embeddings are not supported by this backend";
-        return result;
-    }
 
     virtual int context_length() const {
         return 0;
