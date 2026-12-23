@@ -420,7 +420,7 @@ check whether one of those explains what it means.
 | ---------------------------------------------- | ----- | --------------- | --------------------------------------------------------------------------------- |
 | `results/2026-09-30-h9-rescore.jsonl`          | 16+   | LAN API (One S) | **Canonical H9 source** (#243): full re-run on the corrected `grounded_qa` scorer |
 | `results/phase10-console-devtrain-result.json` | 10    | D3D12 (One S)   | Phase 10 evidence                                                                 |
-| `results/phase14-console.csv`                  | 14    | D3D12 (One S)   | Phase 14 console validation                                                       |
+| `results/phase14-console.csv`                  | 14    | CPU (Series S)  | Historical Phase 14 console validation (upstream Series S; not a One S claim)     |
 
 Unreferenced legacy campaigns were pruned from `results/`; the remaining
 history is evidence referenced by docs, the changelog, tests, scripts or the

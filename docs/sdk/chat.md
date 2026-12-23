@@ -68,10 +68,18 @@ struct ChatFormat { /* excerpt */
 
 ChatFormat chat_format_for(const std::string& model_id, bool thinking);
 ChatFormat chat_format_for(const std::string& model_id); // thinking = model_is_thinking
+
+// Append fmt.gen_suffix to a prompt rendered by the GGUF Jinja template
+// (LAN tool/vision paths). Only Mistral/Ministral needs the caller-side
+// prefill; the other templates render it in Jinja.
+inline void append_jinja_gen_suffix(std::string& prompt, const ChatFormat& fmt);
 ```
 
 - `render_prompt` returns the full multi-turn prompt ending with the assistant header and
   `gen_suffix`. `render_delta` is what a reused KV cache appends.
+- `append_jinja_gen_suffix` appends the generation prefill to a Jinja-rendered tool or
+  vision prompt only for `ChatFormatKind::Mistral`; Qwen3/Qwen3.5/MiniCPM5/SmolLM3
+  already render their `gen_suffix` inside the template.
 - `render_system_prefix` is the exact prefix before the first user turn, which a context shift
   pins (`GenerateParams::n_keep`). It is empty for `MergeIntoFirstUser` formats.
 - `postprocess_output` strips empty think tags always and full think blocks when
