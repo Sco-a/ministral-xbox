@@ -379,9 +379,9 @@ def main() -> int:
     if policy.get("schema_version") != 1:
         raise ValueError("unsupported benchmark summary schema")
     rows = resolve_rows(policy)
-    quality = resolve_quality(policy)
+    quality = resolve_quality(policy) if policy.get("quality") else []
     kv_reuse = max_kv_reuse(policy)
-    standard = resolve_standard(policy)
+    standard = resolve_standard(policy) if policy.get("standard") else {}
 
     markdown = MARKDOWN.read_text(encoding="utf-8")
     markdown = replace_block(markdown, MD_BEGIN, MD_END, markdown_table(rows))
