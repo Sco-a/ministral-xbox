@@ -232,6 +232,8 @@ def resolve_standard(policy: dict) -> dict:
 
 
 def standard_markdown(std: dict) -> str:
+    if not std or not std.get("models"):
+        return f"{STD_BEGIN}\n<!-- No standard benchmarks configured -->\n{STD_END}"
     models, tasks = std["models"], std["ll_tasks"]
     lines = [
         STD_BEGIN,
