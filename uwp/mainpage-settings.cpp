@@ -276,15 +276,11 @@ winrt::fire_and_forget MainPageController::ShowSettings() {
     #endif // !XLLAMA_STORE_SKU
 
     // This catalogue only has GGUF entries: KV reuse applies (persistent
-    // llama_context) and there is no ORT/DML execution provider to route to,
-    // so the routing control stays disabled for every entry. Wired live on the
-    // model ComboBox.
-    auto sync_backend_toggles = [kvToggle, routingBox, model_is_gguf](int idx) {
+    // llama_context). There is no ORT/DML execution provider to route to.
+    auto sync_backend_toggles = [kvToggle, model_is_gguf](int idx) {
         bool gguf = idx >= 0 && idx < (int)model_is_gguf.size() && model_is_gguf[idx];
-        // KV reuse works on GGUF (persistent llama_context); only EP routing
-        // stays ORT-only and this fork ships no DML backend.
+        (void)gguf;
         kvToggle.IsEnabled(true);
-        routingBox.IsEnabled(!gguf);
     };
     sync_backend_toggles(model_sel);
     modelBox.SelectionChanged(
@@ -378,13 +374,6 @@ winrt::fire_and_forget MainPageController::ShowSettings() {
         }
     }
     #endif
-    int ri = routingBox.SelectedIndex();
-    self->m_routing = (ri >= ::xllama::settings_limits::kRoutingMin &&
-                       ri <= ::xllama::settings_limits::kRoutingMax)
-                          ? ri
-                          : 0;
-    // Routing is per-conversation: a change applies from the next new/loaded chat
-    // (m_active_model stays fixed for the conversation in progress).
     self->SaveSettings();
     #ifndef XLLAMA_STORE_SKU
     self->ApplyApiSettings(apiToggle.IsOn(), selected_api_port);
