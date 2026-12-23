@@ -71,8 +71,11 @@ logic when the behaviour is not WinRT-specific.
   build `uwp/` locally on Linux. Say so in the PR if you couldn't.
 - **Inference backend**: llama.cpp only, on Linux and UWP alike (the ORT
   lane was removed). Keep both UWP variants and the Linux build working.
-- **Adding a model**: usually just a `models.tsv` row (regenerate with
-  `tools/gen-models-tsv.py`) — check the size/RAM/per-file limits in
+- **Adding a model**: add the entry to `uwp/models/manifest.json` and the
+  matching `models.tsv` row, then run `tools/gen-models-tsv.py` to reconcile the
+  TSV (it preserves the status of existing rows and refuses to drop one; a
+  console `manifest.json` snapshot can be passed to include console-only
+  entries). Check the size/RAM/per-file limits in
   [`docs/model-selection.md`](docs/model-selection.md) and the design limits below.
 
 ## Model catalogue design limits

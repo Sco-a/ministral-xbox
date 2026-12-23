@@ -1,29 +1,24 @@
 #!/usr/bin/env bash
-# bench-xbox-kv.sh — multi-turn (KV-reuse) bench on the console, per backend.
+# bench-xbox-kv.sh — multi-turn (KV-reuse) bench on the console.
 #
 # Usage:
 #   source ~/.config/xllama/xbox-env
 #   ./scripts/bench-xbox-kv.sh <model-dir> [--prompt FILE] [--turn2 TEXT]
-#                              --hardware xbox-series-s|xbox-series-x
+#                              --hardware xbox-one-s|xbox-series-s|xbox-series-x
 #                              [--gpu-layers N] [--runs N] [--out FILE] [--dry-run]
 #
-# Why: the single-turn sweep (bench-prompt-sweep.sh) says DirectML wins a long
-# first turn. It cannot say what happens next, and that is where the decision
-# lives: routing is sticky per conversation (MainPage.h, the m_routing/m_active_model comment) and DirectML
-# rejects continuous decoding (routing_policy.h, kv_reuse_supported_for_model()), so a GPU-routed chat
-# re-prefills the whole context every turn while the CPU path reuses its KV.
+# Why: the single-turn sweep (bench-prompt-sweep.sh) says nothing about the
+# second turn, and that is where the decision lives: routing is sticky per
+# conversation (MainPage.h, the m_routing/m_active_model comment), so a
+# GPU-routed chat may re-prefill the whole context every turn while the CPU path
+# reuses its KV.
 #
 # The app-side mode already exists: bench_turns.txt in LocalState diverts
 # main_loop to run_kv_bench (uwp/inference-bridge.cpp, main_loop()'s bench_turns.txt branch), which measures
 # turn-2 prefill with reuse against the cold full re-prefill and writes
 # bench-kv-result.csv with real token counts. Nothing drove it before — the
-# committed KV CSVs were produced by hand, and bench-xbox-ort.sh actively
+# committed KV CSVs were produced by hand, and bench-xbox-gguf.sh actively
 # DELETES bench_turns.txt so it cannot be hijacked into this mode.
-#
-# NOTE on DirectML: run_kv_bench has no kv_reuse_supported_for_model() guard, so
-# pointing it at a dml model is unexplored. Whatever it does — error, or numbers
-# that silently do not reflect what the app does — is itself the finding. This
-# script reports it rather than hiding it.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -78,8 +73,8 @@ while [[ $# -gt 0 ]]; do
 done
 
 case "$HARDWARE" in
-xbox-series-s | xbox-series-x) ;;
-*) echo 'use --hardware xbox-series-s|xbox-series-x (or XLLAMA_BENCH_HARDWARE)' >&2; exit 2 ;;
+xbox-one-s | xbox-series-s | xbox-series-x) ;;
+*) echo 'use --hardware xbox-one-s|xbox-series-s|xbox-series-x (or XLLAMA_BENCH_HARDWARE)' >&2; exit 2 ;;
 esac
 [[ "$GPU_LAYERS" =~ ^(0|[1-9][0-9]{0,2})$ ]] || {
 	echo '--gpu-layers must be an integer from 0 to 999' >&2
@@ -181,7 +176,7 @@ for run in $(seq 1 "$RUNS"); do
 	remove "bench_ubatch.txt"
 	remove "bench_kvq8.txt"
 	# Append-only across restarts: clear it so the failure grep below sees only
-	# this run (a stale DirectML error would otherwise be attributed to it).
+	# this run (a stale error would otherwise be attributed to it).
 	remove "xllama.log"
 
 	# run_index: the device echoes it into the KV CSV so each repeat is individually
@@ -220,8 +215,8 @@ for run in $(seq 1 "$RUNS"); do
 			printf '%s\n' "$row" >>"$OUT"
 		fi
 	else
-		# The interesting failure: DirectML rejecting continuous decoding. Surface
-		# the log rather than reporting a bare timeout.
+		# The interesting failure: the session rejecting continuous decoding.
+		# Surface the log rather than reporting a bare timeout.
 		echo "  TIMEOUT after ${elapsed}s — no bench-kv-result.csv" >&2
 		fetch "xllama.log" "${TMPDIR_LOCAL}/xllama.log"
 		echo "  --- log tail ---" >&2

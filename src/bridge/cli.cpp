@@ -23,7 +23,7 @@ namespace xllama {
 
 static void print_help(const char* prog) {
     std::fprintf(stdout,
-                 "xllama-cli — llama.cpp bridge for Xbox Series S (Linux dev build)\n\n"
+                 "xllama-cli — llama.cpp bridge for Xbox One S (Linux dev build)\n\n"
                  "Usage: %s -m <model.gguf> -p <prompt> [options]\n\n"
                  "Required:\n"
                  "  -m, --model <path>   Path to GGUF model file\n"
@@ -61,7 +61,7 @@ static void print_help(const char* prog) {
                  "                       unavailable — no fake GB/s. Console A/B is gpugemv.flag)\n"
                  "      --gpu-layers <n> GGUF layers on the d3d12 backend (0 = CPU; Windows\n"
                  "                       only — Linux has no D3D12 device and stays on CPU)\n"
-                 "      --gpustep        GGUF GPU decode probe D1 (docs/gguf-gpu-decode.md):\n"
+                 "      --gpustep        GGUF GPU decode probe D1:\n"
                  "                       prints the cost-model projection per model; Linux\n"
                  "                       reports d3d12 unavailable. Console run is gpustep.flag\n"
                  "      --gpustep-verdict <csv>\n"
@@ -84,13 +84,6 @@ static void print_help(const char* prog) {
                  "                       Graph tensor names, e.g. 'l_out-*,result_output'.\n"
                  "                       ';matmul_inputs=l_out-0' adds the first layer's\n"
                  "                       weight MUL_MATs and their operands (ADR 0010)\n"
-                 "      --embed          Run embedding smoke test: load model, embed one or\n"
-                 "                       more inputs, print width/L2-norm/tokens/peak-RSS.\n"
-                 "                       Requires -m <model.gguf>. Pass inputs via -p <text>\n"
-                 "                       (repeatable). Optional: --dimensions <N> (0=native)\n"
-                 "      --dimensions <N> Requested embedding dimensions for --embed (0=native)\n"
-                 "      --lora <path>    GGUF LoRA adapter (llama.cpp only; runtime load)\n"
-                 "      --lora-scale <f> LoRA scale (default: 1.0)\n"
                  "      --decode-progress-every <N>\n"
                  "                       Log decode progress every N tokens (default: 64;\n"
                  "                       0 disables). Also XLLAMA_DECODE_PROGRESS_EVERY\n"
@@ -194,20 +187,15 @@ bool parse_cli_args(int argc, char** argv, InferenceParams& out) {
         {"membw", no_argument, nullptr, 6},
         {"greedy", no_argument, nullptr, 7},
         {"dump-logits", required_argument, nullptr, 8},
-        {"lora", required_argument, nullptr, 12},
-        {"lora-scale", required_argument, nullptr, 13},
         {"top-p", required_argument, nullptr, 14},
         {"top-k", required_argument, nullptr, 15},
         {"repetition-penalty", required_argument, nullptr, 16},
         {"system", required_argument, nullptr, 17},
         {"kv-q8", no_argument, nullptr, 18},
         {"ramceil", no_argument, nullptr, 19},
-        {"prompt-lookup", no_argument, nullptr, 20},
         {"gpubw", no_argument, nullptr, 21},
         {"gpugemv", no_argument, nullptr, 22},
         {"diskbw", no_argument, nullptr, 23},
-        {"embed", no_argument, nullptr, 24},
-        {"dimensions", required_argument, nullptr, 25},
         {"gpustep", no_argument, nullptr, 26},
         {"gpustep-verdict", required_argument, nullptr, 27},
         {"gpu-layers", required_argument, nullptr, 28},
@@ -233,7 +221,6 @@ bool parse_cli_args(int argc, char** argv, InferenceParams& out) {
             break;
         case 'p':
             out.prompt = optarg;
-            out.embed_inputs.push_back(optarg); // Collect for --embed mode
             break;
         case 'n':
             valid = parse_whole(optarg, out.n_predict, 0, std::numeric_limits<int>::max());
@@ -274,15 +261,6 @@ bool parse_cli_args(int argc, char** argv, InferenceParams& out) {
         case 8:
             out.dump_logits_path = optarg;
             break;
-        case 12:
-            out.lora_path = optarg;
-            break;
-        case 13:
-            if (const std::optional<double> v = parse_real<float>(optarg))
-                out.lora_scale = static_cast<float>(*v);
-            else
-                valid = false;
-            break;
         case 14:
             valid = parse_sampling("top_p", optarg, out.top_p, sampling_error);
             break;
@@ -310,12 +288,6 @@ bool parse_cli_args(int argc, char** argv, InferenceParams& out) {
             break;
         case 23:
             out.run_diskbw = true;
-            break;
-        case 24:
-            out.run_embed = true;
-            break;
-        case 25:
-            valid = parse_whole(optarg, out.embed_dimensions, 0, std::numeric_limits<int>::max());
             break;
         case 26:
             out.run_gpustep = true;
@@ -364,7 +336,7 @@ bool parse_cli_args(int argc, char** argv, InferenceParams& out) {
         }
     }
 
-    // --membw / --gpubw / --gpugemv / --gpustep / --diskbw / --ramceil / --embed:
+    // --membw / --gpubw / --gpugemv / --gpustep / --diskbw / --ramceil:
     // model/prompt not required.
     if (out.run_membw)
         return true;
@@ -378,17 +350,6 @@ bool parse_cli_args(int argc, char** argv, InferenceParams& out) {
         return true;
     if (out.run_ramceil)
         return true;
-    if (out.run_embed) {
-        if (out.model_path.empty()) {
-            std::fprintf(stderr, "Error: --embed requires -m <model.gguf>.\n");
-            return false;
-        }
-        if (out.embed_inputs.empty()) {
-            std::fprintf(stderr, "Error: --embed requires at least one -p <input>.\n");
-            return false;
-        }
-        return true;
-    }
 
     if (out.model_path.empty() || out.prompt.empty()) {
         print_usage(argv[0]);

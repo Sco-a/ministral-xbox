@@ -10,8 +10,11 @@ from pathlib import Path
 
 from console_test import Console, fixture, settings
 
-MODEL_FILE = "LFM2.5-350M-QAD-Q4_0.gguf"
-MODEL_SHA = "3d10b6ab8fc91a919534b9558e266255aca0bbc7f6d015963599aa9e74e05b1d"
+MODEL_FILE = "Ministral-3-3B-Reasoning-2512-Q4_K_M.gguf"
+MODEL_SHA = "a2648395d533b6d1408667d00e0b778f3823f3f3179ba371f89355f2e957e42e"
+SECOND_FILE = "Ministral-3-3B-Instruct-2512-Q4_K_M.gguf"
+SECOND_SHA = "fd46fc371ff0509bfa8657ac956b7de8534d7d9baaa4947975c0648c3aa397f4"
+SECOND_BYTES = 2146497824
 BUSY = "another model write is in progress"
 
 
@@ -22,15 +25,13 @@ def main():
     parser.add_argument("--embedding-backup", type=Path, required=True)
     args = parser.parse_args()
     embed_sha = hashlib.sha256(args.embedding_backup.read_bytes()).hexdigest()
-    assert (
-        embed_sha == "950f4a8e5e19477a6d3c26d2f162233c20002c601f75e4b002e3239997821167"
-    )
-    assert args.embedding_backup.name == "bge-m3-Q8_0.gguf"
-    assert args.embedding_backup.stat().st_size == 634553760
+    assert embed_sha == SECOND_SHA
+    assert args.embedding_backup.name == SECOND_FILE
+    assert args.embedding_backup.stat().st_size == SECOND_BYTES
     assert hashlib.sha256(args.model_backup.read_bytes()).hexdigest() == MODEL_SHA
     console = Console(args.out)
-    chat_dir = "models\\lfm25-350m"
-    embed_dir = "models\\embed-bge-m3"
+    chat_dir = "models\\ministral-3-3b-reasoning-2512-q4km"
+    embed_dir = "models\\ministral-3-3b-instruct-2512-q4km"
     cid = "ap-writer-probe"
     proof = {}
     try:
@@ -66,16 +67,16 @@ def main():
         # Listen can come up slightly after the GUI starts its transfer.
         console.wait(lambda: "api: listening" in console.log())
         code, same_model = console.api(
-            "/api/pull", {"model": "lfm25-350m", "stream": False}
+            "/api/pull", {"model": "ministral-3-3b-reasoning-2512-q4km", "stream": False}
         )
         assert code == 409 and same_model.get("error") == BUSY, (code, same_model)
         proof["same_model_gui_api_rejected"] = same_model
-        code, streamed = console.api_stream("/api/pull", {"model": "embed-bge-m3"})
+        code, streamed = console.api_stream("/api/pull", {"model": "ministral-3-3b-instruct-2512-q4km"})
         assert code == 200 and streamed[-1].get("error") == BUSY, (code, streamed)
         assert not any(x.get("status") == "success" for x in streamed)
         proof["streamed_busy_error"] = streamed
         code, rejected = console.api(
-            "/api/pull", {"model": "embed-bge-m3", "stream": False}
+            "/api/pull", {"model": "ministral-3-3b-instruct-2512-q4km", "stream": False}
         )
         assert code == 409 and rejected.get("error") == BUSY, (code, rejected)
         assert console.fetch(".complete", embed_dir) == marker
@@ -93,7 +94,7 @@ def main():
         proof["gui_download_sha256"] = MODEL_SHA
         # Admission must recover once the real GUI completion callback fires.
         code, recovered = console.api(
-            "/api/pull", {"model": "embed-bge-m3", "stream": False}
+            "/api/pull", {"model": "ministral-3-3b-instruct-2512-q4km", "stream": False}
         )
         assert code == 200 and recovered.get("status") == "success", recovered
         assert console.fetch("adapter.gguf", embed_dir) == adapter
@@ -107,11 +108,11 @@ def main():
         # Reverse the ownership: API performs a real transfer while the Settings
         # selection path (shared with autopilot set_model) asks to provision LFM.
         config = settings()
-        config["model"] = "smollm2-360m-cpu-int4"
+        config["model"] = "ministral-3-3b-instruct-2512-q4km"
         console.setup(
             [
                 {"op": "mark", "label": "before-gui-selection", "timeout_s": 120},
-                {"op": "set_model", "name": "lfm25-350m", "timeout_s": 180},
+                {"op": "set_model", "name": "ministral-3-3b-reasoning-2512-q4km", "timeout_s": 180},
                 {"op": "quit"},
             ],
             config,
@@ -136,7 +137,7 @@ def main():
 
         with concurrent.futures.ThreadPoolExecutor() as pool:
             active = pool.submit(
-                console.api_stream, "/api/pull", {"model": "embed-bge-m3"}, on_event
+                console.api_stream, "/api/pull", {"model": "ministral-3-3b-instruct-2512-q4km"}, on_event
             )
             assert progress.wait(60), "API download did not produce progress"
             assert not active.done(), "API transfer finished before GUI admission"
@@ -163,7 +164,7 @@ def main():
             proof["api_writer_gui_rejected"] = True
             proof["api_completed_after_gui_rejection"] = result
         (console.out / "api-writer-device.log").write_text(console.log())
-        code, retry = console.api("/api/pull", {"model": "lfm25-350m", "stream": False})
+        code, retry = console.api("/api/pull", {"model": "ministral-3-3b-reasoning-2512-q4km", "stream": False})
         assert code == 200 and retry.get("status") == "success", retry
         proof["after_api_recovery"] = retry
         # Simultaneous API pulls may serialize in WinRT. Both must complete
@@ -171,7 +172,7 @@ def main():
         with concurrent.futures.ThreadPoolExecutor() as pool:
             jobs = [
                 pool.submit(
-                    console.api, "/api/pull", {"model": "lfm25-350m", "stream": False}
+                    console.api, "/api/pull", {"model": "ministral-3-3b-reasoning-2512-q4km", "stream": False}
                 )
                 for _ in range(2)
             ]

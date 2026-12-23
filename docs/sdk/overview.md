@@ -1,6 +1,8 @@
 # xllama core library
 
-The xllama core is a C++ library for running large language models on Xbox One S consoles, Linux, and Windows. This fork targets the Xbox One S; Series S/X figures are upstream history. Diffusion models are not part of this build. It provides a unified C++ interface for inference and preference capture across backends.
+The xllama core is a C++ library for running large language models on Xbox One S consoles,
+Linux and Windows. This fork targets the Xbox One S and serves Ministral 3B GGUF models through
+llama.cpp. It provides a unified C++ interface for inference, sessions and preference capture.
 
 ## Architecture
 
@@ -23,11 +25,10 @@ The xllama core is a C++ library for running large language models on Xbox One S
 └─────────────────────────────────────────────────────┘
 ```
 
-Public headers define contracts and inline helpers. Session, inference and
-embedding implementations are compiled into `xllama` (a static archive), which
-links the configured backend:
+Public headers define contracts and inline helpers. Session and inference implementations are
+compiled into `xllama` (a static archive), which links the configured backend:
 
-- **llama.cpp** — GGUF on CPU, with D3D12 GPU layers on the console (Linux and UWP). The upstream ORT GenAI/DirectML backend was removed from this fork.
+- **llama.cpp** — GGUF on CPU, with D3D12 GPU layers on the console (Linux and UWP).
 
 ## Quick Start
 
@@ -41,13 +42,13 @@ int main() {
     xllama::SessionHub hub;
 
     xllama::SessionParams sp;
-    sp.model_path = "models/lfm25-350m";
+    sp.model_path = "models/ministral-3-3b-reasoning-2512-q4km";
     sp.n_ctx = 2048;
     sp.n_threads = 0;
 
     std::string err;
     std::lock_guard<std::mutex> lock(hub.mtx);
-    auto* session = hub.ensure_locked("lfm25-350m", sp, &err);
+    auto* session = hub.ensure_locked("ministral-3-3b-reasoning-2512-q4km", sp, &err);
     if (!session) return 1;
 
     xllama::GenerateParams gp;
@@ -64,7 +65,9 @@ int main() {
 
 ## Build Configuration
 
-Linux CMake consumers link the `xllama` target. Its usage requirements include C++17 and the public llama/ggml headers used by the backend integration types. The upstream chat library, backend implementation headers and generated shaders are private to the build.
+Linux CMake consumers link the `xllama` target. Its usage requirements include C++17 and the
+public llama/ggml headers used by the backend integration types. The upstream chat library,
+backend implementation headers and generated shaders are private to the build.
 
 ### CMake Options
 
@@ -102,7 +105,7 @@ ctest --test-dir build/linux-test --output-on-failure
 
 Key test files:
 
-- `tests/test_routing_policy.cpp` — routing policy, token estimation, KV reuse gates
+- `tests/test_prompt_budget.cpp` — `fit_prompt` and tool-transcript budgeting
 - `tests/test_sampling.cpp` — sampling config agreement between surfaces
 
 ## Model Support
@@ -113,14 +116,11 @@ Key test files:
 | --------- | ------ | ------------------------------------------- |
 | llama.cpp | GGUF   | Linux, Windows/UWP (CPU + D3D12 GPU layers) |
 
-The ORT GenAI/ONNX backend is upstream history and is not built here.
-
 ### Supported Models
 
 The catalogue is the SSOT: [model-selection.md](../model-selection.md) and
 [`models.tsv`](../../models.tsv). The default chat model is
-`ministral-3-3b-reasoning-2512-q4km` (`DefaultChatModelId()` in
-`uwp/MainPage.cpp`).
+`ministral-3-3b-reasoning-2512-q4km` (`DefaultChatModelId()` in `uwp/MainPage.cpp`).
 
 ## License
 

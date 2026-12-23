@@ -1241,7 +1241,6 @@ struct CatalogueSessionPolicy {
     int n_ctx = ::xllama::kDefaultNCtx;
     bool coding = false;
     bool gguf = false;
-    bool embedding = false;
     // The catalogue's sampling layer: a request field it omits takes this.
     ::xllama::SamplingOverrides sampling;
 };
@@ -1259,7 +1258,6 @@ CatalogueSessionPolicy catalogue_session_policy(const std::string& model) {
         p.gguf = entry->kind == L"gguf";
         p.n_ctx = ::xllama::catalogue_n_ctx(entry->n_ctx, p.gguf);
         p.coding = ::xllama::role_is_coding(::xllama::wstring_to_utf8(entry->role));
-        p.embedding = ::xllama::role_is_embedding(::xllama::wstring_to_utf8(entry->role));
         p.sampling = entry->sampling;
     }
     return p;
@@ -1343,7 +1341,7 @@ void append_client_stops(JsonObject const& root, std::vector<std::string>& stops
 }
 
 // options.num_ctx: a native Ollama option, and an xllama extension on
-// /v1/chat/completions and the embedding routes. Absent leaves |value| empty.
+// /v1/chat/completions. Absent leaves |value| empty.
 // It may only reduce |configured|, the catalogue context
 // (validate_context_override); other option keys are not read here.
 std::string read_context_override(JsonObject const& root, int configured,
@@ -1796,7 +1794,7 @@ std::string handle_chat_locked(JsonObject const& root, const std::string& body, 
         const auto catalogue = ::xllama::LoadModelManifest();
         const auto* entry =
             ::xllama::FindManifestEntry(catalogue, ::xllama::utf8_to_wstring(model));
-        if (!entry || ::xllama::role_is_embedding(::xllama::wstring_to_utf8(entry->role))) {
+        if (!entry) {
             status = "400 Bad Request";
             return error_json("model '" + model + "' has no vision projector");
         }
@@ -2039,17 +2037,9 @@ std::string handle_chat_locked(JsonObject const& root, const std::string& body, 
         std::string err;
         const CatalogueSessionPolicy policy = catalogue_session_policy(model);
 
-        // Embedding models must not be used for chat completion.
-        if (policy.embedding) {
-            status = "400 Bad Request";
-            return error_json("model '" + model +
-                              "' is an embedding model and cannot be used for chat completions; "
-                              "use /api/embed or /v1/embeddings instead");
-        }
-
         model_is_coding = policy.coding;
         model_sampling = policy.sampling;
-        // ADR 0007: the GUI's resolver, adapter included (audit F03). Its n_ctx is
+        // ADR 0007: the GUI's resolver. Its n_ctx is
         // the request the session loads with (same_load pins it). The reply limit
         // is validated against it here, before any load (F01). A GGUF session may
         // open smaller (capped at its trained context, #570), so fit_prompt and the
@@ -2092,7 +2082,7 @@ std::string handle_chat_locked(JsonObject const& root, const std::string& body, 
             status = "400 Bad Request";
             return error_json("model '" + model +
                               "' is not served by /api/chat or /api/generate; use "
-                              "/v1/chat/completions for ONNX models");
+                              "/v1/chat/completions instead");
         }
         const auto before_load = ChatClock::now();
         const uint64_t loaded_generation = hub.generation;
@@ -2406,32 +2396,19 @@ std::string models_json() {
             m.display = ::xllama::wstring_to_utf8(entry->display);
             m.kind = ::xllama::wstring_to_utf8(entry->kind);
             m.role = ::xllama::wstring_to_utf8(entry->role);
-            // The context a session of this entry opens with: the same rule as
-            // catalogue_session_policy (ORT keeps the 8192 cap, #570).
+            // The context a session of this entry opens with.
             m.n_ctx = ::xllama::catalogue_n_ctx(entry->n_ctx, entry->kind == L"gguf");
         } else if (::xllama::model_uses_llama_backend(id)) {
             m.kind = "gguf";
         }
         if (m.active && active_n_ctx > 0)
             m.n_ctx = active_n_ctx;
-        m.embedding = ::xllama::role_is_embedding(m.role);
         m.reasoning = ::xllama::model_is_thinking(id);
-        m.reasoning_control = !m.embedding && ::xllama::model_supports_reasoning_control(id);
-        m.tools = m.kind == "gguf" && !m.embedding && gguf_model_renders_tools(id);
-        // What a chat request that sets no sampling field gets for this model.
-        m.has_sampling = !m.embedding && m.kind != "diffusion";
-        // What /api/chat and /api/generate accept (api_ollama.h).
-        m.ollama_chat = ::xllama::ollama_chat_model(id, m.kind == "gguf", m.embedding);
-        // Image input on /v1/chat/completions: the catalogue names a vision
-        // projector either explicitly (mmproj) or as a files[].role.
-        m.vision = false;
-        if (entry && !m.embedding) {
-            if (!entry->mmproj.empty())
-                m.vision = true;
-            for (const auto& file : entry->files)
-                if (file.role == L"mmproj")
-                    m.vision = true;
-        }
+        m.reasoning_control = ::xllama::model_supports_reasoning_control(id);
+        m.tools = m.kind == "gguf" && gguf_model_renders_tools(id);
+        // Every entry in this catalogue is a chat model: a request that sets no
+        // sampling field gets the resolved defaults.
+        m.has_sampling = true;
         m.sampling =
             ::xllama::resolve_sampling(entry ? entry->sampling : ::xllama::SamplingOverrides{});
         models.push_back(std::move(m));
@@ -2638,249 +2615,9 @@ std::string handle_apply_template(const std::string& body, const char*& status) 
     return winrt::to_string(out.Stringify());
 }
 
-enum class EmbeddingApi { Ollama, Legacy, OpenAI };
-
-std::string embedding_error_json(EmbeddingApi api, const std::string& message) {
-    // Native Ollama errors expose a string; OpenAI exposes a typed object.
-    return api == EmbeddingApi::OpenAI ? error_json(message) : ollama_error_json(message);
-}
-
-std::string handle_embedding_locked(const std::string& body, const char*& status, EmbeddingApi api,
-                                    ::xllama::ApiActivity::Ticket& ticket) {
-    JsonObject root{nullptr};
-    if (!JsonObject::TryParse(winrt::to_hstring(body), root) || root == nullptr) {
-        status = "400 Bad Request";
-        return embedding_error_json(api, "invalid JSON body");
-    }
-    std::string model = winrt::to_string(root.GetNamedString(L"model", L""));
-    if (model.empty())
-        model = ::xllama::read_local_text("model.txt");
-    if (model.empty()) {
-        status = "400 Bad Request";
-        return embedding_error_json(api, "missing 'model' (and no LocalState\\model.txt fallback)");
-    }
-
-    model = ::xllama::resolve_pull_model_name(model);
-    ticket.model(model);
-    if (!model_servable_locked(model)) {
-        status = "404 Not Found";
-        return embedding_error_json(api, model_not_found(model));
-    }
-
-    std::vector<std::string> inputs;
-    const wchar_t* input_key = api == EmbeddingApi::Legacy ? L"prompt" : L"input";
-    if (!root.HasKey(input_key)) {
-        status = "400 Bad Request";
-        return embedding_error_json(api, api == EmbeddingApi::Legacy ? "missing 'prompt'"
-                                                                     : "missing 'input'");
-    }
-    const IJsonValue input_value = root.GetNamedValue(input_key);
-    if (input_value.ValueType() == JsonValueType::String) {
-        inputs.push_back(winrt::to_string(input_value.GetString()));
-    } else if (api != EmbeddingApi::Legacy && input_value.ValueType() == JsonValueType::Array) {
-        const JsonArray arr = input_value.GetArray();
-        for (uint32_t i = 0; i < arr.Size(); ++i) {
-            const IJsonValue v = arr.GetAt(i);
-            if (v.ValueType() != JsonValueType::String) {
-                status = "400 Bad Request";
-                return embedding_error_json(api, "every input array item must be a string");
-            }
-            inputs.push_back(winrt::to_string(v.GetString()));
-        }
-    } else {
-        status = "400 Bad Request";
-        return embedding_error_json(api, api == EmbeddingApi::Legacy
-                                             ? "prompt must be a string"
-                                             : "input must be a string or array of strings");
-    }
-    if (inputs.empty() || inputs.size() > 128) {
-        status = "400 Bad Request";
-        return embedding_error_json(api, inputs.empty() ? "input array must not be empty"
-                                                        : "input batch is limited to 128 items");
-    }
-    for (const auto& input : inputs) {
-        if (input.empty()) {
-            status = "400 Bad Request";
-            return embedding_error_json(api, "input items must not be empty");
-        }
-    }
-
-    int dimensions = 0;
-    if (root.HasKey(L"dimensions")) {
-        const double raw = root.GetNamedNumber(L"dimensions");
-        if (raw < 0 || raw > 32768 || raw != static_cast<int>(raw)) {
-            status = "400 Bad Request";
-            return embedding_error_json(api, "dimensions must be a non-negative integer");
-        }
-        dimensions = static_cast<int>(raw);
-    }
-    // Validate dimensions against catalogue entry if present
-    const CatalogueSessionPolicy policy = catalogue_session_policy(model);
-    if (policy.embedding && dimensions != 0) {
-        if (policy.embedding_dimensions > 0 && dimensions != policy.embedding_dimensions) {
-            status = "400 Bad Request";
-            return embedding_error_json(api, "dimensions must match model's embedding_dimensions");
-        }
-    }
-    bool truncate = true;
-    if (root.HasKey(L"truncate"))
-        truncate = root.GetNamedBoolean(L"truncate");
-
-    std::string encoding = "float";
-    if (api == EmbeddingApi::OpenAI && root.HasKey(L"encoding_format")) {
-        encoding = winrt::to_string(root.GetNamedString(L"encoding_format"));
-        if (encoding != "float" && encoding != "base64") {
-            status = "400 Bad Request";
-            return embedding_error_json(api, "encoding_format must be 'float' or 'base64'");
-        }
-    }
-
-    const CatalogueSessionPolicy policy = catalogue_session_policy(model);
-    if (!policy.embedding || !policy.gguf) {
-        status = "400 Bad Request";
-        return embedding_error_json(api, "model is not a catalogue embedding GGUF");
-    }
-    const auto started = std::chrono::steady_clock::now();
-    ::xllama::Session* session = nullptr;
-    std::string err;
-    ::xllama::SessionParams sp = ::xllama::CatalogueSessionParams(model); // ADR 0007
-    std::optional<int> context;
-    if (const std::string error = read_context_override(root, policy.n_ctx, context);
-        !error.empty()) {
-        status = "400 Bad Request";
-        return embedding_error_json(api, error);
-    }
-    if (context)
-        sp.n_ctx = *context;
-    // A different num_ctx is a different load: ensure_locked reloads it.
-    session = ::xllama::session_hub().ensure_locked(model, sp, &err, ::xllama::SessionOwner::Api);
-    if (!session) {
-        // A model or num_ctx that does not fit is the request's choice.
-        status = ::xllama::is_memory_refusal(err) ? "400 Bad Request" : "500 Internal Server Error";
-        return embedding_error_json(api, "session create failed: " + err);
-    }
-    const auto loaded = std::chrono::steady_clock::now();
-
-    JsonArray embeddings;
-    int prompt_tokens = 0;
-    size_t embedding_width = 0;
-    for (uint32_t i = 0; i < inputs.size(); ++i) {
-        ::xllama::EmbeddingParams params;
-        params.input = inputs[i];
-        params.dimensions = dimensions;
-        params.truncate = truncate;
-        const ::xllama::EmbeddingResult result = session->embed(params);
-        if (!result.success) {
-            const bool client_error =
-                result.error_msg.find("not supported") != std::string::npos ||
-                result.error_msg.find("do not provide") != std::string::npos ||
-                result.error_msg.find("input") != std::string::npos ||
-                result.error_msg.find("dimension") != std::string::npos ||
-                result.error_msg.find("ranking") != std::string::npos ||
-                result.error_msg.find("encoder-only") != std::string::npos;
-            status = client_error ? "400 Bad Request" : "500 Internal Server Error";
-            return embedding_error_json(api, result.error_msg);
-        }
-        prompt_tokens += result.n_tokens;
-        embedding_width = result.embedding.size();
-        if (api == EmbeddingApi::OpenAI) {
-            JsonObject item;
-            item.Insert(L"object", JsonValue::CreateStringValue(L"embedding"));
-            item.Insert(L"index", JsonValue::CreateNumberValue(i));
-            if (encoding == "base64") {
-                item.Insert(L"embedding", JsonValue::CreateStringValue(winrt::to_hstring(
-                                              ::xllama::embedding_base64(result.embedding))));
-            } else {
-                JsonArray vector;
-                for (float x : result.embedding)
-                    vector.Append(JsonValue::CreateNumberValue(x));
-                item.Insert(L"embedding", vector);
-            }
-            embeddings.Append(item);
-        } else {
-            JsonArray vector;
-            for (float x : result.embedding)
-                vector.Append(JsonValue::CreateNumberValue(x));
-            embeddings.Append(vector);
-        }
-    }
-    const auto finished = std::chrono::steady_clock::now();
-    ticket.tokens(prompt_tokens, 0);
-    ::xllama::log_output(
-        ("[embedding] model=" + model + " inputs=" + std::to_string(inputs.size()) +
-         " tokens=" + std::to_string(prompt_tokens) + " width=" + std::to_string(embedding_width) +
-         " peak_ws_mb=" + std::to_string(::xllama::peak_working_set_mb()) + " total_ms=" +
-         std::to_string(
-             std::chrono::duration_cast<std::chrono::milliseconds>(finished - started).count()) +
-         "\n")
-            .c_str());
-    const auto duration_ns = [](auto a, auto b) {
-        return std::chrono::duration_cast<std::chrono::nanoseconds>(b - a).count();
-    };
-    const std::string json_model = api == EmbeddingApi::Legacy ? std::string{} : model;
-    if (api == EmbeddingApi::Legacy) {
-        JsonObject out;
-        out.Insert(L"embedding", embeddings.GetAt(0).GetArray());
-        status = "200 OK";
-        return winrt::to_string(out.Stringify());
-    }
-    if (api == EmbeddingApi::OpenAI) {
-        JsonObject usage;
-        usage.Insert(L"prompt_tokens", JsonValue::CreateNumberValue(prompt_tokens));
-        usage.Insert(L"total_tokens", JsonValue::CreateNumberValue(prompt_tokens));
-        JsonObject out;
-        out.Insert(L"object", JsonValue::CreateStringValue(L"list"));
-        out.Insert(L"data", embeddings);
-        out.Insert(L"model", JsonValue::CreateStringValue(winrt::to_hstring(json_model)));
-        out.Insert(L"usage", usage);
-        status = "200 OK";
-        return winrt::to_string(out.Stringify());
-    }
-    JsonObject out;
-    out.Insert(L"model", JsonValue::CreateStringValue(winrt::to_hstring(json_model)));
-    out.Insert(L"embeddings", embeddings);
-    out.Insert(L"total_duration", JsonValue::CreateNumberValue(duration_ns(started, finished)));
-    out.Insert(L"load_duration", JsonValue::CreateNumberValue(duration_ns(started, loaded)));
-    out.Insert(L"prompt_eval_count", JsonValue::CreateNumberValue(prompt_tokens));
-    status = "200 OK";
-    return winrt::to_string(out.Stringify());
-}
-
 // ---------------------------------------------------------------------------
 // #118 — preferences / images
 // ---------------------------------------------------------------------------
-
-std::string base64_encode(const std::string& in) {
-    static const char kTbl[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    std::string out;
-    out.reserve(((in.size() + 2) / 3) * 4);
-    size_t i = 0;
-    while (i + 2 < in.size()) {
-        const unsigned n = (static_cast<unsigned char>(in[i]) << 16) |
-                           (static_cast<unsigned char>(in[i + 1]) << 8) |
-                           static_cast<unsigned char>(in[i + 2]);
-        out.push_back(kTbl[(n >> 18) & 63]);
-        out.push_back(kTbl[(n >> 12) & 63]);
-        out.push_back(kTbl[(n >> 6) & 63]);
-        out.push_back(kTbl[n & 63]);
-        i += 3;
-    }
-    if (i < in.size()) {
-        unsigned n = static_cast<unsigned char>(in[i]) << 16;
-        out.push_back(kTbl[(n >> 18) & 63]);
-        if (i + 1 < in.size()) {
-            n |= static_cast<unsigned char>(in[i + 1]) << 8;
-            out.push_back(kTbl[(n >> 12) & 63]);
-            out.push_back(kTbl[(n >> 6) & 63]);
-            out.push_back('=');
-        } else {
-            out.push_back(kTbl[(n >> 12) & 63]);
-            out.push_back('=');
-            out.push_back('=');
-        }
-    }
-    return out;
-}
 
 // POST /v1/preferences — append one preference sample (same contract as UI rate).
 std::string handle_preferences(const std::string& body, const char*& status) {
@@ -2974,10 +2711,10 @@ bool same_pull_manifest_entry(const ::xllama::ManifestEntry& a, const ::xllama::
     return descriptor;
 }
 
-// Chat and embedding inference use the merged runtime manifest. A same-name
-// LocalState override that would change backend, role, URL, or pinned files
-// shadows the bundled entry: /api/pull refuses it, so a pulled model is loaded
-// with the settings it was pulled under, and /api/catalog reports it not pullable.
+// Chat inference uses the merged runtime manifest. A same-name LocalState
+// override that would change backend, role, URL, or pinned files shadows the
+// bundled entry: /api/pull refuses it, so a pulled model is loaded with the
+// settings it was pulled under, and /api/catalog reports it not pullable.
 bool pull_entry_loads_as_bundled(const ::xllama::ManifestEntry& bundled,
                                  const std::vector<::xllama::ManifestEntry>& effective_manifest) {
     const auto* effective = ::xllama::FindManifestEntry(effective_manifest, bundled.name);
@@ -2985,11 +2722,10 @@ bool pull_entry_loads_as_bundled(const ::xllama::ManifestEntry& bundled,
 }
 
 // GET /api/catalog (#658): the package's trusted catalogue, the list /api/pull
-// downloads from, without diffusion assets
-// (catalog_lists_entry). /v1/models stays "servable"; this is "downloadable".
-// Fields come from the bundled entry with the rules /v1/models uses (n_ctx,
-// sampling, reasoning, embedding); "installed" is membership in /v1/models and
-// "pullable" is the pull admission above.
+// downloads from (catalog_lists_entry). /v1/models stays "servable"; this is
+// "downloadable". Fields come from the bundled entry with the rules /v1/models
+// uses (n_ctx, sampling, reasoning, vision); "installed" is membership in
+// /v1/models and "pullable" is the pull admission above.
 std::string catalog_list_json() {
     ::xllama::ManifestTrust trust;
     const auto manifest = ::xllama::LoadModelManifest(&trust, false);
@@ -3010,17 +2746,12 @@ std::string catalog_list_json() {
         e.installed = std::find(servable.begin(), servable.end(), e.id) != servable.end();
         e.pullable = ::xllama::api_pull_model_allowed(pull_descriptor(entry, trust)) &&
                      pull_entry_loads_as_bundled(entry, effective_manifest);
-        e.embedding = ::xllama::role_is_embedding(e.role);
-        e.vision = false;
-        if (!e.embedding) {
-            if (!entry.mmproj.empty())
+        e.vision = !entry.mmproj.empty();
+        for (const auto& file : entry.files)
+            if (file.role == L"mmproj")
                 e.vision = true;
-            for (const auto& file : entry.files)
-                if (file.role == L"mmproj")
-                    e.vision = true;
-        }
         e.reasoning = ::xllama::model_is_thinking(e.id);
-        e.has_sampling = !e.embedding;
+        e.has_sampling = true;
         e.sampling = ::xllama::resolve_sampling(entry.sampling);
         entries.push_back(std::move(e));
     }
@@ -3076,9 +2807,8 @@ void handle_pull(StreamSocket const& socket, const std::string& body, uint64_t g
     }
 
     if (!::xllama::api_pull_model_allowed(pull_descriptor(*entry, catalogue_trust))) {
-        write_response(
-            socket, "403 Forbidden",
-            ollama_error_json("model is not a trusted, pinned chat or embedding download"));
+        write_response(socket, "403 Forbidden",
+                       ollama_error_json("model is not a trusted, pinned chat download"));
         return;
     }
 
@@ -3538,18 +3268,6 @@ void handle_connection(StreamSocket const& socket, uint64_t generation) {
             if (dispatched.streamed)
                 return;
             write_response(socket, dispatched.status, dispatched.body);
-            return;
-        }
-
-        // Embeddings have been removed from this fork (Ministral-only product).
-        // Return 404 for all embedding endpoints.
-        const bool is_embedding_route =
-            req.method == "POST" && (req.path == "/api/embed" || req.path == "/api/embeddings" ||
-                                     req.path == "/v1/embeddings");
-        if (is_embedding_route) {
-            write_response(socket, "404 Not Found",
-                           "{\"error\":{\"message\":\"Embeddings are not supported in this build "
-                           "(Ministral-only product).\",\"type\":\"not_supported\"}}");
             return;
         }
 

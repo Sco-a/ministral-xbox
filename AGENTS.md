@@ -1,8 +1,9 @@
 # AGENTS.md
 
-Agent guide for xllama. Human overview is [README.md](README.md). Facts have
-one home — [docs/README.md](docs/README.md) — so link those documents instead
-of copying tables, tok/s figures, or constraint numbers into a second place.
+Agent guide for Pithos.Xllama (`Sco-a/ministral-xbox`), the Ministral 3B product
+built on xllama. Human overview is [README.md](README.md). Facts have one home
+in [docs/README.md](docs/README.md), so link those documents instead of copying
+tables, tok/s figures, or constraint numbers into a second place.
 
 ## Project overview
 
@@ -91,16 +92,22 @@ Where to put a change:
   `tests/test_*.cpp` registered in `tests/CMakeLists.txt`.
 - UWP-only UI, LAN server, or headless flags: `uwp/`. You cannot compile
   that tree with the Linux preset. Say so in the PR.
-- A new catalogue model is a `models.tsv` row (regenerate with
-  `tools/gen-models-tsv.py` after editing the catalogue source) after the
-  ladder in [docs/architecture.md](docs/architecture.md) (host smoke, then
-  console bench, then catalogue). `n_ctx` and `role` are session knobs, not a
-  second backend. No Settings magic for system prompts.
+- A new catalogue model is a `models.tsv` row plus the matching
+  `uwp/models/manifest.json` entry, then `tools/gen-models-tsv.py` to
+  reconcile the TSV (it preserves the status of existing rows and refuses to
+  drop one; pass a console `manifest.json` snapshot to include entries that
+  only exist on the console), after the ladder in
+  [docs/architecture.md](docs/architecture.md) (host smoke, then console
+  bench, then catalogue). `n_ctx` and `role` are session knobs, not a second
+  backend. No Settings magic for system prompts.
 
 ## Testing
 
-Host suite is one doctest binary, `xllama-tests` (doctest v2.4.11, fetched by
-CMake). Which file covers what is the Unit test map in
+The host suite is doctest v2.4.11 (fetched by CMake), split into several test
+executables registered in `tests/CMakeLists.txt`: `xllama-tests`,
+`test-sdk-consumer` and `test-decode-faults` run in ctest, while
+`test-state-restore-memory`, `xllama-cpu-smoke` and `test-context-admission`
+are driven by their scripts. Which file covers what is the Unit test map in
 [docs/architecture.md](docs/architecture.md); register a new `test_*.cpp`
 there too. No doc keeps a case count, and CI does not pin one.
 
@@ -128,29 +135,23 @@ python3 scripts/generate-benchmark-summary.py --check
 python3 scripts/run-cpu-smoke.py --build-dir build/linux-test --model build/cpu-smoke/model.gguf
 XLLAMA_TEST_DECODE_FAULT_MODEL="$PWD/build/cpu-smoke/model.gguf" \
   ctest --test-dir build/linux-test --output-on-failure --no-tests=error
-python3 -m unittest tests/test_validate_benchmark.py tests/test_benchmark_sidecar.py \
-  tests/test_wdp_curl_auth.py tests/test_package_identity.py \
+python3 -m unittest tests/test_benchmark_sidecar.py \
   tests/test_console_run_log.py tests/test_console_temp_chats.py tests/test_console_settings_restore.py \
   tests/test_api_framing_status.py \
   tests/test_measure_api_ttfb.py \
-  tests/test_catalog_licenses.py tests/test_package_notices.py \
-  tests/test_redact_recorded_path.py \
   tests/test_dependency_monitoring.py \
-  tests/test_d3d12_layer_log.py tests/test_d3d12_selftest.py tests/test_bench_kv_driver.py tests/test_eval_standard_generative.py tests/test_hellaswag_token_mean.py \
-  tests/test_benchmark_summary_standard.py tests/test_models_tsv.py \
-  tests/test_apply_llama_patches.py
-# Pithos parity/state/bench harnesses (separate CI step in build-linux.yml):
+  tests/test_d3d12_layer_log.py tests/test_d3d12_selftest.py tests/test_eval_standard_generative.py tests/test_hellaswag_token_mean.py \
+  tests/test_models_tsv.py
+# Pithos parity/state/bench harnesses (not wired into build-linux.yml):
 python3 -m unittest tests/pithos_state.py tests/pithos_bench.py tests/pithos_parity.py
 # ASan/UBSan audit (sanitizers.yml):
 python3 -m unittest tests/test_check_sanitizer_build.py
 ```
 
-The numerical comparator tests need numpy (and `pyyaml` for gguf-py in `test_make_moe_fixture.py`), which CI installs for them:
+The numerical comparator tests need numpy, which CI installs for them:
 
 ```bash
-python3 -m unittest tests/test_cpu_smoke.py tests/test_compare_logits.py tests/test_compare_tensors.py \
-  tests/test_control_parity.py tests/test_check_matmul_reference.py \
-  tests/test_adr0010_maincoder_declaration.py
+python3 -m unittest tests/test_cpu_smoke.py tests/test_compare_tensors.py tests/test_control_parity.py
 ```
 
 New tests: `TEST_CASE` in `tests/test_<header>.cpp`, include the header under
@@ -164,10 +165,10 @@ part of the Linux CI job. Procedure:
 
 ```bash
 source ~/.config/xllama/xbox-env
-# gates: routing|settings|gguf|longchat|kvsnap|coderpaste|thinkcut|thinkdone|genroom|store|cleanup|all
+# gates: routing|settings|gguf|longchat|kvsnap|coderpaste|genroom|store|all
 # (all excludes store, a separate SKU; cleanup removes the gates' temporary chats)
 ./scripts/validate-console.sh <gate|all>
-./scripts/validate-api.sh <spike|discovery|chat|stream|admission|disconnect|budget|tools|framing|prefs|all>
+./scripts/validate-api.sh <spike|health|auth|backend|discovery|chat|stream|admission|disconnect|budget|tools|framing|pull|prefs|compat|all>
 ```
 
 ## Code style
@@ -212,15 +213,14 @@ include/xllama/     WinRT-free headers. One concern per header.
 src/bridge/         Shared .cpp for Linux and UWP (inference, session, probes)
 src/main.cpp        Linux CLI entry point (argument parsing in src/bridge/cli.cpp)
 uwp/                C++/WinRT app, LAN API, headless flags, AppxManifest, vcxproj
-  ../models.tsv          Catalogue data (runtime downloads)
   packages.config        NuGet pins
+models.tsv          Catalogue data (runtime downloads)
 tests/              doctest (test_*.cpp) plus a few unittest modules
 scripts/            Deploy, bench, validate, crossbuild, coherence
-tools/              Catalogue and frontend embedding helpers (gen-models-tsv, embed-web)
+tools/              Catalogue and frontend embedding helpers (gen-models-tsv, embed-web, pithos-bench)
 docs/               SSOT map is docs/README.md
 shaders/            HLSL and generated DXIL for the GPU probes and the d3d12 backend
 bench/              Raw results and comparison policy
-Plano/              Worktree-specific plans and agent coordination
 patches/            llama.cpp patches applied by scripts/apply-llama-patches.sh
 llama.cpp/          Submodule. Do not edit in place.
 LICENSES/           Upstream licence texts (MSIX runtime notices; SOURCES.md)
@@ -378,7 +378,7 @@ If you change a contract, update the owning doc in the same PR
 - Console log: `./scripts/deploy.sh get-log` reads `LocalState\xllama.log`.
   Crash dumps: `./scripts/deploy.sh list-dumps`. Portal details:
   [docs/device-portal.md](docs/device-portal.md).
-- Headless flags (`bench.flag`, `diffuse.flag`, …) replace the
+- Headless flags (`bench.flag`, `membw.flag`, …) replace the
   UI process. The registry is in
   [docs/architecture.md](docs/architecture.md). The LAN server does not listen
   while one of those flags is active, because that process exits first.
@@ -387,9 +387,9 @@ If you change a contract, update the owning doc in the same PR
   (`scripts/provision-models.sh` or `install-latest-build.sh --provision`).
 - New text benchmarks require an explicit hardware declaration (`--hardware` or
   `XLLAMA_BENCH_HARDWARE`); `-declared` labels are operator statements, not
-  detected hardware. Series X XAB currently accepts text only. See
-  `bench/README.md` for migration and device-receipt requirements.
-- A Linux tok/s number is not a Series S result. Numbers ship only from
+  detected hardware. See `bench/README.md` for migration and device-receipt
+  requirements.
+- A Linux tok/s number is not an Xbox One S result. Numbers ship only from
   `bench/results/` through `generate-benchmark-summary.py` into
   `docs/benchmarks.md`.
 

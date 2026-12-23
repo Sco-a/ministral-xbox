@@ -3,8 +3,8 @@
 
 Run it from another host on the LAN (validate-api.sh compat does), for example:
 
-    python3 scripts/validate-api-compat.py http://<console-ip>:11434 lfm25-350m \\
-        --tool-model lfm25-1.2b-instruct
+    python3 scripts/validate-api-compat.py http://<console-ip>:11434 ministral-3-3b-reasoning-2512-q4km \\
+        --tool-model ministral-3-3b-instruct-2512-q4km
 
 The model must be a GGUF chat model already on the console. Contract:
 docs/api-endpoint.md (Native Ollama generation).

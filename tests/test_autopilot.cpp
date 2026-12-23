@@ -44,10 +44,9 @@ AutopilotAction send(const wchar_t* text) {
 } // namespace
 
 TEST_CASE("autopilot: the op table matches what the driver implements") {
-    for (const char* name :
-         {"send", "new_chat", "load_chat", "set_model", "set_api", "set_routing", "set_sampling",
-          "set_kv_reuse", "set_taesd", "set_system_prompt", "wait_idle", "generate_image", "mark",
-          "show_pane", "rate", "gpu_selftest", "dump_logits", "quit"})
+    for (const char* name : {"send", "new_chat", "load_chat", "set_model", "set_api", "set_routing",
+                             "set_sampling", "set_kv_reuse", "set_system_prompt", "wait_idle",
+                             "mark", "show_pane", "rate", "gpu_selftest", "dump_logits", "quit"})
         CHECK(autopilot_op_known(name));
 
     CHECK_FALSE(autopilot_op_known("sned"));  // typo
@@ -71,8 +70,7 @@ TEST_CASE("autopilot: an unknown op is caught before anything runs") {
 }
 
 TEST_CASE("autopilot: payload-carrying ops reject an empty payload") {
-    for (const char* name :
-         {"send", "load_chat", "set_model", "generate_image", "dump_logits", "rate"}) {
+    for (const char* name : {"send", "load_chat", "set_model", "dump_logits", "rate"}) {
         CAPTURE(name);
         CHECK_FALSE(ok({op(name)}));
     }
@@ -107,7 +105,7 @@ TEST_CASE("autopilot: show_pane needs a known pane and a label") {
         a.label = label;
         return a;
     };
-    for (const wchar_t* name : {L"settings", L"history", L"image"}) {
+    for (const wchar_t* name : {L"settings", L"history"}) {
         CAPTURE(name);
         CHECK(ok({pane(name, L"03-pane")}));
     }
@@ -117,7 +115,7 @@ TEST_CASE("autopilot: show_pane needs a known pane and a label") {
     CHECK_FALSE(ok({pane(L"Settings", L"03-pane")})); // case matters
     CHECK_FALSE(ok({pane(L"", L"03-pane")}));
     CHECK(why({pane(L"chat", L"03-pane")}) ==
-          "action 0 show_pane: 'name' must be one of settings|history|image");
+          "action 0 show_pane: 'name' must be one of settings|history");
 
     // Both are required, and the label is the half that would fail silently:
     // the pane would open, nobody would be waiting for it, and the action would
@@ -172,22 +170,19 @@ TEST_CASE("autopilot: top_p must be in (0, 1]") {
 }
 
 TEST_CASE("autopilot: toggles require 'enabled' rather than defaulting to off") {
-    for (const char* name : {"set_kv_reuse", "set_taesd"}) {
-        CAPTURE(name);
-        // Without the key, the default false would mean "disable" — an op that
-        // did nothing would still be reported as applied.
-        CHECK_FALSE(ok({op(name)}));
+    // Without the key, the default false would mean "disable" — an op that
+    // did nothing would still be reported as applied.
+    CHECK_FALSE(ok({op("set_kv_reuse")}));
 
-        AutopilotAction on = op(name);
-        on.has_enabled = true;
-        on.enabled = true;
-        CHECK(ok({on}));
+    AutopilotAction on = op("set_kv_reuse");
+    on.has_enabled = true;
+    on.enabled = true;
+    CHECK(ok({on}));
 
-        AutopilotAction off = op(name);
-        off.has_enabled = true;
-        off.enabled = false;
-        CHECK(ok({off}));
-    }
+    AutopilotAction off = op("set_kv_reuse");
+    off.has_enabled = true;
+    off.enabled = false;
+    CHECK(ok({off}));
 }
 
 TEST_CASE("autopilot: set_system_prompt requires the key, not a non-empty value") {
@@ -225,17 +220,6 @@ TEST_CASE("autopilot: wait_idle is a no-payload park") {
     CHECK(ok({timed}));
 }
 
-TEST_CASE("autopilot: generate_image needs at least one step") {
-    AutopilotAction a = op("generate_image");
-    a.arg = L"pixel art robot";
-    a.steps = 1;
-    CHECK(ok({a}));
-    a.steps = 0;
-    CHECK_FALSE(ok({a}));
-    a.steps = -3;
-    CHECK_FALSE(ok({a}));
-}
-
 TEST_CASE("autopilot: a negative timeout is rejected") {
     AutopilotAction a = send(L"hi");
     a.timeout = std::chrono::seconds{-1};
@@ -267,8 +251,5 @@ TEST_CASE("autopilot: a realistic gate script validates") {
 
     AutopilotAction wait = op("wait_idle");
     wait.timeout = std::chrono::seconds{120};
-    AutopilotAction image = op("generate_image");
-    image.arg = L"a red sports car on a mountain road at sunset";
-    image.steps = 1;
-    CHECK(ok({wait, image, op("quit")}));
+    CHECK(ok({wait, op("quit")}));
 }

@@ -3,7 +3,7 @@
 //
 // Phase 15 W3 (#211) — GPU STREAM bandwidth probe (own compute shader).
 //
-// Kill criterion (predeclared, SSOT docs/phase15-re-opt.md): under 100 GB/s
+// Kill criterion (predeclared): under 100 GB/s
 // STREAM read on ~1 GB VRAM, H6 is "Do not reopen". Checksum of the buffer
 // contents is mandatory evidence (no PIX in Dev Mode UWP).
 //
@@ -18,7 +18,7 @@
 namespace xllama {
 
 // Predeclared kill threshold (decimal GB/s, 1e9 bytes). Do not change without
-// updating docs/phase15-re-opt.md and issue #211.
+// updating this gate and issue #211.
 inline constexpr double kGpubwKillReadGbs = 100.0;
 
 // Default working set: 1 GiB of uint32 words (issue #211 ~1 GB VRAM).

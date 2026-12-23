@@ -188,12 +188,12 @@ bool MainPageController::StartInference(std::wstring const& prompt_w) {
     const PromptPlan plan = BuildPromptPlan(user_text);
     std::string full_prompt = plan.prompt;
 
-    // Is the base model a GGUF (llama.cpp backend)? On Xbox llama.cpp is CPU-only
-    // (no ggml GPU backend), so EP routing is meaningless and stays gated off for
-    // GGUF (below). KV-cache reuse, however, IS supported: LlamaSession keeps a
+    // Is the base model a GGUF (llama.cpp backend)? EP routing has no second
+    // execution provider to route to, so it stays gated off for GGUF
+    // (below). KV-cache reuse, however, IS supported: LlamaSession keeps a
     // persistent llama_context, so a reuse turn appends only the delta (turn-2
-    // prefill 4.07×). Reuse is gated by kv_reuse_supported_for_model(), not by
-    // this flag.
+    // prefill 4.07×). Reuse is gated by the model backend (GGUF/llama.cpp), not
+    // by this flag.
     bool base_is_gguf = false;
     {
         // Cached: this runs on the UI thread on every turn, and the manifest
@@ -212,9 +212,9 @@ bool MainPageController::StartInference(std::wstring const& prompt_w) {
         // GPU is available only when every weight/data pin classifies Ok on a
         // size-only listing (`weight_pins_verified`), the LocalState `.complete`
         // marker exists (hashes ran at download/promotion), and no model write
-        // is in flight. Licence and notice rows do not participate. The loose
-        // "any ONNX/GGUF exists" probe used to route a long turn at a
-        // still-downloading DML tree (#370).
+        // is in flight. Licence and notice rows do not participate. A loose
+        // "any GGUF exists" probe would route a long turn at a still-downloading
+        // tree (#370).
         const std::wstring gpu_name = ::xllama::utf8_to_wstring(m_gpu_model);
         auto local_folder = winrt::Windows::Storage::ApplicationData::Current().LocalFolder();
         const std::wstring local_gpu_dir =
@@ -246,11 +246,8 @@ bool MainPageController::StartInference(std::wstring const& prompt_w) {
             ::xllama::weight_pins_verified(gpu_present, gpu_pins),
             ::xllama::ModelDownloader::IsComplete(local_gpu_dir));
         const bool write_in_progress = ::xllama::ModelDownloader::WriterGate().busy();
-        const auto gpu_state = ::xllama::gpu_route_readiness(expected_verified, write_in_progress);
-        const bool gpu_provisioned =
-            ::xllama::gpu_ready_for_routing(expected_verified, write_in_progress);
-        const bool loose_present =
-            expected_verified ? true : ::xllama::IsModelProvisioned(gpu_name);
+        // A verified tree with no write in flight is the only usable GPU model.
+        const bool gpu_provisioned = expected_verified && !write_in_progress;
         ::xllama::RoutingSettings rs;
         rs.mode = static_cast<::xllama::RoutingMode>(m_routing);
         // This fork ships no DML backend: EP routing cannot apply to a GGUF
@@ -266,7 +263,7 @@ bool MainPageController::StartInference(std::wstring const& prompt_w) {
             // Exact count only when the CPU session is already resident (a
             // name-compare no-op). The previous shape loaded the CPU model
             // just to tokenize — ON THE UI THREAD — and then could tear it
-            // down for the DML model (+1.2 s, uwp-constraints §5, 2786 ms vs
+            // down for the GPU model (+1.2 s, uwp-constraints §5, 2786 ms vs
             // 1570 ms). With no session resident the role's chars-per-token
             // estimate sizes it. Either way routing sees at most the context
             // ceiling, which is what fit_prompt will prefill (#133).
@@ -279,38 +276,6 @@ bool MainPageController::StartInference(std::wstring const& prompt_w) {
                                     : ::xllama::estimate_tokens_from_chars(full_prompt.size(),
                                                                            plan.chars_per_token);
             n_tok = ::xllama::routing_prompt_tokens(counted, plan.n_ctx);
-        }
-
-        // #91/#95: for a gpu_model that is not a parity-validated DML text asset,
-        // decide_routing resolves every mode to the CPU model and the GPU model is
-        // intentionally not provisioned — a missing gpu_model must not block the
-        // turn or nag the user. A validated asset that is only partial or mid-write
-        // is not "missing": fall through to CPU via gpu_provisioned == false.
-        const bool warn_gpu_missing =
-            ::xllama::dml_text_model_ok(m_gpu_model) && !loose_present && !write_in_progress;
-        if (gpu_state != ::xllama::GpuRouteReadiness::Ready &&
-            ::xllama::dml_text_model_ok(m_gpu_model) && !warn_gpu_missing &&
-            (m_routing == 1 || (m_routing == 2 && !base_is_gguf && n_tok > rs.token_threshold))) {
-            ::xllama::log_output(::xllama::gpu_route_fallback_log(gpu_state));
-        }
-        if (m_routing == 1 && warn_gpu_missing && !base_is_gguf) {
-            SetStatus(L"GPU model '" + ::xllama::utf8_to_wstring(m_gpu_model) +
-                          L"' is not on this console.\n"
-                          L"Upload it to LocalState\\models\\" +
-                          ::xllama::utf8_to_wstring(m_gpu_model) +
-                          L" via Device Portal or USB (see docs/model-selection.md).",
-                      StatusKind::Error);
-            SetRunning(false);
-            return true;
-        }
-        if (m_routing == 2 && n_tok > rs.token_threshold && warn_gpu_missing) {
-            SetStatus(L"GPU model '" + ::xllama::utf8_to_wstring(m_gpu_model) +
-                          L"' is not on this console — staying on CPU.\n"
-                          L"Upload it to LocalState\\models\\" +
-                          ::xllama::utf8_to_wstring(m_gpu_model) + L" to enable auto-routing.",
-                      StatusKind::Error);
-            SetRunning(false);
-            return true;
         }
 
         const auto decision = ::xllama::decide_routing(rs, n_tok, base_is_gguf, gpu_provisioned);
@@ -337,10 +302,9 @@ bool MainPageController::StartInference(std::wstring const& prompt_w) {
     // otherwise we (re)prefill the full prompt — which also (re)seeds the persistent generator.
     const std::string routed_model =
         ::xllama::wstring_to_utf8(m_active_model.empty() ? m_model_filename : m_active_model);
-    // KV reuse now works for both backends: ORT-GenAI (persistent generator) and
-    // GGUF/llama.cpp (persistent llama_context in LlamaSession). ep_kv_ok still
-    // excludes the DirectML routing model (continuous decoding unsupported there).
-    const bool ep_kv_ok = ::xllama::kv_reuse_supported_for_model(routed_model);
+    // KV reuse is supported by the llama.cpp backend (persistent llama_context
+    // in LlamaSession), which is the only backend this build serves.
+    const bool ep_kv_ok = base_is_gguf;
     // #169: on the llama backend a trimmed round no longer forces a full
     // re-prefill — the session evicts the oldest resident tokens (context
     // shift) when the delta would overflow n_ctx, keeping long chats in the
@@ -724,16 +688,9 @@ void MainPageController::OnRunClick(IInspectable const&, RoutedEventArgs const&)
 
 void MainPageController::OnCancelClick(IInspectable const&, RoutedEventArgs const&) {
     // Which job this targets is policy, and it lives in cancel_policy.h where
-    // the host tests can reach it — the combination that shipped broken (image
-    // running, generic flag also set) is not reproducible from this file.
-    // m_is_running is the generic flag: SetRunning() is called by both jobs,
-    // so it is passed last and the specific flags decide.
-    switch (::xllama::cancel_target(m_diffuse_running.load(), m_is_running.load())) {
-    case ::xllama::CancelTarget::Image:
-        ::xllama::write_local_text("diffuse-cancel.flag", "cancel");
-        SetStatus(L"Cancelling image...");
-        m_cancelButton.IsEnabled(false);
-        return;
+    // the host tests can reach it. Only text inference can be running, so the
+    // generic m_is_running flag is the whole input.
+    switch (::xllama::cancel_target(m_is_running.load())) {
     case ::xllama::CancelTarget::Text:
         m_abort.store(true);
         SetStatus(L"Cancelling...");

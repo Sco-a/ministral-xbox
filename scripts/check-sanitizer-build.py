@@ -18,7 +18,7 @@ import shlex
 # their consumers. All other targets below have a compiler-driver link step.
 ARCHIVES = {"xllama", "llama-common-base", "cpp-httplib"}
 LINKED = {"llama-common", "llama", "ggml", "ggml-base", "ggml-cpu",
-          "xllama-cli", "xllama-tests", "test-admission-allocation", "xllama-cpu-smoke"}
+          "xllama-cli", "xllama-tests", "xllama-cpu-smoke"}
 GENERATOR = "Unix Makefiles"
 
 
@@ -87,6 +87,9 @@ def audit(build):
                 break
 
     for name, directories in sorted(targets.items()):
+        if not directories:
+            raise ValueError(f"{name}: no target directory in the build "
+                             f"(removed from tests/CMakeLists.txt or CMakeLists.txt?)")
         if len(set(directories)) != 1:
             raise ValueError(f"{name}: expected one target directory, found {set(directories)}")
         directory = directories[0]

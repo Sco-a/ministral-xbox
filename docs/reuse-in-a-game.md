@@ -30,13 +30,11 @@ The core is built today for Linux and UWP only.
 Public types live in `include/xllama/`. Implementations live in `src/bridge/`.
 That is the inference session (`Session` / `SessionHub`), parameter and result
 types, routing and prompt-budget helpers, sampling defaults, chat-prompt
-formatting, embedding helpers, KV snapshot helpers, HTTP framing and SSE
+formatting, KV snapshot helpers, HTTP framing and SSE
 helpers used by the LAN protocol, native Ollama request translation
 (`api_ollama.h`), model residency (`session_residency.h`), per-request
-reasoning control (`reasoning_control.h`), tool-proposal classification (the
-process does not execute tools), and the retained diffusion request/residency
-contract types (`diffusion/request.h`, `diffusion/residency.h`; no pipeline
-consumes them in this build).
+reasoning control (`reasoning_control.h`), and tool-proposal classification (the
+process does not execute tools).
 
 Linux CMake builds llama.cpp only (`XLLAMA_USE_LLAMA`), and the UWP app uses
 the same backend: the ORT GenAI/DirectML lane was removed from this build, so
@@ -53,7 +51,7 @@ These are not the portable core:
   helpers in the core are not a listener.
 - Model downloader (`model-downloader.cpp`, WinRT `HttpClient`)
 - LocalState knobs (flag files such as `api.flag`, `bench.flag`,
-  `diffuse.flag` (image stub), `gguf_gpu_layers.txt`, `model.txt`)
+  `gguf_gpu_layers.txt`, `model.txt`)
 - `ApplicationData` paths (`LocalFolder` / LocalState)
 - Chat history, headless flag dispatch in `App.cpp`, catalogue
   `uwp/models/manifest.json`, AppxManifest / MSIX packaging
@@ -74,12 +72,11 @@ Do not read this note as a product claim that xllama is a game-runtime kit.
 The MIT licence covers xllama's own code. It does not cover models.
 A studio that copies inference code still owns the rest:
 
-- **Model licences.** Catalogue models are third-party. LFM Open License
-  commercial use is only under US$10M revenue. Stability AI Community License
-  needs registration and a US$1M cap. Gemma Terms and the Meta Llama licence
-  also apply to those families. Check `LICENSES/` and
-  [model-selection.md](model-selection.md) for the exact text; this note does
-  not restate it.
+- **Model licences.** Catalogue models are third-party and each carries its
+  own terms. The current Ministral 3B weights are Apache-2.0; any other model
+  you add keeps its own licence (some are non-commercial or capped). Check
+  `LICENSES/` and [model-selection.md](model-selection.md) for the exact text;
+  this note does not restate it.
 - **Model notices** in `LICENSES/`. Upstream shipped DirectML / ONNX Runtime
   notices with the patched `DirectML.dll`, `onnxruntime.dll` and
   `onnxruntime-genai.dll`; this fork ships no ORT/DirectML runtime, so that

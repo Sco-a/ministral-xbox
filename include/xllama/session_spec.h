@@ -1,10 +1,10 @@
 // Copyright (c) 2024 Gianluca Mazza
 // SPDX-License-Identifier: MIT
 // One resolver from catalogue data to session load parameters (ADR 0007, audit
-// F03). GUI chat, LAN chat, embeddings and pull all build their session here, so
-// a model loads the same way whichever surface asks first, and the hub can tell
-// whether the resident session is the one being asked for. WinRT-free: the UWP
-// side only copies its wide-string manifest entry into CatalogueLoad.
+// F03). GUI chat and LAN chat build their session here, so a model loads the
+// same way whichever surface asks first, and the hub can tell whether the
+// resident session is the one being asked for. WinRT-free: the UWP side only
+// copies its wide-string manifest entry into CatalogueLoad.
 #pragma once
 
 #include "xllama/app_settings.h"   // settings.json context keys
@@ -100,8 +100,8 @@ inline Resolved resolve(int ctx, int batch, int ubatch, int ctx_fallback, int ba
 }
 
 // One home for the settings -> SessionParams step. Every surface builds its
-// params through resolve_session_params, so GUI, API, embeddings and pull all
-// honour the same context/batch choice. A corrupt or absent file leaves the
+// params through resolve_session_params, so GUI and API honour the same
+// context/batch choice. A corrupt or absent file leaves the
 // catalogue/FA defaults intact (fail-closed).
 inline void apply_settings(SessionParams& sp) {
     const auto text = read_local_file(kSettingsFileName);
@@ -145,10 +145,9 @@ inline constexpr int resolve_gguf_n_threads(int knob) {
 }
 
 // `model_dir` is where the model's files live (resolve_model_path on the bare
-// name); the adapter is resolved against it. `gpu_layers_knob` is the operator
-// override read by the caller (-1 = none, see resolve_gguf_gpu_layers).
-// `threads_knob` is the same for llama.cpp thread count (0 = auto when
-// absent, zero, or invalid).
+// name). `gpu_layers_knob` is the operator override read by the caller
+// (-1 = none, see resolve_gguf_gpu_layers). `threads_knob` is the same for
+// llama.cpp thread count (0 = auto when absent, zero, or invalid).
 inline SessionParams resolve_session_params(const std::string& model, const CatalogueLoad& c,
                                             const std::string& model_dir, int gpu_layers_knob,
                                             int threads_knob = kGgufNThreadsKnobAbsent) {
@@ -177,8 +176,7 @@ inline SessionParams resolve_session_params(const std::string& model, const Cata
 inline bool same_load(const SessionParams& a, const SessionParams& b) {
     return a.model_path == b.model_path && a.backend == b.backend && a.n_ctx == b.n_ctx &&
            a.n_batch == b.n_batch && a.n_ubatch == b.n_ubatch && a.n_gpu_layers == b.n_gpu_layers &&
-           a.lora_path == b.lora_path && a.lora_scale == b.lora_scale && a.kv_q8 == b.kv_q8 &&
-           a.prefix_snapshots == b.prefix_snapshots;
+           a.kv_q8 == b.kv_q8 && a.prefix_snapshots == b.prefix_snapshots;
 }
 
 } // namespace xllama

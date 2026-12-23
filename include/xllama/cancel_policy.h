@@ -4,7 +4,7 @@
 //
 // The UI has one Cancel affordance and one back-request handler. The only
 // job that can be running is text inference, which stops via the abort flag.
-// #pragma once
+#pragma once
 
 namespace xllama {
 

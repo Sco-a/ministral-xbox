@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# validate-logit-parity.sh — cross-backend logit parity, on-device.
+# validate-logit-parity.sh — logit parity against a committed golden, on-device.
 #
-# Drives the installed xllama build to dump the ORT/DirectML last-prefill-token
-# logits (logits.flag headless mode), pulls them over Windows Device Portal, and
-# diffs them against the committed llama.cpp golden via scripts/compare-logits.py.
-# Deterministic PASS/FAIL, no human at the pad — the DS4-style reference check.
+# Drives the installed xllama build to dump its last-prefill-token logits
+# (logits.flag headless mode), pulls them over Windows Device Portal, and diffs
+# them against the committed llama.cpp golden via scripts/compare-logits.py.
+# Deterministic PASS/FAIL, no human at the pad.
 #
 # Usage:
 #   source ~/.config/xllama/xbox-env

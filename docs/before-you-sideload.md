@@ -27,12 +27,12 @@ and links here.
 - **The LAN API is off by default and has no authentication.** When it is on,
   any device on your network, and any web page open in a browser on it, can
   send it requests. Enable it only on a network you trust.
-- **Models are third-party.** Models are downloaded separately (from Hugging
-  Face or this repository's `models-v1` release) and each one is under its
-  own licence, not under xllama's MIT licence. Some licences are
-  non-commercial or carry attribution requirements. Check each model's
-  licence on its upstream model card (LFM models also download their LICENSE
-  file alongside the weights) before using it.
+- **Models are third-party.** Models are downloaded separately from Hugging
+  Face and each one is under its own licence, not under xllama's MIT licence.
+  Some licences are non-commercial or carry attribution requirements. The
+  Ministral 3B weights are Apache-2.0 (the GGUF's LICENSE and NOTICE are
+  downloaded alongside the weights); check each model's licence on its
+  upstream model card before using it.
 - xllama is provided "AS IS", without warranty, under the MIT licence.
 
 Sideload steps: [install-release.md](install-release.md). Product intent and

@@ -77,11 +77,10 @@ class MainPageController : public std::enable_shared_from_this<MainPageControlle
     bool SelectModel(const std::wstring& name);
     winrt::fire_and_forget EnsureModelAsync();
     // Provision one catalogue/USB/bundled model dir. When |set_app_ready| is true
-    // (chat model), enables Run on success and may queue gpu_model download.
+    // (chat model), enables Run on success.
     winrt::fire_and_forget EnsureModelNamedAsync(std::wstring model_name,
                                                  bool set_app_ready = false);
-    void EnsureGpuModelIfNeeded();
-    // Load (and, for DML models, warm up — #130 §5e) the resident session
+    // Load (and warm up) the resident session
     // ahead of the first turn, so the first send pays prefill+decode only.
     // Call on the UI thread right after the model becomes Ready; the load
     // claims hub.preloading and the process-wide compute permit. A concurrent
@@ -195,7 +194,6 @@ class MainPageController : public std::enable_shared_from_this<MainPageControlle
     winrt::Windows::UI::Xaml::Controls::Button m_newChatButton{nullptr};
     winrt::Windows::UI::Xaml::Controls::Button m_historyButton{nullptr};
     winrt::Windows::UI::Xaml::Controls::Button m_settingsButton{nullptr};
-    winrt::Windows::UI::Xaml::Controls::Button m_imageButton{nullptr};
     winrt::Windows::UI::Xaml::DispatcherTimer m_flush_timer{nullptr};
     winrt::event_token m_flush_tick_token{};
 
@@ -227,12 +225,11 @@ class MainPageController : public std::enable_shared_from_this<MainPageControlle
     std::mutex m_kv_save_mutex;
     std::future<void> m_kv_save_future;
 
-    // Per-conversation CPU/GPU routing (Stage 3). The GPU (DML fp16) EP wins the
-    // prefill of long prompts; the CPU EP wins decode. Routing is decided at a
-    // conversation's first turn and sticky for its lifetime (the KV cache is
-    // per-EP). m_routing: 0 = CPU only (default = current behaviour), 1 = GPU
-    // only, 2 = auto (route by first-prompt length). m_active_model holds the
-    // routed model dir for the current conversation.
+    // Per-conversation CPU/GPU routing (Stage 3). GGUF sessions force
+    // RoutingMode::CpuOnly in StartInference, so these fields remain for the
+    // Settings surface and older settings.json files. m_routing: 0 = CPU only
+    // (default), 1 = GPU only, 2 = auto (route by first-prompt length).
+    // m_active_model holds the routed model dir for the current conversation.
     int m_routing{0};
     std::string m_gpu_model{::xllama::kDefaultGpuModel};
     std::wstring m_active_model;

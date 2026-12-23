@@ -60,7 +60,7 @@ curl -sS --basic "${CURL_AUTH[@]}" \
 
 ## REST API: Transferring model files
 
-The standard flow needs no upload: the app downloads catalogue models on first use ([`models.tsv`](../models.tsv) → `models-v1` GitHub Release; `uwp/models/manifest.json` is a legacy fallback). Use this only for provisioning models that have no download URL, or for development swaps.
+The standard flow needs no upload: the app downloads catalogue models on first use ([`models.tsv`](../models.tsv); `uwp/models/manifest.json` is the packaged mirror). Use this only for provisioning models that have no download URL, or for development swaps.
 
 Catalogue models use a directory under `LocalState\models\<name>`. GGUF
 entries contain the selected `.gguf` file (upstream ORT GenAI entries also
@@ -78,7 +78,7 @@ PFN=$(./scripts/deploy.sh pfn)
 Or upload individual files:
 
 ```bash
-./scripts/deploy.sh upload-file ./genai_config.json "$PFN" 'models\my-model-name'
+./scripts/deploy.sh upload-file ./mmproj-Q8_0.gguf "$PFN" 'models\my-model-name'
 ```
 
 ### File-write status contract
@@ -96,10 +96,9 @@ Directory uploads count and report each failed file, then return nonzero;
 verify material model swaps with a post-upload listing or byte/hash readback.
 This contract covers file writes, not package installation or folder creation.
 
-**Important**: upstream, ORT received the directory containing `genai_config.json`; the
-llama.cpp backend resolves the GGUF inside its catalogue directory. Select
-models by catalogue id through the UI/settings rather than relying on a
-hardcoded filename.
+**Important**: the llama.cpp backend resolves the GGUF inside its catalogue directory.
+Select models by catalogue id through the UI/settings rather than relying on a hardcoded
+filename.
 
 ## REST API: Installing the test certificate
 
@@ -166,8 +165,8 @@ ceiling. It is also not slowed by inference: the frame under load is _smaller_
 capture is served by the system rather than by the app's threads.
 
 **What capture costs the app**, which is the direction that matters for a demo
-that displays tok/s. LAN API, `lfm25-350m`, 250 tokens, temperature 0, three
-runs each:
+that displays tok/s. The figures are an upstream measurement, not a Ministral
+one: LAN API, `lfm25-350m`, 250 tokens, temperature 0, three runs each:
 
 |                     | decode                      | median |
 | ------------------- | --------------------------- | ------ |
@@ -179,10 +178,10 @@ capture at ~10 Hz is therefore affordable: the numbers a demo shows are within
 2% of the numbers without a camera on them.
 
 This is the only way to see the app's UI from the host, and it is the answer
-whenever a failure leaves no textual trace. During the DirectML metacommands
+whenever a failure leaves no textual trace. During the upstream DirectML metacommands
 work the app died at launch with no log, no crash dump and no WER report; a
 screenshot showed a "Sign in to start this app (0x8004090a)" dialog waiting for
-a button press (`dml-metacommands-runbook.md`). Nothing else on this list would
+a button press (the upstream runbook is not in this tree). Nothing else on this list would
 have found that.
 
 Consumers in the repo:
@@ -213,7 +212,8 @@ The console can lose its signed-in user across a reboot, and an app that
 requires one then fails to launch in the silent way described above. Send the
 CSRF token as with any other state-changing call — the requirement is verified
 for POST/DELETE and assumed here rather than measured. Signing in also moves the
-package's `LocalState` (`dml-metacommands-runbook.md` has the consequences).
+package's `LocalState` (the consequences are in the upstream DirectML runbook,
+not in this tree).
 
 ## Lifecycle gotchas (verified on console, 2026-07-07)
 

@@ -7,15 +7,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-- **Ministral 3B (Instruct/Reasoning Q4_K_M) as the sole product model.** Catalogue, manifest, docs, CI, and tests purged of all legacy models (LFM, Qwen, Gemma, Phi, SmolLM, embeddings, diffusion, MoE, speculative, LoRA, research channel).
-- **System prompt changed to English official.** The default system prompt injected by the app now uses the official Mistral/Ministral English text (PT-BR customization removed).
+- **Ministral 3B (Instruct/Reasoning Q4_K_M) as the sole product model.** The shipped catalogue is `models.tsv` with three rows: Reasoning Q4_K_M (validated, default) plus its mmproj, and Instruct Q4_K_M (experimental). `uwp/models/manifest.json` mirrors those entries. Legacy model references were removed from the catalogue, manifest, docs, CI and tests (LFM, Qwen, Gemma, Phi, SmolLM, embeddings, diffusion, MoE, speculative, LoRA, research channel).
+- **System prompt in English.** The default system prompt injected by the app is now English; the PT-BR customization was removed.
 - **routing_policy.h DML/ORT backend removed.** Product is GGUF D3D12 only; DML allowlist, role embedding, and KV-reuse gates by model name eliminated.
 - **check-coherence.py adapted for Ministral-only.** Removed `expect_hosted` (models-v1), legacy size checks, DML allowlist validation, and legacy H9 expectations.
 - **CI cleaned.** Removed `release-research.yml`; `build-linux.yml` no longer runs MoE, research, distributed, embedding, speculative, or diffusion tests.
-- **Documentation rewritten.** Removed `docs/audit/`, `docs/research/`, `docs/superpowers/`, `docs/releases/v1.7-v1.9`, `docs/phase*`, `docs/technical-report.md`, `docs/ssd-inference-assessment.md`, `docs/floppylm.md`, `docs/shape-gate-plan.md`, `docs/all-gpu-inference.md`, `docs/gguf-gpu-decode.md`, `docs/upstream.md`. Rewrote 9 core files for Ministral product.
-- **Core features removed.** Diffusion (SD-Turbo), ORT GenAI/DirectML, Embeddings, MoE Streaming, Speculative Decoding, LoRA Adapters, Research Channel, Distributed Inference — all completely removed from `include/`, `src/`, `uwp/`, `scripts/`, `tests/`.
-- **Tests overhauled.** Removed 17+ legacy test files; adapted 10 for Ministral; updated `tests/CMakeLists.txt`; cleaned `bench/results/` completely; rewrote `bench/README.md` and `bench/benchmark-summary.json`.
-- **UWP hardcoded fixes.** `api-server.cpp` embedding validation now uses manifest; `inference-bridge.cpp` logits fallback uses Ministral.
+- **Documentation rewritten.** Removed `docs/audit/`, `docs/research/`, `docs/superpowers/`, `docs/releases/v1.7-v1.9`, `docs/phase*`, `docs/technical-report.md`, `docs/ssd-inference-assessment.md`, `docs/floppylm.md`, `docs/shape-gate-plan.md`, `docs/all-gpu-inference.md`, `docs/gguf-gpu-decode.md`, `docs/upstream.md`. The core docs were rewritten for the Ministral product.
+- **Core features removed.** Diffusion (SD-Turbo), ORT GenAI/DirectML, Embeddings, MoE Streaming, Speculative Decoding, LoRA Adapters, Research Channel, Distributed Inference: removed from the product code and build (`include/`, `src/`, `uwp/`, `scripts/`, `tests/`).
+- **Tests overhauled.** Removed legacy test files, adapted the remaining ones for Ministral and updated `tests/CMakeLists.txt`. The legacy bench results were pruned; `bench/README.md` and `bench/benchmark-summary.json` now describe the remaining evidence.
+- **UWP hardcoded fixes.** `inference-bridge.cpp` logits fallback uses Ministral. `/v1/images/generations` answers 404 with an "image generation is not supported in this build" error.
 - **demo/ and paper/ removed.** Research channel artifacts (`.zenodo.json`, `CITATION.cff`, `paper/`) deleted.
 
 ---
@@ -77,7 +77,7 @@ User-facing notes: [docs/releases/v1.10.0.md](docs/releases/v1.10.0.md).
 
 ## [1.9.0]
 
-User-facing notes: [docs/releases/v1.9.0.md](docs/releases/v1.9.0.md).
+User-facing notes: `docs/releases/v1.9.0.md` (removed with the legacy release docs).
 
 - **A LAN API failure is no longer reported as a malformed request.** Chat, embeddings, preferences and images answered every exception that escaped the handler with `400 malformed request body`, out of memory included, and logged nothing. Only a Json accessor failure (a field of the wrong type, a missing key) is still a 400. Out of memory is `503` `out of memory`, anything else `500`, and every case is logged as `[xllama] api: <route> failed (…)` with the HRESULT or `what()`. The mapping lives in `api_failure.h`. Reported downstream by christopherbearman (`d330574`).
 - **Standard benchmarks on the host.** `scripts/eval-host-standard.py` scores a GGUF on HellaSwag, WinoGrande, ARC and MMLU through `llama-perplexity`, over datasets pinned by revision and SHA256 in `bench/eval/standard-datasets.json`, and appends JSONL rows with accuracy and stderr. `scripts/eval-standard-generative.py` scores frozen 100-item IFEval and GSM8K subsets through any OpenAI-compatible endpoint, so the same subset runs on host `llama-server` and on the console LAN API. The numbers are informational: H9 stays the promotion gate, and the loglikelihood tasks cannot run on the console because the LAN API returns no logprobs.

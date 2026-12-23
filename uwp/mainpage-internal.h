@@ -32,7 +32,6 @@
     #include "xllama/preference_capture.h"
     #include "xllama/prompt_budget.h"
     #include "xllama/routing_policy.h"
-    #include "xllama/stability_attribution.h"
     #include "xllama/utf8_utils.h"
 
     #include <winrt/Windows.Data.Json.h>

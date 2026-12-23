@@ -48,14 +48,12 @@ ApiCapabilities build_api_capabilities() {
 #ifdef XLLAMA_USE_LLAMA
     caps.tools = true;
     caps.tools_stream = true;
-    caps.embeddings = true;
     caps.ollama_chat = true;       // /api/chat and /api/generate serve GGUF models
     caps.ollama_keep_alive = true; // session_residency.h: the console app wins
 #endif
 #ifdef XLLAMA_USE_MTMD
     caps.vision = true;
 #endif
-    caps.pull = true;
     caps.preferences = true;
     caps.reasoning_content = true; // #564: JSON, SSE and tool replies
     caps.reasoning_tokens = true;  // #585: the same replies' usage
@@ -81,10 +79,7 @@ std::string health_json(const std::string& version, const ApiCapabilities& caps,
                       ",\"api\":" + std::to_string(kApiContractVersion) + ",\"capabilities\":{";
     out += "\"tools\":" + std::string(boolean(caps.tools));
     out += ",\"tools_stream\":" + std::string(boolean(caps.tools_stream));
-    out += ",\"embeddings\":" + std::string(boolean(caps.embeddings));
-    out += ",\"images\":" + std::string(boolean(caps.images));
     out += ",\"vision\":" + std::string(boolean(caps.vision));
-    out += ",\"pull\":" + std::string(boolean(caps.pull));
     out += ",\"preferences\":" + std::string(boolean(caps.preferences));
     out += ",\"reasoning_content\":" + std::string(boolean(caps.reasoning_content));
     out += ",\"reasoning_tokens\":" + std::string(boolean(caps.reasoning_tokens));
@@ -135,9 +130,7 @@ std::string models_list_json(const std::vector<ModelInfo>& models, std::int64_t 
 
         out += ",\"capabilities\":{\"tools\":" + std::string(boolean(m.tools)) +
                ",\"reasoning\":" + boolean(m.reasoning) +
-               ",\"reasoning_control\":" + boolean(m.reasoning_control) +
-               ",\"embedding\":" + boolean(m.embedding) + ",\"vision\":" + boolean(m.vision) +
-               ",\"ollama_chat\":" + boolean(m.ollama_chat) + "}}";
+               ",\"reasoning_control\":" + boolean(m.reasoning_control) + "}}";
     }
     out += "]}";
     return out;

@@ -130,7 +130,7 @@ inline DebugAdmissionState admission_state(const DebugDashboardInputs& in) {
     if (in.preloading)
         return DebugAdmissionState::Preloading;
     const bool api_busy = in.activity_available && in.activity.in_flight.has_value();
-    if (api_busy || in.gui_generating || in.gui_diffusing)
+    if (api_busy || in.gui_generating)
         return DebugAdmissionState::Busy;
     return DebugAdmissionState::Idle;
 }
@@ -273,7 +273,6 @@ inline std::string format_debug_dashboard(const DebugDashboardSnapshot& s) {
     out << "  loaded: " << format_debug_bool(s.session_loaded) << "\n";
     out << "  n_ctx: " << format_debug_count(s.n_ctx) << "\n";
     out << "  n_gpu_layers: " << format_debug_count(s.n_gpu_layers) << "\n";
-    out << "  lora: " << format_debug_text(s.lora_path, "none") << "\n";
     out << "  preloading: " << format_debug_bool(s.preloading) << "\n";
     out << "LAN\n";
     out << "  state: "

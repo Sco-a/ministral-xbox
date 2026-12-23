@@ -50,8 +50,8 @@ is [docs/install-release.md](docs/install-release.md).
 
 - **Chat** in the browser at `http://<console>:11434/` (the Pithos web
   frontend) and on the TV (the native Pithos TV view).
-- **Vision**: the Ministral projector downloads with the model; send images
-  with chat messages.
+- **Vision**: the Ministral projector downloads with the model; the LAN API
+  accepts image content in user messages.
 - **LAN API**: OpenAI-compatible chat, model pull on the local network, plus
   Pithos discovery at `/props`. Tool schemas are accepted as proposals — the
   console does not execute tools.
@@ -67,29 +67,31 @@ curl http://<console>:11434/v1/chat/completions \
 
 ## Models
 
-There is exactly one catalogue: [`models.tsv`](models.tsv) at the repository
-root. Each row pins exact bytes and SHA-256; the app downloads from it at
-runtime and verifies every file. The first `validated` row is the default
-(Ministral 3 3B Reasoning 2512 Q4_K_M, about 2.15 GB, plus its 0.45 GB vision
-projector). Nothing model-sized is ever bundled in the MSIX — a CI gate fails
-the build if a `.gguf` or `.onnx` entry appears in the package.
+The shipped catalogue is [`models.tsv`](models.tsv) at the repository root.
+Each row pins exact bytes and SHA-256; the app downloads from it at runtime and
+verifies every file. A `LocalState\manifest.json` uploaded through Device
+Portal is merged per entry on top of it for personal overrides (see
+[docs/model-selection.md](docs/model-selection.md)). The first `validated` row
+is the default (Ministral 3 3B Reasoning 2512 Q4_K_M, about 2.15 GB, plus its
+0.45 GB vision projector). Nothing model-sized is ever bundled in the MSIX: a
+CI gate fails the build if a `.gguf` or `.onnx` entry appears in the package.
 
 See [docs/model-selection.md](docs/model-selection.md) for the catalogue
 rules and [docs/model-matrix.md](docs/model-matrix.md) for measured status.
 
-## Performance (Xbox One S, measured)
+## Performance
 
-On an Xbox One S with the default model, greedy decoding measures about
-12.1 tok/s and prefill about 92 tok/s on a 2131-token prompt (TTFT about
-23 s), headless-bench medians on the current package. The D3D12 backend
-selftest passes its gate (77 cases, `--device one-s`).
+Measured numbers live in [docs/benchmarks.md](docs/benchmarks.md), generated
+from the raw evidence in `bench/results/`; this README does not keep its own
+figures. The D3D12 backend selftest is the `d3d12be.flag` gate on the console,
+with per-device bandwidth floors selected by `--device one-s`.
 
 ## How it works
 
 - One resident session owns the loaded model for the UI and the LAN API.
 - Inference is llama.cpp on the D3D12 backend only. Upstream fixes and
-  AppContainer workarounds live in `patches/` (0001–0012) and are applied by
-  `scripts/apply-llama-patches.sh`; the submodule is never edited in place.
+  AppContainer workarounds live in `patches/` (0001, 0003–0006, 0009, 0011, 0012) and are applied by `scripts/apply-llama-patches.sh`; the submodule is
+  never edited in place.
 - Platform limits (no mmap/dlopen, memory budgets) are documented in
   [docs/uwp-constraints.md](docs/uwp-constraints.md).
 

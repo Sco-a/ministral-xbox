@@ -25,6 +25,7 @@ add_executable(xllama-tests
     test_chat_history.cpp
     test_cancel_policy.cpp
     test_sampling.cpp
+    test_model_sampling.cpp
     test_decode_loop.cpp
     test_inference_progress.cpp
     test_local_knob.cpp
@@ -75,8 +76,8 @@ add_executable(xllama-tests
 
 target_link_libraries(xllama-tests PRIVATE xllama doctest::doctest)
 
-# Diffusion tests use the vendored nlohmann/json to load golden vectors, and are
-# pointed at the in-repo golden file + CLIP tokenizer assets via compile defs.
+# The vendored nlohmann/json comes from the llama.cpp tree; PARITY_GOLDEN_BIN
+# points the opt-in logit-parity comparator at the in-repo golden fixture.
 target_include_directories(xllama-tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../llama.cpp/vendor)
 target_compile_definitions(xllama-tests PRIVATE

@@ -148,7 +148,7 @@ shift — evicted` line must appear, and neither `retrying with full prefill`
   both log checks and fails this one. Seed replies are one-token greedy replies
   to keep the saved prefix append-only. This measures the supported
   optimization, not hybrid tail rewind: completed/re-rendered replies can
-  diverge inside the saved tail, where LFM must safely full-prefill.
+  diverge inside the saved tail, where a hybrid model must safely full-prefill.
   `validate-kv-fallback.py` forces that divergence and compares its output and
   token count with a cold session. The injected history is deliberately kept
   **under** the trimmer budget, so a trim cannot muddy the signal with #169's
@@ -219,14 +219,8 @@ failed, and the first console run of this feature corrected the original claim:
   frames can land after the app is gone — observed, both showing Dev Home. **A
   Dev Home frame is not a UI fault**; for this class the log is the evidence.
 
-Frames are taken at every poll, except during `taesd` — the one gate that
-asserts a duration (VAE decode under 1000 ms), and a screenshot is GPU work on
-the same SoC. That is a list, not a sampling rate, because sampling less often
-everywhere would only make the collision rarer while halving the evidence for
-the nine gates that time nothing.
-
-`XLLAMA_GATE_SHOTS=0` disables capture entirely; `XLLAMA_GATE_SHOTS_DIR` chooses
-where the frames land.
+Frames are taken at every poll. `XLLAMA_GATE_SHOTS=0` disables capture entirely;
+`XLLAMA_GATE_SHOTS_DIR` chooses where the frames land.
 
 Run an individual gate while debugging:
 
@@ -238,7 +232,7 @@ Run an individual gate while debugging:
 ./scripts/validate-console.sh kvsnap
 ./scripts/validate-console.sh coderpaste
 ./scripts/validate-console.sh genroom
-./scripts/validate-api.sh all          # spike + discovery + chat + stream + admission + budget + tools + framing + pull + prefs + compat
+./scripts/validate-api.sh all          # spike + chat + budget + tools + prefs + pull
 ./scripts/validate-api.sh disconnect   # closed stream releases the session (not in all)
 ./scripts/validate-api.sh compat       # native Ollama routes, num_ctx, keep_alive (not in all)
 ```
@@ -290,19 +284,6 @@ Use `bench-xbox-gguf.sh` and the fixed prompts described in
 atomic CSV record; never combine the best prefill, decode and RAM values from
 different runs.
 
-**Preflight — verify the on-device config is pristine.** `--threads` swaps
-`models\<name>\genai_config.json` on the device and restores it on exit, but a
-crashed or pre-restore-era sweep can leave the swap in place (observed twice: a
-t8 residue, and a t4 residue found 2026-07-25). The shipped Ministral asset
-sets `intra_op_num_threads` to 6 since 2026-07-25 ([benchmarks.md](benchmarks.md));
-any other value, or a missing key, is drift. Before any measurement session:
-
-```bash
-./scripts/deploy.sh fetch-file "$(./scripts/deploy.sh pfn)" genai_config.json \
-    /tmp/cfg.json 'models\ministral-3-3b-reasoning-2512-q4km'
-grep -q '"intra_op_num_threads": 6' /tmp/cfg.json || echo "DRIFT: restore the pristine config first"
-```
-
 The UI process keeps one GPU engine busy while the app is idle (observed on
 1.7.0.1533, #444). Stop the app before an idle check of the console; the
 harness starts it again in headless bench mode.
@@ -352,13 +333,13 @@ done
 - Candidates that use a reasoning template also fail on any visible
   `thinking` / `thinking` in H9 output.
 
-Closed 2026-09-30: `phi4-mini` PASS (#268); MiniCPM5-1B (#267) and
-Gemma-3-1B (#269) rejected — measured.
+Historical campaigns (upstream xllama): closed 2026-09-30: `phi4-mini` PASS
+(#268); MiniCPM5-1B (#267) and Gemma-3-1B (#269) rejected — measured.
 
 ## Quant ripin regression (same catalogue id)
 
-Changing the GGUF behind an existing id (for example the LFM2.5 QAD Q4_0 ripin,
-#270) needs a no-regression run against the recorded rows in
+Changing the GGUF behind an existing id (for example a new quantization of the
+same model) needs a no-regression run against the recorded rows in
 [model-matrix.md](model-matrix.md) §A1. Fix the bar first. #270 used H9 ≥ the
 old score, median decode ≥ 0.9×, and `peak_ws_mb` ≤ +10%. A FAIL reverts that
 id's pin.
@@ -409,15 +390,15 @@ For a release package, also record:
   a stored receipt with `python3 scripts/verify-d3d12-selftest.py RECEIPT.csv`.
   Profiles and options: [uwp-constraints.md](uwp-constraints.md).
 - The package's build provenance: `gh attestation verify` on the exact MSIX, as
-  in [install-release.md](install-release.md#4-verify-sha-256).
+  in [install-release.md](install-release.md#4-verify-the-package).
 
 ## Recorded 2026-09-28 validation
 
 The [source/package-bound record](../bench/results/2026-09-28-console-api-validation.json)
 separates the controlled candidate console/LAN campaign from the exact main
 shipping-package smoke. Full console gates ran against production-identical
-candidate sources; the main package additionally passed health/chat/pull, both
-embedding contract suites and maximum BGE input. It records failed/inconclusive
+candidate sources; the main package additionally passed health/chat/pull. It
+records failed/inconclusive
 trials and avoids assigning cumulative process high-water marks to one model.
 Automated doc/coherence checks do not replace those runtime observations.
 
@@ -430,7 +411,8 @@ and restores every tracked original byte before restarting the normal app.
 
 ```bash
 python scripts/validate-model-writer.py --out /private/writer-proof \
-  --model-backup /private/Ministral-3-3B-Reasoning-2512-Q4_K_M.gguf
+  --model-backup /private/Ministral-3-3B-Reasoning-2512-Q4_K_M.gguf \
+  --embedding-backup /private/mmproj-Q8_0.gguf
 python scripts/validate-kv-fallback.py --out /private/kv-proof
 ```
 

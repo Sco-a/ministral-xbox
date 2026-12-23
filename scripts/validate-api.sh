@@ -5,10 +5,10 @@
 #
 # Usage:
 #   source ~/.config/xllama/xbox-env
-#   ./scripts/validate-api.sh <spike|health|auth|backend|discovery|chat|stream|admission|disconnect|budget|tools|framing|embed|pull|prefs|compat|all>
+#   ./scripts/validate-api.sh <spike|health|auth|backend|discovery|chat|stream|admission|disconnect|budget|tools|framing|pull|prefs|compat|all>
 #
 #   spike  bind gate only: GET / -> HTTP 200 (proves the StreamSocketListener
-#          survives the Series S firewall/PLM). No inference.
+#          survives the console firewall/PLM). No inference.
 #   health GET /health -> 200 with status/service/version/api/capabilities.
 #          Never protected by the API key. Capability-gated additions are
 #          checked here, not assumed.
@@ -55,14 +55,12 @@
 #   framing exact HTTP framing (ADR 0006): negative/conflicting/oversized
 #          Content-Length, chunked, a short body and a stalled body are refused
 #          (400/400/413/411/400/408) and a refused POST appends no sample.
-#   embed  Ollama native + legacy and OpenAI float/base64 embeddings. Requires
-#          EMBED_MODEL to identify an embedding GGUF already on the console.
 #   disconnect  a streamed client that leaves during a long prefill releases
 #          the session (#581): the keepalive write fails, the prefill aborts,
 #          and a probe is served within DISCONNECT_LIMIT_S (default 30) while the
 #          prefill alone would take a minute. It runs once for plain chat and
 #          once for a streamed tool proposal (#594). DISCONNECT_MODEL (default
-#          llama32-3b) must be slow enough for that and a GGUF with a tool
+#          Ministral reasoning) must be slow enough for that and a GGUF with a tool
 #          template. Not part of `all`.
 #   prefs  POST /v1/preferences -> appends a like sample (#118).
 #   compat native Ollama /api/chat and /api/generate (validate-api-compat.py):
@@ -75,11 +73,11 @@
 #          set, must be refused by the native routes. API_COMPAT_SDKS=1 also
 #          runs the installed `openai` and `ollama` Python packages. Not part
 #          of `all`.
-#   all    spike + chat + embed + budget + tools + prefs + pull (images are manual).
+#   all    spike + chat + budget + tools + prefs + pull.
 #
 # Requires: an installed xllama build with the endpoint, a chat model already in
 # LocalState (set MODEL, or seed LocalState\model.txt), and XBOX_IP/USER/PASS.
-# The app must NOT be running a headless flag (bench/diffuse) — those exit the
+# The app must NOT be running a headless flag (bench) — those exit the
 # process and never bind the socket.
 
 set -euo pipefail
@@ -98,7 +96,7 @@ DEPLOY="${SCRIPT_DIR}/deploy.sh"
 BASE_URL="https://${XBOX_IP}:11443"
 
 PORT="${API_PORT:-11434}"
-MODEL="${MODEL:-lfm25-350m}"
+MODEL="${MODEL:-ministral-3-3b-reasoning-2512-q4km}"
 API_URL="http://${XBOX_IP}:${PORT}"
 
 CSRF_TOKEN=$(curl "${CURL_AUTH[@]}" "${BASE_URL}/" -o /dev/null -D - 2>/dev/null |
@@ -341,26 +339,26 @@ assert isinstance(h["version"], str) and h["version"].count(".") == 3, h["versio
 assert isinstance(h["api"], int) and h["api"] >= 1, h["api"]
 assert h["response_formats"] == ["text"], h.get("response_formats")
 caps = h["capabilities"]
-for key in ("tools", "tools_stream", "embeddings", "images", "pull", "preferences",
-            "reasoning_content", "reasoning_tokens", "cached_tokens"):
+for key in ("tools", "tools_stream", "vision", "preferences", "reasoning_content",
+            "reasoning_tokens", "cached_tokens", "model_sampling", "ollama_chat",
+            "ollama_keep_alive", "chat_context", "reasoning_control", "catalog"):
     assert isinstance(caps[key], bool), (key, caps)
 m = json.loads(sys.argv[2])
 assert m["object"] == "list" and m["data"], m
 for entry in m["data"]:
     for key in ("id", "object", "created", "owned_by", "role", "capabilities"):
         assert key in entry, (key, entry)
-    for key in ("tools", "reasoning", "embedding"):
+    for key in ("tools", "reasoning"):
         assert isinstance(entry["capabilities"][key], bool), entry
     if caps.get("reasoning_control"):
         assert isinstance(entry["capabilities"]["reasoning_control"], bool), entry
-    chat = entry["role"] != "embedding" and entry.get("kind") != "diffusion"
-    if caps.get("model_sampling") and chat:
+    if caps.get("model_sampling"):
         s = entry["sampling"]
         for key in ("temperature", "top_p", "top_k", "repetition_penalty"):
             assert isinstance(s[key], (int, float)), (key, entry)
             assert s["source"][key] in ("default", "model"), (key, entry)
         assert isinstance(s["top_k"], int), entry
-    if entry.get("kind") == "gguf" and entry["role"] != "embedding":
+    if entry.get("kind") == "gguf":
         print("  %s: n_ctx=%s tools=%s reasoning=%s sampling=%s" % (entry["id"],
               entry.get("n_ctx"), entry["capabilities"]["tools"],
               entry["capabilities"]["reasoning"], entry.get("sampling")))
@@ -372,7 +370,7 @@ if caps.get("catalog"):
         for key in ("id", "display", "kind", "role", "n_ctx", "size_bytes", "installed",
                     "pullable", "capabilities"):
             assert key in entry, (key, entry)
-        assert entry["kind"] in ("gguf", "ort-genai"), entry
+        assert entry["kind"] == "gguf", entry
         assert isinstance(entry["size_bytes"], int) and entry["size_bytes"] >= 0, entry
         assert isinstance(entry["n_ctx"], int) and entry["n_ctx"] > 0, entry
         for key in ("installed", "pullable"):
@@ -477,23 +475,33 @@ sys.exit(0 if caps.get("api_key") is True else 1)
 		"${API_URL}/v1/chat/completions" || echo "000")
 	no_header=$(curl -sS -m 10 -o "${TMPDIR_LOCAL}/auth-none.json" -w "%{http_code}" \
 		"${API_URL}/v1/models" || echo "000")
+	# The key goes in 0600 curl config files (-K), never in argv (ps-visible),
+	# the same pattern as wdp-curl-auth.sh. They live under the private
+	# TMPDIR_LOCAL, which the EXIT trap already removes.
+	local key_dir="${TMPDIR_LOCAL}/api-key-headers"
+	mkdir -p "$key_dir"
+	chmod 700 "$key_dir"
+	printf 'header = "Authorization: Bearer wrong-%s"\n' "$key" >"${key_dir}/wrong"
+	printf 'header = "Authorization: Bearer %s"\n' "$key" >"${key_dir}/ok"
+	chmod 600 "${key_dir}/wrong" "${key_dir}/ok"
 	wrong=$(curl -sS -m 10 -o "${TMPDIR_LOCAL}/auth-wrong.json" -w "%{http_code}" \
-		-H "Authorization: Bearer wrong-${key}" "${API_URL}/v1/models" || echo "000")
+		-K "${key_dir}/wrong" "${API_URL}/v1/models" || echo "000")
 	bearer=$(curl -sS -m 10 -o "${TMPDIR_LOCAL}/auth-ok.json" -w "%{http_code}" \
-		-H "Authorization: Bearer ${key}" "${API_URL}/v1/models" || echo "000")
+		-K "${key_dir}/ok" "${API_URL}/v1/models" || echo "000")
+	rm -rf "$key_dir"
 
 	log_path=$(fetch_api_log "${TMPDIR_LOCAL}/auth-xllama.log" 2>/dev/null || true)
 	[[ -n "${log_path}" ]] || log_path="${TMPDIR_LOCAL}/auth-empty.log"
 
 	if python3 - "${TMPDIR_LOCAL}/auth-none.json" "${TMPDIR_LOCAL}/auth-ok.json" \
 		"${log_path}" "${health_status}" "${options_status}" "${no_header}" "${wrong}" \
-		"${bearer}" "${key}" <<'PYAUTH'
+		"${bearer}" "${TMPDIR_LOCAL}/api-key.txt" <<'PYAUTH'
 import os
 import sys
 exec(os.environ["XLLAMA_PITHOS_PY"])
 none_path, ok_path, log_path = sys.argv[1:4]
 health, options, no_header, wrong, bearer = sys.argv[4:9]
-key = sys.argv[9]
+key = open(sys.argv[9], encoding="utf-8").read()
 with open(none_path, encoding="utf-8", errors="replace") as src:
     error_body = src.read()
 with open(ok_path, encoding="utf-8", errors="replace") as src:
@@ -528,7 +536,7 @@ PYAUTH
 
 # Deploys the opt-in D3D12 knobs, runs one deterministic chat, and checks the
 # phase markers in xllama.log. Snapshot/context_shift, TDR and the 20-pair A/B
-# remain operator gates (docs/gguf-gpu-decode.md); this script proves only the
+# remain operator gates; this script proves only the
 # wiring and that temp=0 text still arrives. Default: skipped, no app restart.
 validate_backend() {
 	echo "=== backend: C8 d3d12-kv-ops / shortconv-fused wiring ==="
@@ -947,7 +955,7 @@ disconnect_round() {
 
 validate_disconnect() {
 	echo "=== disconnect: a client gone during prefill releases the session ==="
-	local model="${DISCONNECT_MODEL:-llama32-3b}" limit="${DISCONNECT_LIMIT_S:-30}"
+	local model="${DISCONNECT_MODEL:-ministral-3-3b-reasoning-2512-q4km}" limit="${DISCONNECT_LIMIT_S:-30}"
 	local plain_req tool_req probe_req code verdict=0
 	# About 1600 tokens: inside a 2048 context, a minute of CPU prefill on a 3B.
 	# The nonce keeps a cached prefix from making it fast. The tool variant
@@ -1073,21 +1081,10 @@ validate_admission() {
 	return $verdict
 }
 
-# --- embedding round-trips -------------------------------------------------
-
-validate_embed() {
-	local embed_model="${EMBED_MODEL:-embed-nomic-v2-moe}"
-	local evidence_args=()
-	if [[ -n "${XLLAMA_API_EVIDENCE_DIR:-}" ]]; then
-		evidence_args=(--out "${XLLAMA_API_EVIDENCE_DIR}/${embed_model}.json")
-	fi
-	python3 "${SCRIPT_DIR}/validate-embedding.py" "$API_URL" "$embed_model" "${evidence_args[@]}"
-}
-
 # --- Ollama model pull -----------------------------------------------------
 
 validate_pull() {
-	local pull_model="${PULL_MODEL:-lfm25-350m}" pull_kind="${PULL_MODEL_KIND:-chat}"
+	local pull_model="${PULL_MODEL:-ministral-3-3b-reasoning-2512-q4km}" pull_kind="${PULL_MODEL_KIND:-chat}"
 	local req code verdict=0
 	echo "=== pull: /api/pull (${pull_model}) ==="
 	req=$(python3 -c 'import json,sys; print(json.dumps({"model":sys.argv[1]}))' "$pull_model")
@@ -1636,10 +1633,6 @@ pull)
 	validate_spike || exit 1
 	validate_pull
 	;;
-embed)
-	validate_spike || exit 1
-	validate_embed
-	;;
 compat)
 	validate_spike || exit 1
 	compat_args=(--tool-model "${TOOLS_MODEL:-$MODEL}" --ort-model "${ORT_MODEL:-}")
@@ -1647,7 +1640,7 @@ compat)
 	python3 "${SCRIPT_DIR}/validate-api-compat.py" "$API_URL" "$MODEL" "${compat_args[@]}"
 	;;
 # Every check below, in order: spike, health, auth, discovery, chat, stream,
-# admission, embed, budget, tools, framing, prefs, pull.
+# admission, budget, tools, framing, prefs, pull.
 all)
 	rc=0
 	validate_spike || {
@@ -1661,7 +1654,6 @@ all)
 	validate_chat || rc=1
 	validate_stream || rc=1
 	validate_admission || rc=1
-	validate_embed || rc=1
 	validate_budget || rc=1
 	validate_tools || rc=1
 	validate_framing || rc=1
@@ -1673,7 +1665,7 @@ all)
 	exit $rc
 	;;
 *)
-	echo "Usage: $0 <spike|health|auth|backend|discovery|chat|stream|admission|disconnect|budget|tools|framing|embed|pull|prefs|compat|all>" >&2
+	echo "Usage: $0 <spike|health|auth|backend|discovery|chat|stream|admission|disconnect|budget|tools|framing|pull|prefs|compat|all>" >&2
 	exit 1
 	;;
 esac

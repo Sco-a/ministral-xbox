@@ -1,5 +1,8 @@
 # ADR 0003: Export SD-Turbo with a first-party torch.onnx exporter
 
+> Status: historical. The diffusion lane was removed; the product is
+> Ministral-only.
+
 Status: Accepted (2026-10-31)
 
 Proposed 2026-09-30. The owner accepted this ADR on 2026-10-31; the

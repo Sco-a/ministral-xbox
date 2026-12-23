@@ -1012,10 +1012,6 @@ void run_d3d12_selftest(std::vector<D3d12SelftestRow>* out) {
             #include "ggml_d3d12_silu_f32_dxil.h"
             #include "ggml_d3d12_ssm_conv_f32_dxil.h"
         #endif
-        #if __has_include("ggml_d3d12_sigmoid_f32_dxil.h")
-            #define XLLAMA_D3D12_HAS_SIGMOID 1
-            #include "ggml_d3d12_sigmoid_f32_dxil.h"
-        #endif
   // The cols2 blobs are generated only by FXC_COLS2=1 (A2). Keep the
         // default build valid when they are absent: compile that path only
         // when all six headers are present.

@@ -10,7 +10,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 TASKS="${REPO_ROOT}/bench/eval/phase7-h9.json"
-OUT="${REPO_ROOT}/bench/results/phase7-h9.jsonl"
+OUT="${REPO_ROOT}/bench/results/eval-$(date -u +%F).jsonl"
 MODELS=""
 
 while [[ $# -gt 0 ]]; do
