@@ -414,8 +414,8 @@ python scripts/validate-kv-fallback.py --out /private/kv-proof
 
 The writer probe verifies independently pinned weight backups before deleting
 console weights to force real remote transfers. Both GUI/API ownership directions
-must reject the competing writer without changing its files, preserve adapters,
-verify downloaded hashes and recover after completion. The reverse trial releases
+must reject the competing writer without changing its files, preserve
+non-weight files, verify downloaded hashes and recover after completion. The reverse trial releases
 the GUI selection when streamed API download progress arrives; a transfer that
 finishes before admission is inconclusive, not a concurrency PASS. API/API
 requests may serialize and both succeed; that result alone does not prove
