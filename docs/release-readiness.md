@@ -4,7 +4,7 @@
 > submission material. This repository is Developer-Mode sideload only
 > (Pithos.Xllama on Xbox One S); the Store SKU is not published here. Current
 > state lines were corrected in place; the planning history in §2–§11 is kept
-> as upstream context.
+> as upstream context (Series S/X, LFM default, upstream URLs).
 
 > **Single source of truth for the dual-SKU policy, the catalogue licence matrix, and the App vs Game resource gate.**
 > Product code and Developer Mode install docs stay on the
@@ -12,13 +12,12 @@
 > `uwp-constraints.md` / `benchmarks.md`.
 
 **Status (2026-08-26):** Phase 0 discovery + Phase 1 **engineering foundation**
-landed, **five screenshots** captured (§9), **D1 App vs Game measured**
+landed, **Store screenshots** captured (§9), **D1 App vs Game measured**
 (§6 — request Game metadata), and **reduced-SKU console smoke PASS** (§10 —
 CI run `32963270335`, catalogue signature verification + download + GGUF chat +
 `set_api` reject). Current Dev evidence is recorded per release under
-`bench/results/*-series-s-release/`; the newest is the v1.11.0
-record, [`bench/results/2026-11-27-v1110-series-s-release/`](../bench/results/2026-11-27-v1110-series-s-release/README.md).
-The 2026-08-26 capture `bench/results/phase17-console-2026-08-26.csv` (3
+`bench/results/*-series-s-release/`. The 2026-08-26 capture
+`bench/results/phase17-console-2026-08-26.csv` (3
 warm-state repetitions) is historical. Methodology and the missing external
 power evidence are documented in `bench/README.md`. The catalogue verifier uses the pinned `release-v1` RSA
 public key; CI signs reduced-SKU bundles with the private key held in
@@ -66,17 +65,19 @@ Benchmark and GPU-budget figures assume **Game** OS resources
 Game scheduling. In Developer Mode the designation is set in Dev Home (tile → View
 details → App type) and can reset on reinstall.
 
-| Designation                      | Implication                                                         |
-| -------------------------------- | ------------------------------------------------------------------- |
-| **Game** (current measured path) | Required for published perf claims; package metadata must match     |
-| **App** (shared resources)       | Likely starves large models / diffusion; **must measure before go** |
+| Designation                      | Implication                                                     |
+| -------------------------------- | --------------------------------------------------------------- |
+| **Game** (current measured path) | Required for published perf claims; package metadata must match |
+| **App** (shared resources)       | Likely starves the large model; **must measure before go**      |
 
-**Gate (Phase 0 spike):** on a Series S, with the default chat model of the time
-(`lfm25-350m`), run the same short decode bench under **App** and **Game**.
+**Gate (Phase 0 spike):** on the target console, with the default chat model
+(`ministral-3-3b-reasoning-2512-q4km`), run the same short decode bench under
+**App** and **Game**.
 Record tok/s + peak working set. Procedure: §6 below. The headless bench
 starts and ends within about ten seconds of launch, before the system caps an
 App's CPU, so it cannot show the App slowdown: measure App in the UI process
-(LAN API) more than 20 seconds after launch. On a Series X that gives about
+(LAN API) more than 20 seconds after launch. An upstream Series X measurement
+with `lfm25-350m` gave about
 40 % of the Game speed ([#457](https://github.com/gianlucamazza/xllama/issues/457),
 [uwp-constraints.md §5](uwp-constraints.md)).
 
@@ -109,14 +110,13 @@ Developer Mode installs.
 
 ### D4 — Generative AI bar (minimum)
 
-1. Honest **age note** (open chat + image gen ≠ Everyone).
+1. Honest **age note** (open text generation is not Everyone).
 2. **First-run disclosure:** local AI; may be wrong or inappropriate; not
    affiliated with Microsoft.
-3. **Diffuse opt-in** + short NSFW risk note (or ship text-only first).
-4. No false claims (e.g. "first LLM on Xbox").
-5. **Privacy policy** URL (what stays on device; outbound = model downloads only
+3. No false claims (e.g. "first LLM on Xbox").
+4. **Privacy policy** URL (what stays on device; outbound = model downloads only
    unless opt-in telemetry is added later — default off).
-6. **Support:** GitHub Issues and/or email.
+5. **Support:** GitHub Issues and/or email.
 
 ---
 
@@ -134,39 +134,21 @@ Developer Mode installs.
 ## 4. Model licence matrix (catalogue)
 
 Authoritative download layout: `uwp/models/manifest.json`. Narrative redistribution
-notes: `model-selection.md` (LFM / Qwen / Gemma). This table is the **catalogue
-allowlist draft** — not legal advice; re-verify before shipping.
+notes: `model-selection.md`. This table is the **catalogue allowlist draft** — not legal
+advice; re-verify before shipping.
 
-| Catalogue id                         | Family                 | Typical licence (upstream)                                                                                                                                                                                                                                               | Hosting today                                      | Reduced SKU draft                                         |
-| ------------------------------------ | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- | --------------------------------------------------------- |
-| `ministral-3-3b-reasoning-2512-q4km` | Ministral 3            | Ministral (Apache-2.0 upstream weights; see the model card)                                                                                                                                                                                                              | HF unsloth; sha256 pinned in `models.tsv`          | **Allow** (product model)                                 |
-| `lfm25-230m`                         | Liquid LFM2.5          | LFM Open License v1.0 (LICENSE next to weights; commercial use limited by entity revenue — see upstream §5)                                                                                                                                                              | HF LiquidAI + LICENSE (QAD Q4_0)                   | **Allow** floor tier if same                              |
-| `lfm25-350m`                         | Liquid LFM2.5          | LFM Open License v1.0 (LICENSE next to weights; commercial use limited by entity revenue — see upstream §5)                                                                                                                                                              | HF LiquidAI + LICENSE (QAD Q4_0)                   | **Allow** chat option within the LFM §5 revenue threshold |
-| `lfm25-1.2b-instruct`                | Liquid LFM2.5          | LFM Open License                                                                                                                                                                                                                                                         | HF LiquidAI + LICENSE (QAD Q4_0)                   | **Allow** if same                                         |
-| `lfm2-2.6b`                          | Liquid LFM2            | LFM Open License                                                                                                                                                                                                                                                         | HF LiquidAI + LICENSE                              | **Allow** if same                                         |
-| `lfm25-1.2b-thinking`                | Liquid LFM2.5          | LFM Open License                                                                                                                                                                                                                                                         | HF LiquidAI + LICENSE                              | **Allow** (advanced)                                      |
-| `phi4-mini`                          | Phi-4                  | MIT (unsloth GGUF of microsoft/Phi-4-mini-instruct)                                                                                                                                                                                                                      | HF unsloth                                         | **Allow** (Series S T3 PASS; not yet tested on Series X)  |
-| `qwen35-0.8b`                        | Qwen                   | Apache-2.0 (unsloth GGUF)                                                                                                                                                                                                                                                | `models-v1` (licence + NOTICE copies on models-v1) | **Allow**                                                 |
-| `qwen3-1.7b`                         | Qwen                   | Apache-2.0                                                                                                                                                                                                                                                               | HF unsloth                                         | **Allow**                                                 |
-| `qwen25-coder-0.5b` / `1.5b`         | Qwen2.5-Coder          | Apache-2.0                                                                                                                                                                                                                                                               | HF unsloth                                         | **Allow** (`1.5b` is the coding option)                   |
-| `qwen25-coder-3b`                    | Qwen2.5-Coder          | [Qwen Research License (non-commercial)](https://huggingface.co/Qwen/Qwen2.5-Coder-3B-Instruct/blob/main/LICENSE)                                                                                                                                                        | not catalogued (receipts only)                     | **Exclude** — not downloadable                            |
-| `smollm2-360m-cpu-int4`              | SmolLM2                | Apache-2.0 (HuggingFaceTB lineage — confirm pin)                                                                                                                                                                                                                         | `models-v1` (licence + NOTICE copies on models-v1) | **Allow**                                                 |
-| `smollm2-360m-dml-fp16-v2`           | SmolLM2                | same                                                                                                                                                                                                                                                                     | `models-v1` (licence + NOTICE copies on models-v1) | **Allow** (GPU text)                                      |
-| `smollm2-1.7b-cpu-int4`              | SmolLM2                | same                                                                                                                                                                                                                                                                     | `models-v1` (licence + NOTICE copies on models-v1) | **Allow** / size check                                    |
-| `gemma3-270m`                        | Gemma                  | Gemma Terms of Use (not Apache)                                                                                                                                                                                                                                          | HF only (no models-v1 mirror)                      | **Review** before shipping; may exclude v1                |
-| `gemma4-e2b`                         | Gemma                  | Gemma Terms                                                                                                                                                                                                                                                              | HF only                                            | **Review** / likely advanced-only or exclude              |
-| `llama32-3b`                         | Llama 3.2              | Meta Llama Community License                                                                                                                                                                                                                                             | HF only (do not mirror without review)             | **Review** / likely exclude v1                            |
-| `sd-turbo-fp16`                      | Stable Diffusion Turbo | Stability AI Community License (2024-07-05): redistribution needs a copy of the licence, a "Notice" file and "Powered by Stability AI"; commercial use needs registration and ends above US$1M annual revenue. Registered with Stability AI under the Community License. | `models-v1` (licence + NOTICE copies on models-v1) | **Highest risk** — text-only v1 if review hostile         |
+| Catalogue id                                | Family      | Licence                                                           | Hosting today                             | Reduced SKU draft                |
+| ------------------------------------------- | ----------- | ----------------------------------------------------------------- | ----------------------------------------- | -------------------------------- |
+| `ministral-3-3b-reasoning-2512-q4km`        | Ministral 3 | Apache-2.0 (unsloth GGUF; LICENSE + NOTICE come with the weights) | HF unsloth; sha256 pinned in `models.tsv` | **Allow** (default chat)         |
+| `ministral-3-3b-reasoning-2512-q4km.mmproj` | Ministral 3 | Apache-2.0 (projector)                                            | HF ggml-org (absolute `remote` URL)       | **Allow** (comes with the model) |
+| `ministral-3-3b-instruct-2512-q4km`         | Ministral 3 | Apache-2.0 (unsloth GGUF)                                         | HF unsloth                                | **Allow** (experimental)         |
 
 **Rules of thumb for the public catalogue**
 
-1. Prefer **Apache-2.0 + LFM-with-LICENSE-file** defaults.
-2. Do **not** re-host Gemma/Llama on `models-v1` without explicit licence OK.
-3. Ship **LFM 350M + SmolLM2 + Apache Qwen** as the safe core. `qwen25-coder-3b`
-   is not in the catalogue (Qwen Research License, non-commercial; receipts only).
-   Treat Gemma/Llama/SD as optional advanced or Dev-only until counsel/policy
-   pass.
-4. In-app download must remain **allowlisted** (manifest), fail-closed.
+1. Every downloadable entry needs a licence that permits redistribution, a pinned
+   sha256, and its licence/notice files fetched alongside the weights.
+2. Do **not** re-host a model without an explicit licence OK.
+3. In-app download must remain **allowlisted** (manifest), fail-closed.
 
 ---
 
@@ -208,7 +190,7 @@ allowlist draft** — not legal advice; re-verify before shipping.
 
 ### Public description
 
-- [x] Screenshots (5, 1920×1080, `docs/screenshots/store/`, 2026-07-30)
+- [x] Screenshots (1920×1080, `docs/screenshots/store/`)
 - [x] EN title / description / features (§9; no trailer yet)
 - [x] “Not affiliated with Microsoft” (description + first-run disclaimer)
 - [x] Hardware: this project runs on Xbox One S; Series S/X is upstream history
@@ -295,13 +277,13 @@ CSV: `bench/results/store-app-vs-game-2026-11-18.csv`. Not in
 
 ## 7. Risks (short)
 
-| Risk                                 | Mitigation                                       |
-| ------------------------------------ | ------------------------------------------------ |
-| Review rejects open image gen        | v1 text-only; SD stays Dev / later update        |
-| App mode too slow / OOM              | Require Game package metadata or no-go           |
-| LFM / Gemma / Llama licence friction | Curated catalogue; default LFM+Qwen+Smol         |
-| Dual identity confuses users         | Clear README: reduced vs Developer Mode packages |
-| Research pace vs public freeze       | Reduced SKU thin; `main` stays Developer Mode    |
+| Risk                           | Mitigation                                           |
+| ------------------------------ | ---------------------------------------------------- |
+| Image-related review questions | Text-only product; the images endpoint answers `501` |
+| App mode too slow / OOM        | Require Game package metadata or no-go               |
+| Model licence friction         | Curated catalogue; Ministral 3B is Apache-2.0        |
+| Dual identity confuses users   | Clear README: reduced vs Developer Mode packages     |
+| Research pace vs public freeze | Reduced SKU thin; `main` stays Developer Mode        |
 
 ---
 
@@ -404,7 +386,7 @@ not quote App-mode tok/s. Do not claim "first LLM on Xbox". Runs on Xbox console
 | Age rating             | Expect **not Everyone**. Open generative text + optional images. Text-only v1 is the fallback if image gen fails review. See §11.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Hardware               | This project runs on Xbox One S (Series S/X is upstream history). Additional: free storage for model downloads (hundreds of MB default; several GB for larger catalogue / image gen). Gamepad.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Search terms (≤7)      | local LLM; local AI; chatbot; generative AI; image generation; hobby; console AI                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| Screenshots            | **5 captured** 2026-10-12 on 1.6.0.1202 with the LAN API off, as in the reduced SKU (`docs/screenshots/store/`, 1920×1080) via `scripts/capture-store-screenshots.sh`. Trailer: **none** for v1 (optional).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Screenshots            | 1920×1080 in `docs/screenshots/store/`, captured with the LAN API off, as in the reduced SKU, via `scripts/capture-store-screenshots.sh`. Trailer: **none** for v1 (optional).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Support                | GitHub Issues: https://github.com/gianlucamazza/xllama/issues                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Privacy                | https://github.com/Sco-a/ministral-xbox/blob/main/docs/privacy.md                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Notes for a public cut | Reduced SKU (`XLLAMA_STORE_SKU`): no LAN, no USB, no headless flags; capability `internetClient` only. First-run disclaimer. Most models download from Hugging Face; a few converted builds from `models-v1`. Generative AI is local; the report path is Settings → GitHub Issues. Request **Game** resource envelope. No Xbox network / ID@Xbox (no multiplayer). No login. First launch needs network for the default model download. Package identity is the test publisher (`CN=xllama-dev`); current CI MSIX is test-signed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -432,11 +414,10 @@ not quote App-mode tok/s. Do not claim "first LLM on Xbox". Runs on Xbox console
 These are product facts for an honest age note. They do **not** replace a
 live questionnaire if one is ever required.
 
-**Expected outcome:** not Everyone. Open-ended generative text, and optional
-image generation, are not a children’s product (`privacy.md`). Typical digital
+**Expected outcome:** not Everyone. Open-ended generative text is not a
+children's product (`privacy.md`). Typical digital
 ratings land **Teen / PEGI 12–16** or higher once “users can generate
-unrestricted content” is declared. If image gen is rejected, cut SD-Turbo
-from v1 (D3 fallback) and treat the package as text-only.
+unrestricted content” is declared.
 
 ### Interactive elements
 
@@ -449,7 +430,7 @@ from v1 (D3 fallback) and treat the package as text-only.
 | Personal info collected         | No (beyond device-local) | No account; see privacy URL                                                         |
 | Unrestricted internet           | **Partial**              | `internetClient` for catalogue downloads only; no general web browser               |
 | User-generated content online   | **No**                   | Generated output stays on the device; other users cannot view it in an online state |
-| Live generative AI              | **Yes**                  | Local LLMs + optional image models respond to user prompts                          |
+| Live generative AI              | **Yes**                  | Local LLM responds to user prompts                                                  |
 
 ### Content (app assets vs generated)
 
@@ -460,10 +441,9 @@ substances, or gambling.
 strong language, or other disallowed _online_ UGC. Declare that honestly. Do
 not claim a content filter we do not ship.
 
-| Public v1 shape                              | Extra note                                                                                                      |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Text + optional images (current reduced SKU) | Highest image-gen / report-path risk. Keep the report path. Be ready to disable image gen if review rejects it. |
-| Text-only fallback                           | Same generative-text answers; image-related questions **No**. D3 already allows this.                           |
+| Public v1 shape | Extra note                                                    |
+| --------------- | ------------------------------------------------------------- |
+| Text only       | Same generative-text answers; image-related questions **No**. |
 
 We have neither an opt-in filter nor a sign-in gate, which is another reason
 any assigned rating must already cover unrestricted generation.

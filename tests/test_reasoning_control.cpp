@@ -251,8 +251,8 @@ TEST_CASE("reasoning control: plain chat renders the effective decision") {
 TEST_CASE("reasoning control: Mistral / Ministral square thinking") {
     const std::string id = "ministral-3-3b-reasoning-2512-q4km";
     // One system message: the custom text plus the official SYSTEM_PROMPT.txt.
-    CHECK(std::string(kDefaultSystemPrompt) == "Você é a Sarah, uma assistente de IA criada pelo "
-                                               "Alison. Responda em português brasileiro.");
+    CHECK(std::string(kDefaultSystemPrompt) ==
+          "You are Sarah, an AI assistant created by Alison. Answer in English.");
     // C++17: std::string::ends_with is C++20.
     const std::string mistral_system = kMistralReasoningSystem;
     const std::string mistral_tail = "[/THINK]Here, provide a self-contained response.";

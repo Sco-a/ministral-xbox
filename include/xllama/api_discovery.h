@@ -137,7 +137,7 @@ struct ModelInfo {
 std::string models_list_json(const std::vector<ModelInfo>& models, std::int64_t created);
 
 // GET /api/catalog lists a bundled catalogue entry unless it is a diffusion asset,
-// which the image dialog owns and /api/pull never fetches.
+// which /api/pull never fetches.
 bool catalog_lists_entry(const std::string& id, const std::string& kind);
 
 // One entry of the package's trusted catalogue. /v1/models stays "servable"
@@ -145,14 +145,14 @@ bool catalog_lists_entry(const std::string& id, const std::string& kind);
 struct CatalogEntryInfo {
     std::string id;
     std::string display;
-    std::string kind;             // "gguf" or "ort-genai"
+    std::string kind;             // "gguf"
     std::string role;             // catalogue role ("", "coding", "embedding")
     int n_ctx = 0;                // what a session of this entry opens with (catalogue_n_ctx)
     std::uint64_t size_bytes = 0; // sum of files[].approx_bytes; 0 when unknown
     bool installed = false;       // /v1/models lists it
     bool pullable = false;        // POST /api/pull passes its catalogue checks
     bool reasoning = false;       // model_is_thinking(id)
-    bool embedding = false;       // role_is_embedding(role)
+    bool embedding = false;       // catalogue role is embedding
     bool vision = false;          // has a vision projector (mmproj)
     // Chat models only, as in ModelInfo: the sampling a request that sets
     // none of the fields gets once the model is installed.
@@ -162,7 +162,7 @@ struct CatalogEntryInfo {
 
 // {"object":"list","data":[{"id":…,"display":…,"kind":…,"role":…,"n_ctx":…,
 //  "size_bytes":…,"installed":…,"pullable":…,"sampling":{…},
-//  "capabilities":{"reasoning":…,"embedding":…}}]}. "sampling" has the
+//  "capabilities":{"reasoning":…,"embedding":…,"vision":…}}]}. "sampling" has the
 // /v1/models shape and is absent for an embedding model. "capabilities" holds
 // only what is known without the file: no "tools", which reads the GGUF.
 std::string catalog_json(const std::vector<CatalogEntryInfo>& entries);

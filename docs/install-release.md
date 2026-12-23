@@ -4,8 +4,7 @@ Install a CI MSVC package on an Xbox in Developer Mode. This fork
 targets the Xbox One S.
 This fork does not publish app packages to GitHub Releases. Download the
 `xllama-appx` artifact from the latest successful `build-uwp` workflow run
-on `main` (Actions tab). Research tags (`research-v*`) carry the paper
-package, not an app MSIX.
+on `main` (Actions tab).
 
 Two install paths: Device Portal in a browser (no repo checkout, no
 credentials file), or the command-line `deploy.sh` path below.
@@ -254,7 +253,7 @@ Known issues:
 
 - **No MSIX on the release you opened.** This repository publishes no app
   packages to GitHub Releases: use the `build-uwp` workflow artifacts
-  (see [Install](#install)).
+  (see [Install](#install-a-release-build-on-xbox-one-s)).
 - **Browser warns about the Device Portal certificate.** Expected. The
   console presents a self-signed TLS certificate; accept it on first visit
   ([device-portal.md](./device-portal.md)).
@@ -283,12 +282,13 @@ Known issues:
   (`uwp-constraints.md §5`).
   - With the **App** designation the speed is normal only for the first few
     seconds after launch. On a Series X the system then caps the app's CPU,
-    and text generation drops to about 40 % of the Game speed. With
-    `lfm25-350m` the drop starts about ten seconds after launch (about
-    61 tok/s) and settles at about 38 tok/s after 20 seconds, against about
-    100 tok/s with Game
-    ([#457](https://github.com/gianlucamazza/xllama/issues/457)). A quick
-    test right after launch therefore does not show the problem.
+    and text generation drops to about 40 % of the Game speed. This example is
+    an upstream measurement with `lfm25-350m`: the drop starts about ten
+    seconds after launch (about 61 tok/s) and settles at about 38 tok/s after
+    20 seconds, against about 100 tok/s with Game
+    ([#457](https://github.com/gianlucamazza/xllama/issues/457)). No Ministral
+    measurement is committed yet. A quick test right after launch therefore
+    does not show the problem.
   - A lower thread count does not help in that state; it is slower at every
     step down from six (#457).
   - From package 1.7.0.1587, the `[resources]` line in `xllama.log` shows

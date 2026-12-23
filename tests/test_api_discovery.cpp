@@ -13,7 +13,7 @@ using nlohmann::json;
 TEST_CASE("health_json keeps the original fields first and adds version, api, capabilities") {
     xllama::ApiCapabilities caps;
     caps.tools = true;
-    caps.images = false;
+    caps.tools_stream = true;
     caps.vision = true;
     const std::string body = xllama::health_json("1.8.1.1805", caps, "d812350");
     CHECK(body.rfind("{\"status\":\"ok\",\"service\":\"xllama\",", 0) == 0);
@@ -21,7 +21,7 @@ TEST_CASE("health_json keeps the original fields first and adds version, api, ca
     CHECK(j["version"] == "1.8.1.1805");
     CHECK(j["api"] == xllama::kApiContractVersion);
     CHECK(j["capabilities"]["tools"] == true);
-    CHECK(j["capabilities"]["images"] == false);
+    CHECK(j["capabilities"]["tools_stream"] == true);
     CHECK(j["capabilities"]["vision"] == true);
     CHECK(j["capabilities"]["reasoning_content"] == false);
     CHECK(j["capabilities"]["reasoning_tokens"] == false);
@@ -32,7 +32,7 @@ TEST_CASE("health_json keeps the original fields first and adds version, api, ca
     CHECK(j["capabilities"]["chat_context"] == false);
     CHECK(j["capabilities"]["reasoning_control"] == false);
     CHECK(j["capabilities"]["catalog"] == false);
-    CHECK(j["capabilities"].size() == 16);
+    CHECK(j["capabilities"].size() == 13);
     // The accepted sampling fields, from the same table the request is checked against.
     CHECK(j["sampling"] ==
           json::array({"temperature", "top_p", "top_k", "repetition_penalty", "seed"}));
@@ -60,15 +60,10 @@ TEST_CASE("build_api_capabilities follows the compiled backends") {
     const xllama::ApiCapabilities caps = xllama::build_api_capabilities();
 #ifdef XLLAMA_USE_LLAMA
     CHECK(caps.tools);
-    CHECK(caps.embeddings);
-#endif
-#ifndef XLLAMA_USE_ORT
-    CHECK_FALSE(caps.images);
 #endif
 #ifndef XLLAMA_USE_MTMD
     CHECK_FALSE(caps.vision);
 #endif
-    CHECK(caps.pull);
     CHECK(caps.reasoning_content);
     CHECK(caps.reasoning_tokens);
     CHECK(caps.cached_tokens);
@@ -153,8 +148,6 @@ TEST_CASE("models_list_json is an OpenAI list with xllama's per-model fields") {
     chat.n_ctx = 4096;
     chat.active = true;
     chat.tools = true;
-    chat.vision = true;
-    chat.ollama_chat = true;
     xllama::SamplingOverrides card;
     card.temperature = 0.1f;
     card.top_k = 50;
@@ -178,8 +171,6 @@ TEST_CASE("models_list_json is an OpenAI list with xllama's per-model fields") {
     CHECK(a["capabilities"]["tools"] == true);
     CHECK(a["capabilities"]["reasoning"] == false);
     CHECK(a["capabilities"]["reasoning_control"] == false);
-    CHECK(a["capabilities"]["vision"] == true);
-    CHECK(a["capabilities"]["ollama_chat"] == true);
     // The values a request that sets none of them gets, written as short decimals.
     const json& s = a["sampling"];
     CHECK(a.dump().find("\"temperature\":0.1,") != std::string::npos);
@@ -199,8 +190,6 @@ TEST_CASE("models_list_json is an OpenAI list with xllama's per-model fields") {
     CHECK_FALSE(b.contains("n_ctx"));
     CHECK_FALSE(b.contains("sampling"));
     CHECK(b["capabilities"]["tools"] == false);
-    CHECK(b["capabilities"]["vision"] == false);
-    CHECK(b["capabilities"]["ollama_chat"] == false);
 }
 
 // #648: each chat model says whether a request may switch its reasoning; the
@@ -224,5 +213,5 @@ TEST_CASE("models_list_json reports capabilities.reasoning_control from the poli
     CHECK(caps(1)["reasoning_control"] == false);
     CHECK(caps(2)["reasoning"] == false);
     CHECK(caps(2)["reasoning_control"] == false);
-    CHECK(caps(0).size() == 6);
+    CHECK(caps(0).size() == 3);
 }

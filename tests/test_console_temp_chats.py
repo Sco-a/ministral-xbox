@@ -85,7 +85,7 @@ stop_app() {
 _chat_request() { python3 "$MOCK" "$@"; }
 '''
             if with_exit:
-                setup += '\nVAE_RESTORE_PENDING=0\n' + function('console_exit')
+                setup += '\n' + function('console_exit')
                 setup += '\ntrap \'console_exit "$?"\' EXIT\ntrap \'exit 143\' TERM\n'
             result = subprocess.run(['bash', '-c', setup + '\n' + action], env=env,
                                     capture_output=True, text=True, timeout=25)
@@ -111,7 +111,6 @@ _chat_request() { python3 "$MOCK" "$@"; }
     def test_early_gate_failure_still_cleans_and_preserves_failure(self):
         action = r'''
 SHOTS_DIR="$TMPDIR_LOCAL/shots"
-GATES_NO_MIDRUN_SHOTS=""
 ring_reset() { :; }
 save_fail_shots() { :; }
 failed_gate() { return 7; }
@@ -251,37 +250,6 @@ exit 0
         self.assertFalse(exists)
         self.assertNotIn(CID + '.json', files)
 
-    def test_common_exit_keeps_vae_restore_and_cleanup(self):
-        action = r'''
-VAE_RESTORE_PENDING=1
-VAE_CACHE="$TMPDIR_LOCAL/vae-cache"
-upload_file() { printf '%s\n' "$*" >"$REMOTE/vae-restored"; }
-exit 0
-'''
-        result, files, pending, _, _ = self.run_cleanup(action=action, with_exit=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(pending, '')
-        self.assertIn(b'full_vae.onnx', files['vae-restored'])
-        self.assertNotIn(CID + '.json', files)
-
-    def test_failed_vae_restore_retry_hint_mentions_provision(self):
-        action = r'''
-VAE_RESTORE_PENDING=1
-VAE_CACHE="$TMPDIR_LOCAL/vae-cache"
-mkdir -p "$VAE_CACHE"
-printf 'full' >"$VAE_CACHE/full_vae.onnx"
-upload_file() { return 1; }
-exit 0
-'''
-        result, files, pending, _, exists = self.run_cleanup(action=action, with_exit=True)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(pending, '')
-        self.assertTrue(exists)
-        self.assertIn('provision-models.sh sd-turbo-fp16', result.stderr)
-        self.assertIn('re-upload', result.stderr)
-        self.assertIn('full_vae.onnx', result.stderr)
-        self.assertNotIn(CID + '.json', files)
-
     def test_successful_cleanup_retry_removes_original_recovery_dir(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -305,7 +273,6 @@ exit 0
             setup = r'''
 set -euo pipefail
 source "$SCRIPT_DIR/console-temp-chats.sh"
-VAE_RESTORE_PENDING=0
 stop_app() { :; }
 _chat_request() { python3 "$MOCK" "$@"; }
 ''' + function('console_exit') + r'''
@@ -341,7 +308,6 @@ cleanup_temp_chats
             setup = r'''
 set -euo pipefail
 source "$SCRIPT_DIR/console-temp-chats.sh"
-VAE_RESTORE_PENDING=0
 stop_app() { :; }
 _chat_request() { python3 "$MOCK" "$@"; }
 ''' + function('console_exit') + r'''

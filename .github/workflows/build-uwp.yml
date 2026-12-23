@@ -14,7 +14,7 @@ on:
         type: boolean
         default: false
       variant:
-        description: "Build only one variant for a fast iteration (llamacpp skips ORT/GenAI)"
+        description: "Build only one variant for a fast iteration"
         type: choice
         options: [both, llamacpp, unified]
         default: both
@@ -32,8 +32,8 @@ jobs:
   build:
     # Pin to windows-2022: has VS2022 (v143) + UWP workload pre-installed.
     # windows-latest is transitioning to windows-2025-vs2026 which lacks UWP.
-    # workflow_dispatch -f variant=llamacpp skips the slower unified job; the
-    # llama.cpp/Pithos/vision paths are the same app minus ORT/GenAI.
+    # workflow_dispatch -f variant=llamacpp skips the slower unified job; both
+    # variants run the same llama.cpp-only app.
     runs-on: windows-2022
     timeout-minutes: 60
     strategy:
@@ -57,9 +57,10 @@ jobs:
           build_revision: ${{ github.run_number }}
 
   # Store SKU: separate job so the gate can use inputs.* (matrix.* is illegal
-  # in job-level if). Only on workflow_dispatch with store_sku=true.
+  # in job-level if). Only on workflow_dispatch with store_sku=true, on main in
+  # the canonical repo: it reads the catalogue signing key.
   store:
-    if: github.event_name == 'workflow_dispatch' && inputs.store_sku == true && inputs.variant != 'llamacpp'
+    if: github.event_name == 'workflow_dispatch' && inputs.store_sku == true && inputs.variant != 'llamacpp' && github.ref == 'refs/heads/main' && github.event.repository.fork == false
     runs-on: windows-2022
     timeout-minutes: 45
     steps:
@@ -83,8 +84,8 @@ jobs:
           key_file="${RUNNER_TEMP}/xllama-catalogue-private-key.pem"
           signed_file="${RUNNER_TEMP}/xllama-model-manifest.signed.json"
           trap 'rm -f "${key_file}" "${signed_file}"' EXIT
-          printf '%s\n' "${XLLAMA_CATALOGUE_PRIVATE_KEY}" > "${key_file}"
           python -m pip install --disable-pip-version-check --no-warn-script-location cryptography==43.0.3
+          printf '%s\n' "${XLLAMA_CATALOGUE_PRIVATE_KEY}" > "${key_file}"
           python scripts/sign-model-manifest.py sign \
             uwp/models/manifest.json "${signed_file}" \
             --private-key "${key_file}" \
@@ -101,7 +102,7 @@ jobs:
 
   attest-unified:
     needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Sco-a/xllama'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.repository.fork == false
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

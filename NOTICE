@@ -2,14 +2,14 @@
 
 This file is an attribution list for the packages xllama distributes.
 It is **not** legal advice. Verify licence texts against the versions
-actually shipped in each release (`uwp/packages.config`, `vendor/*/SHA256SUMS`,
-submodule pin). Redistributed runtime licence texts also ship in the MSIX
-under `licenses/`.
+actually shipped in each release (`uwp/packages.config`, the `llama.cpp`
+submodule pin, the model catalogue). Redistributed runtime licence texts also
+ship in the MSIX under `licenses/`.
 
 ## xllama
 
-Copyright (c) Gianluca Mazza and contributors.
-Licensed under the MIT License — see `LICENSE`.
+Copyright (c) 2024 Gianluca Mazza.
+Fork maintained by Sco. Licensed under the MIT License — see `LICENSE`.
 
 ## Pithos.X (MIT — selected contract and visual design, adapted)
 
@@ -37,11 +37,9 @@ conversation cache maps onto `KvStore` + `prefix_snapshot`; `--api-key` becomes
 prefill idea informed the fused shortconv in the ggml/D3D12 path (C8), whose
 state layout stays ggml's `[canal][k]`.
 
-**Ported from Pithos under this MIT notice (P1/P2):** the D3D12 forward path
-and Q4_K/Q6_K kernels now live in `src/bridge/pithos/` as a parity backend,
-opt-in behind `LocalState\pithos-backend.flag`; the ggml `supports_op` path
-remains the default fallback. This supersedes the earlier note that said the
-Pithos D3D12 path and kernels were not copied.
+**Ported from Pithos under this MIT notice (P1/P2):** the Pithos-assisted
+D3D12 forward port and Q4_K/Q6_K kernels live in `src/bridge/pithos/` as
+opt-in parity work; the ggml `supports_op` path is the shipping default.
 
 **Not copied:** Pithos's Winsock listener and blocking mutex, its permissive
 CORS, its audio/voice paths, its `pithos_main` process entry, and
@@ -52,10 +50,8 @@ null`): zero lines were taken from it, it is only a negative performance
 reference. LLAMA-DX / ggml-vulkan are MIT algorithm references, not copied
 binaries.
 
-**Pithos model weights are NOT MIT.** The Pithos README licenses the engine
-under MIT and the weights under the LFM Open License v1.0; xllama does not
-ship Pithos weights, and its catalogue weights keep their own per-model
-licences listed under "Models (not in the MSIX)" below.
+**Pithos model weights are NOT covered by this MIT notice.** xllama ships no
+Pithos weights.
 
 MIT License
 
@@ -85,22 +81,14 @@ Licence text: LICENSES/llama.cpp-LICENSE (submodule pin).
 Source: https://github.com/ggml-org/llama.cpp
 (shipped as a git submodule; static link into the UWP binary).
 
-## Models (not in the MSIX)
+## Ministral 3 3B (model weights, not in the MSIX)
 
-Default and catalogue models are downloaded at runtime from the project
-`models-v1` release and/or Hugging Face. Each catalogue entry’s licence
-(e.g. LFM Open License; Apache-2.0 for Qwen2.5-Coder-0.5B, Qwen2.5-Coder-1.5B,
-Qwen3.5-0.8B, and Qwen3-1.7B) applies to the weights;
-see `uwp/models/manifest.json` and any `LICENSE` file next to the asset.
-Qwen2.5-Coder-3B-Instruct: Qwen Research License (non-commercial). Benchmarked only; not distributed or offered in the model list.
-
-SD-Turbo: This Stability AI Model is licensed under the Stability AI Community License, Copyright © Stability AI Ltd. All Rights Reserved. Powered by Stability AI. Source: https://huggingface.co/stabilityai/sd-turbo. Modified by xllama: converted to ONNX (fp16) for on-device inference. No fine-tuning or retraining was performed.
-
-SmolLM2: Apache-2.0. Author: HuggingFaceTB. Source: https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct. Modified by xllama: converted to ONNX int4 (`smollm2-360m-cpu-int4`) and ONNX fp16 with RMSNorm nodes decomposed into primitive ops for DirectML (`smollm2-360m-dml-fp16-v2`); upstream revision not recorded.
-
-SmolLM2-1.7B: Apache-2.0. Author: HuggingFaceTB. Source: https://huggingface.co/HuggingFaceTB/SmolLM2-1.7B-Instruct. Modified by xllama: converted to ONNX int4 (`smollm2-1.7b-cpu-int4`); upstream revision not recorded. The model-card licence check used Hugging Face revision 31b70e2e869a7173562077fd711b654946d38674; that is the licence check, not the conversion input.
-
-Qwen3.5-0.8B: Apache-2.0. Author: Qwen (Alibaba Cloud). Source: https://huggingface.co/Qwen/Qwen3.5-0.8B. GGUF quantisation: https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF. Redistributed unchanged by xllama; quantized by unsloth.
+Ministral 3B (Reasoning 2512 and Instruct 2512) by Mistral AI is licensed
+under Apache-2.0. The GGUF weights are downloaded at runtime from Hugging Face
+(`unsloth/Ministral-3-3B-Reasoning-2512-GGUF` and
+`unsloth/Ministral-3-3B-Instruct-2512-GGUF`) and are **not** redistributed in
+the MSIX. The model licence applies to the weights; see the model card next to
+the downloaded asset.
 
 ## Other
 

@@ -9,7 +9,7 @@
 // dot4 multiplies against host-quantized q8 activations with SM 6.4
 // dot4add_i8packed).
 //
-// Soft density gate (predeclared, SSOT docs/phase15-re-opt.md):
+// Soft density gate (predeclared):
 //   G1 correctness: max_abs_err vs CPU ref below threshold + checksum match
 //   G2 density:     packed_gbs >= kGpugemvSoftPackedGbs (40 GB/s) when G1 holds
 //   K1 kill:        G1 on all 3 recorded runs and median packed_gbs < 8

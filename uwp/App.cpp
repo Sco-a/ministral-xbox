@@ -10,7 +10,6 @@
 #include "MainPage.h"
 #include "inference-bridge.h"
 #include "xllama/compute_admission.h"
-#include "xllama/diffusion/residency.h"
 #include "xllama/platform.h"
 #include "xllama/startup_progress.h"
 #include "xllama/capture_probe.h"
@@ -28,8 +27,7 @@
     #include <utility>
 
     #ifndef XLLAMA_STORE_SKU
-// Defined in the headless section below; also used by the in-process
-// diffusion experiment in App::OnLaunched.
+// Defined in the headless section below; also used by App::OnLaunched.
 static std::wstring flag_path_if_present(const wchar_t* name);
 static void run_gpustep_headless() {
     ::xllama::bridge::run_gpustep(/*inproc=*/false);
@@ -339,7 +337,7 @@ void App::OnLaunched(LaunchActivatedEventArgs const&) {
             ::xllama::start_native_capture(m_controller->Root());
         }
 
-        // D1d (docs/gguf-gpu-decode.md): the same probe with the compositor's
+        // D1d: the same probe with the compositor's
         // D3D12 device alive — chat and the LAN API live in this process.
         std::wstring gpustep_inproc = flag_path_if_present(L"gpustep-inproc.flag");
         if (!gpustep_inproc.empty()) {
@@ -361,7 +359,7 @@ void App::OnLaunched(LaunchActivatedEventArgs const&) {
         // LAN HTTP endpoint (OpenAI-compat), opt-in and default OFF: started
         // only when LocalState\api.flag exists. The flag is NOT consumed — the
         // server is persistent and coexists with the live XAML chat UI, unlike
-        // the headless bench/diffuse flags. Runs on a detached MTA thread; the
+        // the headless bench flags. Runs on a detached MTA thread; the
         // Settings UI may later stop or rebind the listener. See api-server.cpp.
         const bool start_persisted_api = !flag_path_if_present(L"api.flag").empty();
         if (start_persisted_api) {
@@ -421,15 +419,13 @@ void App::OnLaunched(LaunchActivatedEventArgs const&) {
 
     #ifndef XLLAMA_STORE_SKU
 // ---------------------------------------------------------------------------
-// Headless bench mode — no XAML, no compositor D3D12 device
+// Headless bench mode — no XAML, no compositor
 //
-// The XAML compositor (D3D11on12 on Xbox) creates a process-wide D3D12 device
-// at Window.Activate(), before any OgaCreateModel. ORT GenAI's DML EP then
-// creates its own device through the Agility SDK device factory
-// (dml_helpers.cpp: CreateDeviceFactory(614) + factory->CreateDevice), which
-// collides with the compositor's in-box-runtime device and throws 887A0036
-// DXGI_ERROR_ALREADY_EXISTS. Running the bench without XAML leaves the process
-// D3D12-clean so the DML EP can initialise.
+// The operator probe flags run the llama.cpp benches/probes without the XAML
+// UI: the IFrameworkView below activates the CoreWindow (satisfying the PLM
+// activation watchdog and dismissing the splash) without a swapchain, then
+// runs the entry point on an MTA thread and exits the process. Keeping the
+// compositor out of the process leaves the D3D12 device to the GPU probes.
 //
 // Entire headless path is Dev Mode / research only (not compiled into Store SKU).
 // ---------------------------------------------------------------------------
@@ -452,9 +448,9 @@ static std::wstring flag_path_if_present(const wchar_t* name) {
 // Minimal IFrameworkView: activates the CoreWindow (satisfies the PLM
 // activation watchdog, dismisses the splash) without a swapchain/compositor,
 // so no D3D12 device exists in-process. Same pattern as the UWP DX12 template.
-// Runs `m_entry` (bench main_loop, run_diffuse, run_membw, run_logits) on an
+// Runs `m_entry` (bench main_loop, run_membw, run_logits) on an
 // MTA thread, then
-// exits the process — a D3D12-clean host for any DirectML workload.
+// exits the process — a D3D12-clean host for the GPU probes.
 struct HeadlessView
     : winrt::implements<HeadlessView, winrt::Windows::ApplicationModel::Core::IFrameworkViewSource,
                         winrt::Windows::ApplicationModel::Core::IFrameworkView> {

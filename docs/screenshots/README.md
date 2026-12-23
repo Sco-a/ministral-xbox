@@ -1,21 +1,14 @@
-# Demo capture provenance
+# Store screenshot provenance
 
-> Historical (upstream xllama): Series S recordings of the upstream app.
-> The fork's README no longer embeds a demo and `demo-manifest.json` was
-> retired with it; the media files remain here as provenance evidence.
+[`store/`](store/) keeps the 1920×1080 screenshots used in the Microsoft Store listing of
+Pithos.Xllama:
 
-The upstream README embedded a GitHub-hosted cut of the Series S demo:
+- `01-chat-answer.png`
+- `02-chat-multiturn.png`
+- `05-settings.png`
+- `06-history.png`
 
-https://github.com/user-attachments/assets/9494a6a2-f14e-4229-afa4-ff5faf51ba67
-
-Series S, Developer Mode; not a speed claim.
-
-A 4.7-second cut (three segments) of a 46-second capture made on a Series S in
-Developer Mode from Device Portal screenshots. The video doesn't support any
-speed claim. The full capture is
-[`xllama-demo-v1.5.6.mp4`](xllama-demo-v1.5.6.mp4), the cut points are in
-`demo-manifest.json` (retired with the README demo section), and the demo is driven by
-[`demo/demo-script.json`](../../demo/demo-script.json) via
-`scripts/capture-demo-video.sh`. A longer
-[product showcase](xllama-demo-v1.5.6-showcase.mp4) is driven by
-[`demo/demo-showcase-script.json`](../../demo/demo-showcase-script.json).
+They were captured from the running app in Developer Mode with
+`scripts/capture-store-screenshots.sh`. The file numbers follow the capture sequence; a missing
+number means that screenshot was retired (for example the image viewer, removed with the
+image-generation lane).

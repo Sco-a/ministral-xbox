@@ -78,7 +78,7 @@ The build script:
    there is no ORT build anymore).
 3. Signs the package with the test certificate.
 
-No model is packaged: distribution artifacts are prepared separately and must be self-contained (`scripts/merge_onnx_external_data.py`, `docs/uwp-constraints.md §8`).
+No model is packaged: the MSIX ships none, and the catalogue downloads them at runtime (`docs/uwp-constraints.md §8`).
 
 The package output is under:
 

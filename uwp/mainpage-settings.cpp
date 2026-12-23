@@ -85,8 +85,7 @@ winrt::fire_and_forget MainPageController::ShowSettings() {
     // selection is always representable.
     auto manifest = ::xllama::LoadModelManifest();
     std::vector<std::wstring> model_keys;
-    std::vector<bool> model_is_gguf;             // parallel to model_keys; gates the KV/routing UI
-    std::vector<std::wstring> model_lora_status; // read-only adapter status per entry
+    std::vector<bool> model_is_gguf; // parallel to model_keys; gates the KV/routing UI
     int model_sel = 0;
     for (auto const& e : manifest) {
         modelBox.Items().Append(winrt::box_value(winrt::hstring(e.display)));
@@ -94,21 +93,14 @@ winrt::fire_and_forget MainPageController::ShowSettings() {
             model_sel = (int)model_keys.size();
         model_keys.push_back(e.name);
         model_is_gguf.push_back(e.kind == L"gguf");
-        model_lora_status.push_back(L"Runtime LoRA: none");
     }
     if (!m_model_filename.empty() && !::xllama::FindManifestEntry(manifest, m_model_filename)) {
         modelBox.Items().Append(winrt::box_value(winrt::hstring(m_model_filename + L" (custom)")));
         model_sel = (int)model_keys.size();
         model_keys.push_back(m_model_filename);
         model_is_gguf.push_back(false);
-        model_lora_status.push_back(L"Runtime LoRA: unknown (custom model)");
     }
     modelBox.SelectedIndex(model_sel);
-
-    winrt::Windows::UI::Xaml::Controls::TextBlock loraStatus;
-    loraStatus.TextWrapping(TextWrapping::Wrap);
-    loraStatus.Opacity(0.7);
-    loraStatus.Text(L"Runtime LoRA: not supported");
 
     // --- System prompt TextBox ---
     winrt::Windows::UI::Xaml::Controls::TextBox sysPromptBox;
@@ -283,18 +275,12 @@ winrt::fire_and_forget MainPageController::ShowSettings() {
     }
     #endif // !XLLAMA_STORE_SKU
 
-    // GGUF models run stateless on CPU-only llama.cpp: KV-reuse and EP routing do
-    // not apply, so grey them out whenever a GGUF entry is selected (and restore
-    // them for ORT entries). Wired live on the model ComboBox.
-    auto sync_backend_toggles = [kvToggle, routingBox, loraStatus, model_is_gguf,
-                                 model_lora_status](int idx) {
+    // This catalogue only has GGUF entries: KV reuse applies (persistent
+    // llama_context). There is no ORT/DML execution provider to route to.
+    auto sync_backend_toggles = [kvToggle, model_is_gguf](int idx) {
         bool gguf = idx >= 0 && idx < (int)model_is_gguf.size() && model_is_gguf[idx];
-        // KV reuse works on GGUF now (persistent llama_context); only EP routing
-        // stays ORT-only (the llama.cpp UWP build is CPU-only).
+        (void)gguf;
         kvToggle.IsEnabled(true);
-        routingBox.IsEnabled(!gguf);
-        if (idx >= 0 && idx < static_cast<int>(model_lora_status.size()))
-            loraStatus.Text(model_lora_status[static_cast<size_t>(idx)]);
     };
     sync_backend_toggles(model_sel);
     modelBox.SelectionChanged(
@@ -315,7 +301,6 @@ winrt::fire_and_forget MainPageController::ShowSettings() {
     panel.Orientation(Orientation::Vertical);
     panel.Spacing(12);
     panel.Children().Append(modelBox);
-    panel.Children().Append(loraStatus);
     panel.Children().Append(sysPromptBox);
     panel.Children().Append(tempSlider);
     panel.Children().Append(topPSlider);
@@ -389,13 +374,6 @@ winrt::fire_and_forget MainPageController::ShowSettings() {
         }
     }
     #endif
-    int ri = routingBox.SelectedIndex();
-    self->m_routing = (ri >= ::xllama::settings_limits::kRoutingMin &&
-                       ri <= ::xllama::settings_limits::kRoutingMax)
-                          ? ri
-                          : 0;
-    // Routing is per-conversation: a change applies from the next new/loaded chat
-    // (m_active_model stays fixed for the conversation in progress).
     self->SaveSettings();
     #ifndef XLLAMA_STORE_SKU
     self->ApplyApiSettings(apiToggle.IsOn(), selected_api_port);

@@ -195,7 +195,7 @@ class Console:
 def settings():
     return {
         "system_prompt": "You are a helpful assistant.",
-        "model": "lfm25-350m",
+        "model": "ministral-3-3b-reasoning-2512-q4km",
         "kv_reuse": True,
         "routing": 0,
         "sampling": {

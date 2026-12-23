@@ -198,7 +198,7 @@ static_assert(kGgufNThreadsMax == GGML_MAX_N_THREADS,
 // context (ensure_ctx) and the memory dry run (estimate_session_memory) both
 // build them here, so the admission measures the context that will be made.
 llama_context_params make_context_params(int n_ctx, int n_threads, int n_batch, int n_ubatch,
-                                         int gpu_layers, bool kv_q8, bool for_embedding) {
+                                         int gpu_layers, bool kv_q8) {
     llama_context_params cparams = llama_context_default_params();
     cparams.n_ctx = static_cast<uint32_t>(n_ctx);
     cparams.n_threads = n_threads;
@@ -220,14 +220,7 @@ llama_context_params make_context_params(int n_ctx, int n_threads, int n_batch, 
     // no submit ever carries 128+ tokens with FA or 64+ without it.
     cparams.n_batch = static_cast<uint32_t>(cb.chunk);
     cparams.n_ubatch = static_cast<uint32_t>(cb.n_ubatch);
-    apply_gguf_gpu_context(gpu_layers, cparams, gguf_gpu_outputs_max(for_embedding));
-    if (for_embedding) {
-        // Non-causal embedding graphs cannot split a sequence into physical
-        // micro-batches (llama.cpp asserts instead of failing).
-        cparams.n_batch = std::min(cparams.n_batch, cparams.n_ctx);
-        cparams.n_ubatch = cparams.n_batch;
-        cparams.embeddings = true;
-    }
+    apply_gguf_gpu_context(gpu_layers, cparams, gguf_gpu_outputs_max(/*embeddings=*/false));
     if (kv_q8) {
         // #171: quantized V requires flash attention (the pin throws at context
         // creation with FA disabled, and AUTO may resolve to disabled) — force
@@ -296,8 +289,6 @@ class LlamaSession final : public Session {
 
   public:
     LlamaModelPtr m_model;
-    LlamaAdapterLoraPtr m_adapter; // optional runtime LoRA (freed before model)
-    float m_lora_scale = 1.0f;
     int m_n_ctx;
     int m_n_threads;
     int m_n_batch;  // 0 = llama.cpp default
@@ -367,15 +358,13 @@ class LlamaSession final : public Session {
     ContextShiftMode m_shift_mode = ContextShiftMode::None;
     bool m_can_shift = false;
 
-    explicit LlamaSession(LlamaModelPtr model, LlamaAdapterLoraPtr adapter, float lora_scale,
-                          int n_ctx, int n_threads, int n_batch, int n_ubatch, bool kv_q8,
-                          bool prefix_snapshots, int gpu_layers, std::string model_path,
+    explicit LlamaSession(LlamaModelPtr model, int n_ctx, int n_threads, int n_batch, int n_ubatch,
+                          bool kv_q8, bool prefix_snapshots, int gpu_layers, std::string model_path,
                           const llama_model_params& mparams,
                           const SessionMemory* admitted = nullptr)
-        : m_model(std::move(model)), m_adapter(std::move(adapter)), m_lora_scale(lora_scale),
-          m_n_ctx(n_ctx), m_n_threads(n_threads), m_n_batch(n_batch), m_n_ubatch(n_ubatch),
-          m_kv_q8(kv_q8), m_prefix_snapshots(prefix_snapshots), m_gpu_layers(gpu_layers),
-          m_model_path(std::move(model_path)), m_mparams(mparams) {
+        : m_model(std::move(model)), m_n_ctx(n_ctx), m_n_threads(n_threads), m_n_batch(n_batch),
+          m_n_ubatch(n_ubatch), m_kv_q8(kv_q8), m_prefix_snapshots(prefix_snapshots),
+          m_gpu_layers(gpu_layers), m_model_path(std::move(model_path)), m_mparams(mparams) {
         if (admitted) {
             m_admitted_context_mb = admitted->host_context_mb;
             m_admitted_device_mb = admitted->device_mb;
@@ -390,8 +379,8 @@ class LlamaSession final : public Session {
         return m_ctx ? static_cast<int>(llama_n_ubatch(m_ctx.get())) : 0;
     }
 
-    // Embedding and default-KV fallback can allocate a different context than
-    // the one admitted on load. Current process and GPU usage include weights.
+    // The default-KV fallback can allocate a different context than the one
+    // admitted on load. Current process and GPU usage include weights.
     bool admit_new_context(const llama_context_params& cparams, std::string* err) const {
         const auto need =
             estimate_session_memory(m_model_path, m_mparams, cparams, /*weights_resident=*/true);
@@ -420,21 +409,18 @@ class LlamaSession final : public Session {
     // Lazy context creation, shared by generate() and the state-file entry
     // points (#170b needs a context before the first turn). Returns false and
     // sets *err on failure; m_ctx stays null.
-    bool ensure_ctx(std::string* err, bool for_embedding = false) {
+    bool ensure_ctx(std::string* err) {
         if (m_ctx)
             return true;
         {
-            llama_context_params cparams = make_context_params(
-                m_n_ctx, m_n_threads, m_n_batch, m_n_ubatch, m_gpu_layers, m_kv_q8, for_embedding);
-            if (for_embedding && !admit_new_context(cparams, err))
-                return false;
+            llama_context_params cparams = make_context_params(m_n_ctx, m_n_threads, m_n_batch,
+                                                               m_n_ubatch, m_gpu_layers, m_kv_q8);
             m_ctx.reset(llama_init_from_model(m_model.get(), cparams));
             if (!m_ctx && m_kv_q8) {
                 log_output("[xllama] session: q8_0 KV context failed — falling back "
                            "to default cache types (#171)\n");
-                cparams =
-                    make_context_params(m_n_ctx, m_n_threads, m_n_batch, m_n_ubatch, m_gpu_layers,
-                                        /*kv_q8=*/false, for_embedding);
+                cparams = make_context_params(m_n_ctx, m_n_threads, m_n_batch, m_n_ubatch,
+                                              m_gpu_layers, /*kv_q8=*/false);
                 if (!admit_new_context(cparams, err))
                     return false;
                 m_ctx.reset(llama_init_from_model(m_model.get(), cparams));
@@ -482,20 +468,6 @@ class LlamaSession final : public Session {
                          llama_memory_can_shift(llama_get_memory(m_ctx.get())) ? 1 : 0,
                          (int)llama_model_n_swa(m_model.get()), m_needs_prefix_snapshot ? 1 : 0);
                 log_output(cb);
-            }
-            // Apply runtime LoRA after context exists (llama_set_adapters_lora is
-            // context-scoped). Must re-apply if context is ever recreated.
-            if (m_adapter) {
-                llama_adapter_lora* arr[1] = {m_adapter.get()};
-                float scales[1] = {m_lora_scale};
-                if (llama_set_adapters_lora(m_ctx.get(), arr, 1, scales) != 0) {
-                    if (err)
-                        *err = "llama_set_adapters_lora failed";
-                    log_output("[xllama] session: set_adapters_lora failed\n");
-                    m_ctx.reset();
-                    return false;
-                }
-                log_output("[xllama] session: runtime LoRA adapter applied\n");
             }
         }
         return true;
@@ -1002,7 +974,6 @@ class LlamaSession final : public Session {
         dlp.on_token = gp.on_token;
         dlp.on_accepted = [this](llama_token t) { m_kv_tokens.push_back(t); };
         dlp.decode_start = t_decode0;
-        dlp.token_history = &m_kv_tokens;
         dlp.watchdog = &wd;
         wd.enter_decode(n_predict_eff);
         const DecodeLoopResult dlr = decode_loop(dlp, res.output_text);
@@ -1026,10 +997,8 @@ class LlamaSession final : public Session {
 
         char log_buf[320];
         snprintf(log_buf, sizeof(log_buf),
-                 "[xllama] session generate: n=%d prefill=%.1fms (%d tok) reuse=%d "
-                 "drafted=%d spec_accept=%d\n",
-                 n_generated, res.t_p_eval_ms, res.n_p_eval, gp.reuse_kv && !gp.reset_kv,
-                 dlr.n_drafted, dlr.n_accepted);
+                 "[xllama] session generate: n=%d prefill=%.1fms (%d tok) reuse=%d\n", n_generated,
+                 res.t_p_eval_ms, res.n_p_eval, gp.reuse_kv && !gp.reset_kv);
         log_output(log_buf);
         {
             char hb[192];
@@ -1207,130 +1176,6 @@ class LlamaSession final : public Session {
         return c6_snapshot_usable(path);
     }
 
-    EmbeddingResult embed(const EmbeddingParams& params) override {
-        EmbeddingResult result;
-        if (params.input.empty()) {
-            result.error_msg = "input must not be empty";
-            return result;
-        }
-        std::string ctx_error;
-        if (!ensure_ctx(&ctx_error, true)) {
-            result.error_msg = "failed to create embedding context: " + ctx_error;
-            return result;
-        }
-
-        if (llama_model_has_encoder(m_model.get()) && llama_model_has_decoder(m_model.get())) {
-            result.error_msg = "encoder-decoder models do not provide supported text embeddings";
-            return result;
-        }
-        const llama_vocab* vocab = llama_model_get_vocab(m_model.get());
-        int32_t n =
-            llama_tokenize(vocab, params.input.data(), static_cast<int32_t>(params.input.size()),
-                           nullptr, 0, true, true);
-        if (n == INT32_MIN || n == 0) {
-            result.error_msg = "input tokenization failed";
-            return result;
-        }
-        std::vector<llama_token> tokens(static_cast<size_t>(-n));
-        n = llama_tokenize(vocab, params.input.data(), static_cast<int32_t>(params.input.size()),
-                           tokens.data(), static_cast<int32_t>(tokens.size()), true, true);
-        if (n <= 0) {
-            result.error_msg = "input tokenization failed";
-            return result;
-        }
-        tokens.resize(static_cast<size_t>(n));
-        result.n_tokens = n;
-
-        llama_context* ctx = m_ctx.get();
-        const enum llama_pooling_type pooling = llama_pooling_type(ctx);
-        if (pooling == LLAMA_POOLING_TYPE_RANK) {
-            result.error_msg = "ranking GGUF models do not provide text embeddings";
-            return result;
-        }
-
-        // Append EOS if the GGUF requests it and the sequence does not already end
-        // in SEP or EOS. llama.cpp/examples/embedding/embedding.cpp warns when the
-        // last token is neither. The tokenizer.ggml.add_eos_token flag is
-        // authoritative; we append only when the tokenizer didn't already.
-        const llama_token sep_token = llama_vocab_sep(vocab);
-        const llama_token eos_token = llama_vocab_eos(vocab);
-        if (llama_vocab_get_add_eos(vocab) && !tokens.empty()) {
-            const llama_token last = tokens.back();
-            if (last != sep_token && last != eos_token) {
-                // Only append if it still fits in context after truncation.
-                if (static_cast<int>(tokens.size()) < m_n_ctx) {
-                    tokens.push_back(eos_token);
-                }
-            }
-        }
-
-        const int max_input_tokens = std::min(m_n_ctx, static_cast<int>(llama_n_batch(ctx)));
-        if (static_cast<int>(tokens.size()) > max_input_tokens) {
-            if (!params.truncate) {
-                result.error_msg = "input exceeds embedding batch/context limit of " +
-                                   std::to_string(max_input_tokens) +
-                                   " tokens and truncate is false";
-                return result;
-            }
-            // Trim to fit, keeping the tokens that matter for this pooling type.
-            const PoolingType pool = static_cast<PoolingType>(static_cast<int>(pooling));
-            trim_tokens_for_pooling(tokens, pool, max_input_tokens);
-        }
-        result.n_tokens = static_cast<int>(tokens.size());
-
-        // Embedding requests share this context with chat. Drop any chat KV and
-        // invalidate its token mirror; the next chat turn will prefill cleanly.
-        m_kv_tokens.clear();
-        drop_prefix_snapshot();
-        llama_memory_clear(llama_get_memory(ctx), true);
-        touch_kv();
-        llama_set_embeddings(ctx, true);
-        struct EmbeddingContextReset {
-            llama_context* ctx;
-            ~EmbeddingContextReset() {
-                llama_memory_clear(llama_get_memory(ctx), true);
-                llama_set_embeddings(ctx, false);
-            }
-        } context_reset{ctx};
-
-        llama_batch batch = llama_batch_init(static_cast<int32_t>(tokens.size()), 0, 1);
-        if (!batch.token || !batch.pos || !batch.n_seq_id || !batch.seq_id || !batch.logits) {
-            llama_batch_free(batch);
-            result.error_msg = "failed to allocate embedding batch";
-            return result;
-        }
-        batch.n_tokens = static_cast<int32_t>(tokens.size());
-        for (int32_t i = 0; i < batch.n_tokens; ++i) {
-            batch.token[i] = tokens[static_cast<size_t>(i)];
-            batch.pos[i] = i;
-            batch.n_seq_id[i] = 1;
-            batch.seq_id[i][0] = 0;
-            batch.logits[i] = (i == batch.n_tokens - 1) ? 1 : 0;
-        }
-        const int32_t rc = llama_model_has_encoder(m_model.get()) ? llama_encode(ctx, batch)
-                                                                  : llama_decode(ctx, batch);
-        llama_batch_free(batch);
-        if (rc != 0) {
-            result.error_msg =
-                "llama.cpp failed to encode the embedding input (code " + std::to_string(rc) + ")";
-            return result;
-        }
-
-        const int n_embd = llama_model_n_embd_out(m_model.get());
-        const float* values = pooling == LLAMA_POOLING_TYPE_NONE
-                                  ? llama_get_embeddings_ith(ctx, batch.n_tokens - 1)
-                                  : llama_get_embeddings_seq(ctx, 0);
-        if (!values || n_embd <= 0) {
-            result.error_msg = "model/backend did not produce a sequence embedding";
-            return result;
-        }
-        result.embedding.assign(values, values + n_embd);
-        if (!normalize_embedding(result.embedding, params.dimensions, &result.error_msg))
-            return result;
-        result.success = true;
-        return result;
-    }
-
     int context_length() const override {
         return m_n_ctx;
     }
@@ -1455,8 +1300,7 @@ class LlamaSession final : public Session {
     // Layout: one text header line, then the resident token ids, then the raw
     // sequence state. Everything the pin does NOT check lives in the header —
     // it validates cache shape only, so a re-quantized build of the same model
-    // or the same model with a LoRA applied would load this file and generate
-    // silent garbage.
+    // would load this file and generate silent garbage.
 
     static constexpr const char* kStateMagic = "xllama-kv";
     static constexpr int kStateVersion = 1;
@@ -1501,8 +1345,8 @@ class LlamaSession final : public Session {
         char desc[192] = {};
         llama_model_desc(m_model.get(), desc, sizeof(desc) - 1);
         char buf[320];
-        snprintf(buf, sizeof(buf), "v%d n_ctx=%d kv_q8=%d lora=%.4f params=%llu %s", kStateVersion,
-                 m_n_ctx, m_kv_q8 ? 1 : 0, m_adapter ? m_lora_scale : 0.0f,
+        snprintf(buf, sizeof(buf), "v%d n_ctx=%d kv_q8=%d params=%llu %s", kStateVersion, m_n_ctx,
+                 m_kv_q8 ? 1 : 0,
                  static_cast<unsigned long long>(llama_model_n_params(m_model.get())), desc);
         return buf;
     }
@@ -1706,9 +1550,9 @@ class LlamaSession final : public Session {
             return false;
         }
         if (line.substr(pos) != state_fingerprint()) {
-            // The common, expected case: model / n_ctx / KV-quant / LoRA
-            // changed since the file was written. Not an error worth shouting
-            // about — the caller just prefills.
+            // The common, expected case: model / n_ctx / KV-quant changed since
+            // the file was written. Not an error worth shouting about — the
+            // caller just prefills.
             if (err)
                 *err = "state file belongs to a different model or context";
             return false;
@@ -1819,10 +1663,10 @@ class LlamaSession final : public Session {
 };
 
 // P4: the resident session when the opt-in Pithos forward is active. The ggml
-// load stays resident for admission, the chat template and embedding requests,
-// but generate() never builds a ggml graph. State files belong to the forward,
-// which owns the KV; a forward that cannot persist says so instead of handing
-// back a snapshot it cannot restore.
+// load stays resident for admission and the chat template, but generate() never
+// builds a ggml graph. State files belong to the forward, which owns the KV; a
+// forward that cannot persist says so instead of handing back a snapshot it
+// cannot restore.
 class PithosSession final : public Session {
   public:
     PithosSession(std::unique_ptr<Session> base, std::unique_ptr<pithos::Forward> forward)
@@ -1851,9 +1695,6 @@ class PithosSession final : public Session {
 
     int count_tokens(const std::string& prompt) override {
         return m_forward->count_tokens(prompt);
-    }
-    EmbeddingResult embed(const EmbeddingParams& params) override {
-        return m_base->embed(params);
     }
     int context_length() const override {
         return m_base->context_length();
@@ -1902,12 +1743,8 @@ std::optional<LlamaLoadPlan> plan_llama_load(const SessionParams& sp, std::strin
     // resolve_model_path yields a FILE path on Linux (a direct .gguf) but the
     // model DIRECTORY on UWP (catalogue layout LocalState\models\<name>\). llama
     // loads a file, so descend into a directory and pick the single .gguf inside.
-    // Exclude LoRA basename so dirs with model.gguf + adapter.gguf load the base.
-    std::string lora_base;
-    if (!sp.lora_path.empty())
-        lora_base = std::filesystem::path(sp.lora_path).filename().string();
     LlamaLoadPlan plan;
-    plan.path = first_gguf_in_dir(resolve_model_path(sp.model_path), lora_base);
+    plan.path = first_gguf_in_dir(resolve_model_path(sp.model_path));
     if (plan.path.empty()) {
         if (err)
             *err = "no .gguf file in model dir: " + resolve_model_path(sp.model_path);
@@ -1938,7 +1775,7 @@ std::optional<LlamaLoadPlan> plan_llama_load(const SessionParams& sp, std::strin
         log_output("[xllama] Session: n_ctx " + std::to_string(session_n_ctx(sp.n_ctx)) +
                    " capped at the model's trained context " + std::to_string(plan.n_ctx) + "\n");
     plan.chat_cparams = make_context_params(plan.n_ctx, plan.n_threads, sp.n_batch, sp.n_ubatch,
-                                            plan.gpu_layers, sp.kv_q8, /*for_embedding=*/false);
+                                            plan.gpu_layers, sp.kv_q8);
     return plan;
 }
 
@@ -2009,19 +1846,6 @@ std::unique_ptr<Session> create_llama(const SessionParams& sp, std::string* err)
         return nullptr;
     }
 
-    LlamaAdapterLoraPtr adapter;
-    if (!sp.lora_path.empty()) {
-        llama_adapter_lora* raw_ad = llama_adapter_lora_init(raw_model, sp.lora_path.c_str());
-        if (!raw_ad) {
-            llama_model_free(raw_model);
-            if (err)
-                *err = "failed to load LoRA adapter: " + sp.lora_path;
-            return nullptr;
-        }
-        adapter.reset(raw_ad);
-        log_output("[xllama] Session: GGUF LoRA adapter loaded (runtime)\n");
-    }
-
     log_output("[xllama] Session: GGUF model loaded via llama.cpp (persistent)\n");
     {
         char cb[192];
@@ -2032,9 +1856,8 @@ std::unique_ptr<Session> create_llama(const SessionParams& sp, std::string* err)
         log_output(cb);
     }
     auto session = std::make_unique<LlamaSession>(
-        LlamaModelPtr(raw_model), std::move(adapter), sp.lora_scale, n_ctx, n_threads, sp.n_batch,
-        sp.n_ubatch, sp.kv_q8, sp.prefix_snapshots, gpu_layers, abs_path, mparams,
-        need ? &*need : nullptr);
+        LlamaModelPtr(raw_model), n_ctx, n_threads, sp.n_batch, sp.n_ubatch, sp.kv_q8,
+        sp.prefix_snapshots, gpu_layers, abs_path, mparams, need ? &*need : nullptr);
 
     // P4: one decision, at load time. The LocalState flag and an explicit
     // SessionParams request are ORed; every other gate falls back to the ggml

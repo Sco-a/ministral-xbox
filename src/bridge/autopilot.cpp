@@ -20,7 +20,7 @@ constexpr std::array<const char*, 16> kOps = {
 
 // Panes show_pane can open. Each is a ContentDialog with an existing coroutine
 // behind it; the op reuses those rather than rebuilding any UI.
-constexpr std::array<const char*, 3> kPanes = {"settings", "history", "image"};
+constexpr std::array<const char*, 2> kPanes = {"settings", "history"};
 
 // The pane name is an ASCII keyword, so a byte-wise narrowing is enough and
 // keeps this header-free of platform string helpers.
@@ -82,7 +82,7 @@ bool validate_autopilot_script(const std::vector<AutopilotAction>& actions, bool
             const std::string pane = wide_to_narrow_ascii(a.arg);
             if (std::find_if(kPanes.begin(), kPanes.end(),
                              [&](const char* k) { return pane == k; }) == kPanes.end()) {
-                err = where(i, a.op) + "'name' must be one of settings|history|image";
+                err = where(i, a.op) + "'name' must be one of settings|history";
                 return false;
             }
         }

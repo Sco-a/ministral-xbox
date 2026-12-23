@@ -26,7 +26,7 @@ In scope:
 - The LAN HTTP endpoint (`SessionHub` surface): request parsing, auth-less
   exposure defaults, path traversal via persisted state files
 - MSIX packaging / AppContainer sandbox escapes reachable from app content
-- Model-loading paths (GGUF / ONNX) parsing untrusted model files
+- Model-loading paths (GGUF / llama.cpp) parsing untrusted model files
 
 Out of scope:
 
@@ -34,7 +34,7 @@ Out of scope:
   (the project ships Developer Mode only)
 - Attacks that require an already-compromised dev machine
 - Reports about bundled upstream code where the fix belongs upstream
-  (`llama.cpp`, ONNX Runtime) — still welcome, but may be routed there
+  (`llama.cpp`) — still welcome, but may be routed there
 
 ## Notes for reporters
 

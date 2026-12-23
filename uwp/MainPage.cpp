@@ -18,7 +18,7 @@ std::wstring DefaultChatModelId() {
 
 // ---------------------------------------------------------------------------
 // BuildUI — assembles the UI tree programmatically.
-// Equivalent to MainPage.xaml without requiring MarkupCompilePass2 or
+// Equivalent to a XAML page without requiring MarkupCompilePass2 or
 // IXamlMetadataProvider metadata for xllama types.
 // ---------------------------------------------------------------------------
 
@@ -250,11 +250,6 @@ void MainPageController::BuildUI() {
     m_historyButton.MinWidth(100);
     m_historyButton.Margin(ThicknessHelper::FromLengths(0, 0, 12, 0));
 
-    m_imageButton = Button();
-    m_imageButton.Content(icon_label(0xEB9F, L"Image"));
-    m_imageButton.MinWidth(100);
-    m_imageButton.Margin(ThicknessHelper::FromLengths(0, 0, 12, 0));
-
     m_runButton = Button();
     m_runButton.Content(icon_label(0xE768, L"Run"));
     m_runButton.MinWidth(120);
@@ -270,7 +265,6 @@ void MainPageController::BuildUI() {
     btnPanel.Children().Append(m_settingsButton);
     btnPanel.Children().Append(m_newChatButton);
     btnPanel.Children().Append(m_historyButton);
-    btnPanel.Children().Append(m_imageButton);
     btnPanel.Children().Append(m_runButton);
     btnPanel.Children().Append(m_cancelButton);
 
@@ -310,7 +304,6 @@ void MainPageController::BuildTvUI() {
     m_newChatButton = m_tv->NewChatButton();
     m_historyButton = m_tv->HistoryButton();
     m_settingsButton = m_tv->SettingsButton();
-    m_imageButton = m_tv->ImageButton();
     m_promptInput = m_tv->InputBox();
     m_outputBody = m_tv->AssistantBody();
     m_outputScroll = m_tv->ChatScroll();
@@ -386,10 +379,6 @@ void MainPageController::Init() {
         if (auto s = self.lock())
             s->ShowHistory();
     });
-    m_imageButton.Click([self](IInspectable const&, RoutedEventArgs const&) {
-        if (auto s = self.lock())
-            s->ShowImageDialog();
-    });
 
     // B button (gamepad Back). On Xbox an unhandled BackRequested is the shell's
     // cue to suspend the app and return to Home, so a B press anywhere outside a
@@ -399,11 +388,8 @@ void MainPageController::Init() {
     // which the shell owns and we cannot intercept.
     // Do not "simplify" this by only handling the running case — that reinstates
     // the accidental exit.
-    // Cancelling goes through OnCancelClick and must keep going through it:
-    // SetRunning() is called by inference and image generation, so
-    // m_is_running says "a job is running", not "text is running".
-    // Aborting inline here would set m_abort — which only the text loop reads —
-    // and disable the Cancel button while an image kept going.
+    // Cancelling goes through OnCancelClick: it owns the cancel policy
+    // (cancel_policy.h) and the Cancel button state.
     auto nav = winrt::Windows::UI::Core::SystemNavigationManager::GetForCurrentView();
     nav.BackRequested(
         [self](IInspectable const&, winrt::Windows::UI::Core::BackRequestedEventArgs const& e) {

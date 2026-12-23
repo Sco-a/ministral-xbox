@@ -98,7 +98,7 @@ inline std::string ascii_lower_copy(std::string_view s) {
 }
 
 // Parse files[].role. Empty → Unspecified (documented filename default).
-// weight/data → Weight. licence/license → Licence. notice → Notice.
+// weight/data/mmproj → Weight. licence/license → Licence. notice → Notice.
 // sidecar → Sidecar (generic non-weight). Any other explicit value → Weight
 // so a typo cannot skip verification.
 inline CatalogueFileRole parse_catalogue_file_role(std::string_view raw) {
@@ -106,6 +106,8 @@ inline CatalogueFileRole parse_catalogue_file_role(std::string_view raw) {
     if (role.empty())
         return CatalogueFileRole::Unspecified;
     if (role == "weight" || role == "data")
+        return CatalogueFileRole::Weight;
+    if (role == "mmproj")
         return CatalogueFileRole::Weight;
     if (role == "licence" || role == "license")
         return CatalogueFileRole::Licence;

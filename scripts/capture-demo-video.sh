@@ -3,7 +3,7 @@
 #
 # Usage:
 #   source ~/.config/xllama/xbox-env
-#   ./scripts/capture-demo-video.sh [--script demo/demo-script.json] [--fps 10]
+#   ./scripts/capture-demo-video.sh --script PATH/TO/demo-script.json [--fps 10]
 #                                   [--hold 4] [--out DIR]
 #
 # Requires: an installed xllama with the `show_pane` autopilot op, the models the
@@ -52,7 +52,7 @@ BASE_URL="https://${XBOX_IP}:11443"
 source "${SCRIPT_DIR}/wdp-curl-auth.sh"
 wdp_setup_curl_auth
 
-DEMO_SCRIPT="${REPO_ROOT}/demo/demo-script.json"
+DEMO_SCRIPT=""
 OUT_DIR="${REPO_ROOT}/docs/screenshots"
 FPS=0 # 0 = unthrottled, which is what the cost below was measured at
 HOLD_S=4
@@ -86,6 +86,10 @@ if ! [[ "$FPS" =~ ^[0-9]+$ ]] || ((FPS > 30)); then
 fi
 [[ "$HOLD_S" =~ ^[0-9]+$ ]] || {
 	echo "Error: --hold must be an integer" >&2
+	exit 1
+}
+[[ -n "$DEMO_SCRIPT" ]] || {
+	echo "Error: --script is required (there is no bundled demo script)" >&2
 	exit 1
 }
 [[ -f "$DEMO_SCRIPT" ]] || {
@@ -181,10 +185,10 @@ missing=()
 while IFS= read -r model; do
 	[[ -z "$model" ]] && continue
 	model_file=$(jq -r --arg m "$model" \
-		'.models[] | select(.name == $m) | .files[] | select(.filename | endswith(".gguf") or endswith("model.onnx")) | .filename' \
+		'.models[] | select(.name == $m) | .files[] | select(.filename | endswith(".gguf")) | .filename' \
 		"${REPO_ROOT}/uwp/models/manifest.json" | head -n1)
 	if [[ -z "$model_file" ]]; then
-		echo "Error: ${model} has no GGUF or model.onnx in uwp/models/manifest.json" >&2
+		echo "Error: ${model} has no GGUF in uwp/models/manifest.json" >&2
 		exit 1
 	fi
 	model_dir="${model}"
@@ -199,16 +203,6 @@ while IFS= read -r model; do
 	[[ "$code" == "200" || "$code" == "206" ]] || missing+=("$model")
 done < <(jq -r '[.actions[] | select(.op == "set_model") | .name] | unique[]' "$DEMO_SCRIPT")
 
-if jq -e '[.actions[] | select(.op == "generate_image")] | length > 0' "$DEMO_SCRIPT" >/dev/null; then
-	DIFFUSION_EP="${BASE_URL}/api/filesystem/apps/file?knownfolderid=LocalAppData&packagefullname=${PFN}&path=%5CLocalState%5Cmodels%5Csd-turbo-fp16%5Cunet"
-	diffusion_code=$(curl "${CURL_AUTH[@]}" --connect-timeout 5 --max-time 20 --range 0-0 -o /dev/null -w "%{http_code}" \
-		"${DIFFUSION_EP}&filename=model.onnx" 2>/dev/null || echo "000")
-	if [[ "$diffusion_code" != "200" && "$diffusion_code" != "206" ]]; then
-		echo "Error: showcase image generation requires LocalState/models/sd-turbo-fp16/unet/model.onnx" >&2
-		echo "  Provision sd-turbo-fp16 before running this showcase." >&2
-		exit 1
-	fi
-fi
 if ((${#missing[@]} > 0)); then
 	echo "Error: the demo script names models that are not on the console:" >&2
 	printf '  %s\n' "${missing[@]}" >&2
@@ -226,7 +220,6 @@ cp "$DEMO_SCRIPT" "${WORK}/autopilot.json"
 
 delete_file "autopilot-done.txt"
 delete_file "autopilot-mark.txt"
-delete_file "diffuse-progress.txt"
 upload_file "${WORK}/disclaimer.accepted"
 upload_file "${WORK}/autopilot.json"
 upload_file "${WORK}/autopilot.flag"
@@ -338,7 +331,7 @@ fi
 
 echo "==> Encoding ${OUT_MP4}"
 ffmpeg -y -framerate "$ACHIEVED_FPS" -pattern_type glob -i "${FRAMES}/f_*.png" \
-	-vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,drawtext=fontfile=/usr/share/fonts/TTF/DejaVuSans.ttf:text='xllama v${SHORT_VERSION} · Xbox Series S · local · no cloud':x=24:y=h-48:fontsize=22:fontcolor=white:borderw=2:bordercolor=black" \
+	-vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,drawtext=fontfile=/usr/share/fonts/TTF/DejaVuSans.ttf:text='xllama v${SHORT_VERSION} · Xbox One S · local · no cloud':x=24:y=h-48:fontsize=22:fontcolor=white:borderw=2:bordercolor=black" \
 	-c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p -movflags +faststart \
 	"$OUT_MP4" 2>"${WORK}/ffmpeg.log" || {
 	tail -20 "${WORK}/ffmpeg.log" >&2

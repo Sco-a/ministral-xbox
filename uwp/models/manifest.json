@@ -1,6 +1,30 @@
 {
-  "_comment": "Model catalogue for xllama. Bundled at InstalledPath\\models\\manifest.json; a LocalState\\manifest.json (uploadable via Device Portal, no reinstall) is merged per entry: same-name entries replace the bundled one, new names are appended, unmentioned bundled entries stay. Entries without hf_base_url are USB/Device-Portal-provisioned only. approx_bytes drives the download progress bar; files[].sha256 is the lowercase SHA-256 integrity pin checked before promotion. kind: 'ort-genai' (default, chat picker, ORT backend), 'diffusion' (image dialog), or 'gguf' (chat picker, llama.cpp backend — CPU-only, KV-reuse enabled via a persistent llama_context, routing disabled). role: '' (general chat, default) or 'coding' (denser token estimate, coding system prompt on LAN API) or 'embedding' (hidden from chat picker, llama.cpp, not a chat model — LAN API only). files[].filename is the local path under models\\<name> (subdirs allowed); files[].remote is the flat asset name in the release (defaults to filename). files[].role marks a pin as weight/data (counts for installed-model verification) or licence/notice/sidecar (fetched independently; adding or changing it must not invalidate matching weights). files[].role is not the entry-level role (coding / embedding). Omitted files[].role uses the documented filename default in model_file_plan.h. C5 additive capability declarations: optional `reasoning_control` (bool) and `reasoning` object with `default` (level), `levels` (requestable levels), `switch` (template has both paths) and `budget_capable` (a thinking-token cap can be enforced). Absent means no declaration: clients ignore the keys and the legacy reasoning_control_unsupported 400 still applies. TAESD VAE (optional, Image dialog toggle): models-v1 asset sd-turbo-fp16_taesd_vae_decoder_model.onnx plus sd-turbo-fp16_taesd_LICENSE (MIT) — export via diffusion/export_taesd.py.",
+  "_comment": "Model catalogue mirror of models.tsv, packaged only in the Store SKU at InstalledPath\\models\\manifest.json and signed by the release workflow. In Dev Mode models.tsv is the catalogue and a LocalState\\manifest.json (uploadable via Device Portal, no reinstall) is merged per entry: same-name entries replace the bundled one, new names are appended, unmentioned bundled entries stay. Entries without hf_base_url are USB/Device-Portal-provisioned only. approx_bytes drives the download progress bar; files[].sha256 is the lowercase SHA-256 integrity pin checked before promotion. kind: 'gguf' (chat picker, llama.cpp D3D12 backend). role: '' (general chat, default) or 'coding' (denser token estimate, coding system prompt on LAN API). files[].filename is the local path under models\\<name> (subdirs allowed); files[].remote is an absolute URL or the flat asset name in the release (defaults to filename). files[].role marks a pin as weight/data (counts for installed-model verification), 'mmproj' (vision projector, a hashed weight in its own subdir) or licence/notice/sidecar (fetched independently; adding or changing it must not invalidate matching weights). files[].role is not the entry-level role. Omitted files[].role uses the documented filename default in model_file_plan.h. C5 additive capability declarations: optional `reasoning_control` (bool) and `reasoning` object with `default` (level), `levels` (requestable levels), `switch` (template has both paths) and `budget_capable` (a thinking-token cap can be enforced). Absent means no declaration: clients ignore the keys and the legacy reasoning_control_unsupported 400 still applies.",
   "models": [
+    {
+      "name": "ministral-3-3b-reasoning-2512-q4km",
+      "display": "Ministral 3 3B Reasoning 2512 (Q4_K_M · GGUF · D3D12)",
+      "kind": "gguf",
+      "gpu_layers": 99,
+      "n_ctx": 2048,
+      "sampling": { "temperature": 0.15, "top_p": 0.95 },
+      "hf_base_url": "https://huggingface.co/unsloth/Ministral-3-3B-Reasoning-2512-GGUF/resolve/main",
+      "files": [
+        {
+          "filename": "Ministral-3-3B-Reasoning-2512-Q4_K_M.gguf",
+          "approx_bytes": 2146496256,
+          "sha256": "a2648395d533b6d1408667d00e0b778f3823f3f3179ba371f89355f2e957e42e",
+          "role": "weight"
+        },
+        {
+          "filename": "mmproj\\mmproj-Q8_0.gguf",
+          "remote": "https://huggingface.co/ggml-org/Ministral-3-3B-Reasoning-2512-GGUF/resolve/main/mmproj-Ministral-3-3B-Reasoning-2512-Q8_0.gguf",
+          "approx_bytes": 448285088,
+          "sha256": "f0e34ffcc888dfe1d05d6615426d6a5674b27d2e55a4043a1ec3964febaae0f7",
+          "role": "mmproj"
+        }
+      ]
+    },
     {
       "name": "ministral-3-3b-instruct-2512-q4km",
       "display": "Ministral 3 3B Instruct 2512 (Q4_K_M · GGUF · D3D12)",

@@ -16,7 +16,8 @@ set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 SH="$ROOT/shaders/pithos"
 OUT="$ROOT/src/bridge/pithos/pithos_kernels_dx.h"
-TMP="${TMPDIR:-/tmp/opencode}/pithos-fxc-$$"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/xllama-pithos.XXXXXX")"
+trap 'rm -rf "$TMP"' EXIT
 PRINT="${PITHOS_FXC_PRINT:-0}"
 
 OPT="${PITHOS_FXC_OPT:-/O3}"
@@ -61,7 +62,6 @@ if [ "$PRINT" = 1 ] || [ -z "$FXC" ]; then
 fi
 
 mkdir -p "$TMP"
-trap 'rm -rf "$TMP"' EXIT
 for i in "${!ALL[@]}"; do
     bash -c "${CMDS[$i]}" || { printf 'pithos-fxc: failed on %s\n' "${ALL[$i]}" >&2; exit 1; }
 done

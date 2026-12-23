@@ -1,5 +1,9 @@
 # Community forks
 
+> Status: historical review of upstream xllama forks. The current product is
+> Ministral-only; features reviewed here for removed model families (MoE,
+> diffusion, distributed) are not part of it.
+
 What the public forks of xllama contain, what was taken, and why the rest was
 not. Reviewed on 2026-10-14 against `main` (llama.cpp `d812350`). Each verdict
 names its evidence and what would reopen it. Two independent agent reviews
@@ -8,19 +12,19 @@ vetax-by and EgbertJiang were reviewed on 2026-11-15 against `main` `289b51b`
 by reading their diffs; nothing from either fork was built or run.
 All forks keep the MIT licence.
 
-| Fork                                                   | Taken                                                                                                                                   | Not taken                                                |
-| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| [SamirCharleston](#samircharleston-vision-spike)       | llama.cpp warnings on every load (credited in the commit)                                                                               | batch cap, repack opt-out, mmap revival, vision code     |
-| [bjoern2088](#bjoern2088-xbox-one-x)                   | hybrid-cache prefix snapshots (rebuilt in-tree, 2026-11-23)                                                                             | Xbox One X port                                          |
-| [http-hadi](#http-hadi-d3d12f)                         | evidence for [#273], [#274], [#275] and the [#313] design                                                                               | the vendored D3D12F backend                              |
-| miguelenes                                             | already in `main` (#261, `4100bc2`)                                                                                                     | —                                                        |
-| nyzxor, hjotha, mr-wfj                                 | —                                                                                                                                       | no commits ahead                                         |
-| [maxmorrison74](#maxmorrison74-xllama-on-steroids)     | optional debug dashboard idea (rebuilt in-tree)                                                                                         | rebrand, background, soundtrack, footer credit           |
-| [Chorss](#november-21-contributor-updates)             | opt-in F32 bias ADD on D3D12 ([#504](https://github.com/gianlucamazza/xllama/pull/504)); GGUF thread knob (rebuilt in-tree, 2026-11-23) | —                                                        |
-| [vetax-by](#vetax-by-demand-loaded-moe-experts)        | a data point for [#273] and the SSD assessment                                                                                          | the expert-loading runtime and its llama.cpp patches     |
-| [EgbertJiang](#egbertjiang-xbox-one-s)                 | Gemma 4 chat template (rebuilt in-tree, credited)                                                                                       | Xbox One S port, `/chat` page, second model root         |
-| [christopherbearman](#2026-11-23-d3d12-mmv-iq3-iq4-q5) | D3D12 MMV for IQ3_XXS, IQ4_XS, Q5_K (rebuilt in-tree, 2026-11-23); LCM scheduler (rebuilt in-tree, 2026-11-23)                          | browser chat UI                                          |
-| [xdrury-du](#xdrury-du-xbox-one-x)                     | —                                                                                                                                       | Xbox One X port, Ministral 3 3B profile, One X GPU probe |
+| Fork                                                                | Taken                                                                                                                                   | Not taken                                                |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| [SamirCharleston](#samircharleston-vision-spike)                    | llama.cpp warnings on every load (credited in the commit)                                                                               | batch cap, repack opt-out, mmap revival, vision code     |
+| [bjoern2088](#bjoern2088-xbox-one-x)                                | hybrid-cache prefix snapshots (rebuilt in-tree, 2026-11-23)                                                                             | Xbox One X port                                          |
+| [http-hadi](#http-hadi-d3d12f)                                      | evidence for [#273], [#274], [#275] and the [#313] design                                                                               | the vendored D3D12F backend                              |
+| miguelenes                                                          | already in `main` (#261, `4100bc2`)                                                                                                     | —                                                        |
+| nyzxor, hjotha, mr-wfj                                              | —                                                                                                                                       | no commits ahead                                         |
+| [maxmorrison74](#maxmorrison74-xllama-on-steroids)                  | optional debug dashboard idea (rebuilt in-tree)                                                                                         | rebrand, background, soundtrack, footer credit           |
+| [Chorss](#november-21-contributor-updates)                          | opt-in F32 bias ADD on D3D12 ([#504](https://github.com/gianlucamazza/xllama/pull/504)); GGUF thread knob (rebuilt in-tree, 2026-11-23) | —                                                        |
+| [vetax-by](#vetax-by-demand-loaded-moe-experts)                     | a data point for [#273] and the SSD assessment                                                                                          | the expert-loading runtime and its llama.cpp patches     |
+| [EgbertJiang](#egbertjiang-xbox-one-s)                              | Gemma 4 chat template (rebuilt in-tree, credited)                                                                                       | Xbox One S port, `/chat` page, second model root         |
+| [christopherbearman](#2026-11-23-d3d12-mmv-for-iq3_xxs-iq4_xs-q5_k) | D3D12 MMV for IQ3_XXS, IQ4_XS, Q5_K (rebuilt in-tree, 2026-11-23); LCM scheduler (rebuilt in-tree, 2026-11-23)                          | browser chat UI                                          |
+| [xdrury-du](#xdrury-du-xbox-one-x)                                  | —                                                                                                                                       | Xbox One X port, Ministral 3 3B profile, One X GPU probe |
 
 ## 2026-11-23: interactive GGUF thread knob
 
@@ -56,7 +60,7 @@ All forks keep the MIT licence.
   describe the Series X results and request queuing. This review covered
   the source diff only. Upstream's LAN admission contract still applies to
   upstream builds.
-- **vetax-by.** The [SSD MoE integration plan](superpowers/plans/2026-11-16-ssd-moe-upstream.md)
+- **vetax-by.** The SSD MoE integration plan
   tracks Stan's contribution at `61bf63a`. His console report covers a
   bounded CPU completion. The plan tracks full-checkpoint numerical parity
   and console GPU correctness separately.
@@ -164,7 +168,7 @@ baking that relies on WARP posing as an AMD GPU.
 once into groupshared memory, which is the fix #313 needs: today's prefill
 re-reads weights per column. It computes in float after dequantizing, though,
 while `main` ships int8 dot products held to rel ≤ 1e-5 against the CPU's q8
-path (Gate A in [gguf-gpu-decode.md](gguf-gpu-decode.md)). Both reviews
+path (Gate A in gguf-gpu-decode.md). Both reviews
 recommended a multi-column int8 kernel in `main`'s own shaders, with these
 conditions:
 
@@ -242,7 +246,7 @@ calls none of them demonstrated.
 - [#273] reopens only for a GGUF that runs on the current llama.cpp with no
   fork. This is a port inside llama.cpp's loader and CPU backend, to be carried
   across every pin bump.
-- [ssd-inference-assessment.md](ssd-inference-assessment.md) §5 waits for an
+- ssd-inference-assessment.md §5 waits for an
   upstream streaming engine (llama.cpp PR #25294 or a successor). A private
   port does not meet that condition.
 - No number exists to hold against the gate: peak working set, decode against
@@ -614,7 +618,7 @@ path on a project console.
 by this repository's CI and installed in place on a project Series S, gave
 the same turn with both cache profiles: identical tokens, 67.6 / 48.5 s to the
 first token, 0.72 / 1.00 tok/s, 0 / 39330 hits of 112176 requests
-([evidence](research/evidence/2026-11-16-moe-24b-console/README.md)). The
+(evidence). The
 author's figures stand; the #273 verdict is still unchanged, for the reasons
 above.
 
@@ -711,7 +715,7 @@ What changed since the passes above:
   [Series X acceptance protocol](console-validation-runbook.md#independent-series-x-acceptance-374).
 - **vetax-by:** `codex/ua50-ssd-moe` is at `9b15591`, 56 ahead. It is
   tracked by the
-  [MoE engineering program](superpowers/plans/2026-11-24-moe-engineering-program.md)
+  MoE engineering program
   and [#479]–[#481], not here.
 
 The other forks are at the commits recorded above, and their verdicts are
@@ -744,7 +748,7 @@ One. Reopen if Xbox One becomes a goal, as a separate build lane.
 
 ## Distributed research inventory, 2026-11-27
 
-The [distributed program](research/distributed/README.md) enumerated the repository's [public direct forks](https://api.github.com/repos/gianlucamazza/xllama/forks?per_page=100) and their branch lists: 19 forks, 108 branch entries at inspection. The following heads were compared with [bc53c3d](https://github.com/gianlucamazza/xllama/commit/bc53c3d6dfb202db6a14d780643db6f9f262f8ea). This is a desk review of named branches, commit metadata, comparison files and existing qualification records. It did not execute fork binaries or establish the contents of every commit in every fork.
+The distributed program enumerated the repository's [public direct forks](https://api.github.com/repos/gianlucamazza/xllama/forks?per_page=100) and their branch lists: 19 forks, 108 branch entries at inspection. The following heads were compared with [bc53c3d](https://github.com/gianlucamazza/xllama/commit/bc53c3d6dfb202db6a14d780643db6f9f262f8ea). This is a desk review of named branches, commit metadata, comparison files and existing qualification records. It did not execute fork binaries or establish the contents of every commit in every fork.
 
 | Fork head                                                                                                                   | Relevance to a distributed experiment                                                                                                                                                                                               |
 | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

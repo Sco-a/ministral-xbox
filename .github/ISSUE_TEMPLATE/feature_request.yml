@@ -18,5 +18,5 @@ body:
     attributes:
       label: Console constraints considered
       description: >-
-        For new models: on-disk size, RAM footprint, backend (ORT GenAI vs GGUF),
-        and the ~2 GB Dev Mode per-file limit. See docs/model-selection.md.
+        For new models: on-disk size, RAM footprint, backend capabilities, and
+        the ~2 GB Dev Mode per-file limit. See docs/model-selection.md.

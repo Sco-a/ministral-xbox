@@ -17,7 +17,7 @@ namespace xllama {
 
 // host_* is everything in the process's system memory, including buffers on
 // an integrated GPU that uses host memory (D3D12 on the Series S: its weights
-// occupy the same working set, measured in docs/gguf-gpu-decode.md D2-r2).
+// occupy the same working set (measured in the D2-r2 campaign)).
 // device_mb is what GPU devices hold, checked against the GPU budget too.
 struct SessionMemory {
     std::size_t host_model_mb = 0;   // weights in system memory

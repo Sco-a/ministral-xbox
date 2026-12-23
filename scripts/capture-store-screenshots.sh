@@ -7,7 +7,7 @@
 #   ./scripts/capture-store-screenshots.sh [--out DIR] [--model NAME]
 #
 # Requires: an installed xllama build whose autopilot has the `mark` op, the
-# named chat model and sd-turbo-fp16 in LocalState, curl. Output is PNG
+# named chat model in LocalState, curl. Output is PNG
 # 1920x1080 straight from the console, which is inside the Store's accepted
 # range (1366x768 - 3840x2160) with no resampling.
 #
@@ -17,15 +17,10 @@
 # each named state and waits for us to delete its marker file, so every frame is
 # taken at a state the app has confirmed it is in.
 #
-# The panes that are not the chat view — Settings, History and the image viewer
-# — are all ContentDialogs, reached with the `show_pane` op: it opens the dialog,
+# The panes that are not the chat view (Settings and History) are ContentDialogs,
+# reached with the `show_pane` op: it opens the dialog,
 # publishes the mark, waits for this script to grab and release it, then closes
 # it in the SAME action so nothing is left on screen for whatever runs next.
-#
-# The image one is the reason that op exists. `generate_image` completes and the
-# chat view only reports "> Image ready — open [*] Image to view", so a frame
-# taken there shows chat text and a status line, not the image — measured, and
-# it is why an earlier "03-image" state was removed rather than kept.
 
 set -euo pipefail
 
@@ -42,7 +37,7 @@ source "${SCRIPT_DIR}/wdp-curl-auth.sh"
 wdp_setup_curl_auth
 
 OUT_DIR="${REPO_ROOT}/docs/screenshots/store"
-MODEL="lfm25-350m"
+MODEL="ministral-3-3b-reasoning-2512-q4km"
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 	--out)
@@ -160,18 +155,13 @@ wait_for_mark() {
 release_mark() { delete_file "autopilot-mark.txt"; }
 
 # The listing states, in order: what the app is made to do, and the label that
-# becomes the filename. A label of "-" means the action is setup and produces no
-# frame — image generation is one, because the chat view it leaves behind says
-# "Image ready" and shows nothing; the image itself is captured from the viewer
-# pane two lines below. One source — the JSON below is generated from this, and
+# becomes the filename. One source — the JSON below is generated from this, and
 # the host waits for exactly this many parks. Deriving the count by grepping the
 # generated JSON would be two representations of one fact, and the failure would
 # be silent: one too many and the run hangs for a full timeout after finishing.
 STATES=(
 	"01-chat-answer|send|What can you do on this console?"
 	"02-chat-multiturn|send|Now in one line."
-	"-|generate_image|pixel art robot, simple colors"
-	"04-image-viewer|show_pane|image"
 	"05-settings|show_pane|settings"
 	"06-history|show_pane|history"
 )
@@ -189,10 +179,6 @@ json_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 			printf ',\n    {"op": "send", "text": "%s", "timeout_s": 300}' \
 				"$(json_escape "$payload")"
 			;;
-		generate_image)
-			printf ',\n    {"op": "generate_image", "prompt": "%s", "steps": 1, "seed": 42, "timeout_s": 600}' \
-				"$(json_escape "$payload")"
-			;;
 		show_pane)
 			# Carries its own label, so no separate mark follows it.
 			printf ',\n    {"op": "show_pane", "name": "%s", "label": "%s", "timeout_s": 180}' \
@@ -204,7 +190,7 @@ json_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 			exit 1
 			;;
 		esac
-		[[ "$label" == "-" ]] || printf ',\n    {"op": "mark", "label": "%s", "timeout_s": 180}' \
+		printf ',\n    {"op": "mark", "label": "%s", "timeout_s": 180}' \
 			"$(json_escape "$label")"
 	done
 	printf '\n  ]\n}\n'

@@ -33,7 +33,7 @@ void run_diskbw();
 
 // Phase 15 W3 (#211): own D3D12 compute STREAM read (~1 GB VRAM) + checksum.
 // Triggered by LocalFolder\gpubw.flag; writes gpubw-result.csv (+ .done).
-// Kill criterion 100 GB/s is documented in docs/phase15-re-opt.md — not invented here.
+// Kill criterion 100 GB/s is declared, not invented here.
 void run_gpubw();
 
 // Phase 15 H6.2 (#228): Q4_K GEMV density probe (wave32 + naive A/B).
@@ -41,15 +41,19 @@ void run_gpubw();
 // on partial PSO failure). Soft G2 40 GB/s packed, K1=8; not a product backend.
 void run_gpugemv();
 
-// GGUF GPU decode probe D1 (docs/gguf-gpu-decode.md). inproc=false: headless
+// GGUF GPU decode probe D1. inproc=false: headless
 // gpustep.flag → gpustep-result.csv. inproc=true: gpustep-inproc.flag, run after
 // the XAML window is up → gpustep-inproc-result.csv. Both write a .done marker.
 void run_gpustep(bool inproc);
 
-// d3d12 ggml backend selftest (docs/gguf-gpu-decode.md, D2a). Triggered by
+// d3d12 ggml backend selftest (D2a). Triggered by
 // LocalFolder\d3d12be.flag; writes d3d12be-result.csv (+ .done). Every Q4_0 /
 // Q4_K / Q6_K shape against ggml's dequantizers. llama builds only.
 void run_d3d12_selftest();
+
+// Logit-parity dump. Triggered by LocalFolder\logits.flag (headless) or by the
+// autopilot dump_logits action; writes logits.bin (+ .json) and logits.done.
+void run_logits();
 
 // Operator override for GGUF GPU layers in interactive sessions (GUI and LAN
 // API): the value in LocalState\gguf_gpu_layers.txt, or

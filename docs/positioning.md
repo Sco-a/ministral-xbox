@@ -10,9 +10,9 @@ Release status in [release-readiness.md](release-readiness.md); LAN protocol in
 
 xllama is a local inference stack that runs on the Xbox One S in
 Developer Mode. This fork targets the One S; upstream Series S/X figures
-are historical context. It has four
+are historical context. It has three
 parts, described in [architecture.md](architecture.md): the C++ core library,
-the LAN server, the Developer Mode app, and the research report.
+the LAN server, and the Developer Mode app.
 
 The direction is game prototypes (character dialogue, agents) and on-console
 assistants, in Developer Mode.
@@ -50,8 +50,7 @@ evidence: an independent tester ran package 1.7.0.1495 on a Series X in
 Developer Mode and generated text with `lfm25-350m` and `lfm25-1.2b-instruct`
 through the LAN API
 ([field report](https://github.com/gianlucamazza/xllama/discussions/434),
-raw runs in `bench/results/series-x-2026-11-13.csv` and
-`series-x-end-to-end-2026-11-13.csv`).
+raw runs in the upstream repository's `bench/results/`).
 
 What that covers and what it does not:
 
@@ -60,8 +59,9 @@ What that covers and what it does not:
   timed runs and a one-hour run with no failed generation.
 - **Later report from the same tester (package 1.7.0.1626, discussion
   #434):** they also ran the GGUF GPU path, image generation, and on-device
-  training on their Series X. Raw files they contributed sit in
-  `bench/results/2026-11-16-series-x-422/`. That is still their work, not a
+  training on their Series X (features this fork no longer ships). Raw files
+  they contributed sit in the upstream repository's bench results. That is
+  still their work, not a
   project re-measure.
 - **Not project measurements.** The device is operator-declared (rows are
   labelled `xbox-series-x-declared`) and there is no device receipt from the
@@ -99,7 +99,7 @@ What that covers and what it does not:
 - **LAN is a probe, not a product contract.** Unauthenticated,
   foreground-only, single-slot. See [api-endpoint.md](api-endpoint.md).
 - **Numbers are measured.** Published tok/s come from `bench/results/` via
-  [benchmarks.md](benchmarks.md). Host timings are not Series S results. Do
+  [benchmarks.md](benchmarks.md). Host timings are not Xbox One S results. Do
   not invent throughput.
 
 ## Direction

@@ -70,7 +70,7 @@ struct InferenceParams {
     int flash_attn = -1;
 
     /// GGUF layers whose weight matmuls run on the d3d12 backend (0 = CPU,
-    /// docs/gguf-gpu-decode.md). Ignored where D3D12 is unavailable.
+    /// decode notes). Ignored where D3D12 is unavailable.
     int n_gpu_layers = 0;
 
     /// Bench only: decode exactly n_predict tokens, through end-of-generation

@@ -1,7 +1,7 @@
 // Copyright (c) 2024 Gianluca Mazza
 // SPDX-License-Identifier: MIT
 //
-// GGUF GPU decode — probe D1 (docs/gguf-gpu-decode.md). Measures the three
+// GGUF GPU decode — probe D1. Measures the three
 // unknowns that decide the D2 architecture before any backend exists:
 //   rt    CPU<->GPU round trip per scheduler split (upload X, dispatch,
 //         fence, readback Y)
@@ -22,7 +22,7 @@
 
 namespace xllama {
 
-// --- Predeclared D1 gates (SSOT docs/gguf-gpu-decode.md §Gates) ---
+// --- Predeclared D1 gates ---
 
 // D1a: median round trip, best wait mode.
 inline constexpr double kGpustepRtGateUs = 100.0;

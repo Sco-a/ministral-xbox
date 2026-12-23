@@ -76,13 +76,18 @@ class ModelsTsv(unittest.TestCase):
         for row in rows():
             hit = by_id.get(row[0])
             if not hit:
-                continue  # console-snapshot-only rows have no manifest source
+                continue  # no manifest source: the count check below fails
             e, f = hit
             self.assertEqual(int(row[2]), f['approx_bytes'], row[0])
             self.assertEqual(row[3], f['sha256'], row[0])
-            self.assertTrue(row[6].startswith(e['hf_base_url'].rstrip('/') + '/'), row[0])
+            remote = f.get('remote', f['filename'])
+            if remote.startswith(('http://', 'https://')):
+                self.assertEqual(row[6], remote, row[0])
+            else:
+                self.assertTrue(
+                    row[6].startswith(e['hf_base_url'].rstrip('/') + '/' + remote), row[0])
             checked += 1
-        self.assertGreaterEqual(checked, 15)
+        self.assertEqual(checked, len(rows()))
 
     def test_companions_follow_their_base(self):
         seen = set()

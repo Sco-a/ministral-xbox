@@ -59,9 +59,9 @@ not phone home through xllama.
 
 ## Children
 
-xllama can generate open-ended text and images. It is **not** directed at
-children. An age note should reflect generative content; parents should not
-treat the app as a supervised kids product.
+xllama can generate open-ended text and accepts image inputs. It is **not**
+directed at children. An age note should reflect generative content; parents
+should not treat the app as a supervised kids product.
 
 ## Your choices
 

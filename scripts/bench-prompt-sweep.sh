@@ -7,17 +7,13 @@
 #                                   [--runs N] [--out FILE]
 #                                   [--ctx N] [--n-predict N] [--max-length N]
 #
-# Why this exists: the routing threshold in include/xllama/routing_policy.h used
-# to be 600, a midpoint interpolated between two sample points (285 and ~1050
-# prompt tokens) measured on the pre-#91 asset that dml_text_model_ok() now
-# excludes. This script produced the sweep that replaced it: bench/results/
-# phase12-dml-crossover.csv, 10 lengths on the shipping -v2 asset, which showed
-# the prefill curve is not monotone (a pathological band around 1100-1500 tok)
-# and moved the threshold to 1550. See docs/uwp-constraints.md section 5b.
+# Why this exists: the routing threshold in include/xllama/routing_policy.h is
+# only valid for the model and n_ctx it was measured on. This script re-measures
+# the prefill curve when the model or n_ctx changes. See
+# docs/uwp-constraints.md section 5b.
 #
-# Still useful for: re-measuring when the asset, the model, or n_ctx changes —
-# the 1550 is valid for what ships today, not a general law. #130 uses it with
-# --ctx / --n-predict to test whether the band's edges track n_ctx.
+# Still useful for: re-measuring when the model or n_ctx changes. #130 uses it
+# with --ctx / --n-predict to test whether the routing band's edges track n_ctx.
 #
 # Each point is a full bench-xbox-gguf.sh invocation (upload prompt/model, restart
 # the app headless via bench.flag, poll, append each of --runs minus the warmup as
@@ -35,13 +31,13 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-MODELS="smollm2-360m-cpu-int4 smollm2-360m-dml-fp16-v2"
+MODELS="ministral-3-3b-reasoning-2512-q4km ministral-3-3b-instruct-2512-q4km"
 TOKENS="150 300 550 800 1100 1600"
 RUNS=4
 CTX=0      # 0 = engine default; #130 varies it to test the band hypothesis
 NPREDICT=0 # 0 = engine default
 MAXLEN=0   # 0 = derive; -1 = saturate to n_ctx (what the app ships, #130)
-OUT="${REPO_ROOT}/bench/results/phase12-dml-crossover.csv"
+OUT="${REPO_ROOT}/bench/results/phase-gguf-sweep.csv"
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
@@ -111,11 +107,11 @@ echo "Output: $OUT"
 echo ""
 
 FAILED=0
-# Prompt length OUTSIDE, backend INSIDE. The comparison this sweep exists to make
-# is CPU vs DML at a given length; with the backends in the outer loop every DML
-# point is taken ~20 minutes after its CPU counterpart, so any thermal or session
-# drift lands squarely on the contrast being measured. Interleaved, drift affects
-# both sides of each comparison equally.
+# Prompt length OUTSIDE, model INSIDE. The comparison this sweep exists to make
+# is between models at a given length; with the models in the outer loop every
+# point of one model is taken ~20 minutes after its counterpart on the other, so
+# any thermal or session drift lands squarely on the contrast being measured.
+# Interleaved, drift affects both sides of each comparison equally.
 for t in $TOKENS; do
 	for model in $MODELS; do
 		echo "=========================================================="
@@ -126,7 +122,7 @@ for t in $TOKENS; do
 		((NPREDICT > 0)) && extra+=(--n-predict "$NPREDICT")
 		((MAXLEN != 0)) && extra+=(--max-length "$MAXLEN")
 		if ! "${SCRIPT_DIR}/bench-xbox-gguf.sh" "$model" \
-			--hardware "${XLLAMA_BENCH_HARDWARE:-xbox-series-s}" \
+			--hardware "${XLLAMA_BENCH_HARDWARE:-xbox-one-s}" \
 			--prompt "${TMPDIR_LOCAL}/prompt-${t}.txt" \
 			--runs "$RUNS" --out "$OUT" "${extra[@]+"${extra[@]}"}"; then
 			echo "  WARN: point failed ($model @ ${t} tok) — continuing" >&2

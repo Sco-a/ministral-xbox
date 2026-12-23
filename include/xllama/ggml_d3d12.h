@@ -1,7 +1,7 @@
 // Copyright (c) 2024 Gianluca Mazza
 // SPDX-License-Identifier: MIT
 //
-// ggml backend "d3d12" — GGUF GPU decode D2 (docs/gguf-gpu-decode.md).
+// ggml backend "d3d12" — GGUF GPU decode D2.
 //
 // A GPU-type ggml device, registered at runtime, that runs MUL_MAT with
 // Q4_0 / Q4_K / Q6_K / Q5_K / IQ4_XS / IQ3_XXS weights, GET_ROWS from a Q6_K

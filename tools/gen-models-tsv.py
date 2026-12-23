@@ -26,7 +26,7 @@ for path in filter(None, [REPO, CONSOLE]):
         if e.get('kind') != 'gguf' or e['name'] in seen:
             continue
         ggufs = [f for f in e.get('files', []) if f.get('filename', '').endswith('.gguf')]
-        if not ggufs or not e.get('hf_base_url'):
+        if not ggufs:
             continue
         seen.add(e['name'])
         entries.append((e, ggufs, path))
@@ -42,8 +42,22 @@ def head_size(url):
     return sizes[-1] if sizes else 0
 
 
+# Regenerating must never silently drop a row: models.tsv also carries entries
+# that only existed in a console snapshot (or were added by hand). If the JSON
+# catalogues do not reproduce an id, stop and let the operator decide. The
+# status column of a row that survives is preserved (a validated model stays
+# validated); a new row starts experimental.
+try:
+    existing_lines = [l for l in (ROOT / 'models.tsv').read_text().splitlines()
+                      if l.strip() and not l.startswith('#')]
+except FileNotFoundError:
+    existing_lines = []
+existing = [l.split('\t')[0] for l in existing_lines]
+existing_status = {p[0]: p[4] for p in (l.split('\t') for l in existing_lines)
+                   if len(p) >= 5}
+
 rows = []
-for e, ggufs, source in entries:
+for e, ggufs, _source in entries:
     base = e['name'].lower()
     for idx, f in enumerate(ggufs):
         if idx == 0:
@@ -52,18 +66,29 @@ for e, ggufs, source in entries:
             fid = base + '.mmproj'
         else:
             fid = f'{base}.part{idx + 1}'
-        url = e['hf_base_url'].rstrip('/') + '/' + f.get('remote', f['filename'])
+        # files[].remote is usually a flat asset name under hf_base_url, but a
+        # file hosted elsewhere (e.g. the mmproj on another HF repo) carries an
+        # absolute URL and must not be prefixed.
+        remote = f.get('remote', f['filename'])
+        hf_base = (e.get('hf_base_url') or '').rstrip('/')
+        if remote.startswith(('http://', 'https://')):
+            url = remote
+        elif hf_base:
+            url = hf_base + '/' + remote
+        else:
+            print(f'skip {fid}: no hf_base_url and remote is not absolute', file=sys.stderr)
+            continue
         size = head_size(url)
         if not size:
             print(f'skip {fid}: no content-length', file=sys.stderr)
             continue
         gb = max(1, (size + (1 << 30) - 1) >> 30) + 1
-        status = 'validated' if source == CONSOLE else 'experimental'
+        status = existing_status.get(fid, 'experimental')
         desc = (e.get('display') or e['name']).replace('\t', ' ')
         if idx > 0:
             desc += ' (mmproj)' if f.get('role') == 'mmproj' else ' (split part)'
-        rows.append((fid, f['filename'].rsplit('/', 1)[-1], size, f['sha256'], status, gb,
-                     url, desc))
+        rows.append((fid, f['filename'].replace('\\', '/').rsplit('/', 1)[-1], size, f['sha256'],
+                     status, gb, url, desc))
 
 hdr = """# Models the app downloads at runtime. None of them is ever packaged in the
 # MSIX: the Xbox build has a fixed app-storage budget and swaps models instead.
@@ -86,11 +111,6 @@ hdr = """# Models the app downloads at runtime. None of them is ever packaged in
 # Regenerating must never silently drop a row: models.tsv also carries entries
 # that only existed in a console snapshot (or were added by hand). If the JSON
 # catalogues do not reproduce an id, stop and let the operator decide.
-try:
-    existing = [l.split('\t')[0] for l in (ROOT / 'models.tsv').read_text().splitlines()
-                if l.strip() and not l.startswith('#')]
-except FileNotFoundError:
-    existing = []
 produced = [r[0] for r in rows]
 missing = [i for i in existing if i not in produced]
 if missing:

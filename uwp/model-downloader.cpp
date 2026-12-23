@@ -796,13 +796,11 @@ std::vector<ManifestEntry> parse_manifest(winrt::hstring const& text) {
         if (e.name.empty())
             continue;
         e.display = obj.GetNamedString(L"display", winrt::hstring(e.name));
-        e.kind = obj.GetNamedString(L"kind", L"ort-genai");
+        e.kind = obj.GetNamedString(L"kind", L"gguf");
         e.hf_base_url = obj.GetNamedString(L"hf_base_url", L"");
-        e.lora = obj.GetNamedString(L"lora", L"");
         // Vision projector, relative to the model dir. files[].role "mmproj"
         // is the equivalent when this field is absent (manifest_mmproj_file).
         e.mmproj = obj.GetNamedString(L"mmproj", L"");
-        e.lora_scale = obj.GetNamedNumber(L"lora_scale", 1.0);
         // 0 / absent → shipping default at session open (resolve_n_ctx).
         e.n_ctx = static_cast<int>(obj.GetNamedNumber(L"n_ctx", 0));
         // 0 / absent → keep Settings / UI n_predict (global default 512).
@@ -961,8 +959,8 @@ bool dir_has_ort_or_gguf(const std::filesystem::path& dir) {
     return false;
 }
 
-// Directory-relative paths of every regular file under `dir` (recursive, so
-// diffusion subdir files like unet/model.onnx are seen). The .complete marker is
+// Directory-relative paths of every regular file under `dir` (recursive, so a
+// projector in its own subdir like mmproj/ is seen). The .complete marker is
 // bookkeeping, not a model file — omit it. Empty if the dir is absent.
 std::vector<std::wstring> list_relative_files(const std::filesystem::path& dir) {
     std::vector<std::wstring> out;
@@ -1070,8 +1068,6 @@ SessionParams CatalogueSessionParams(const std::string& model) {
         c.gguf = entry->kind == L"gguf";
         c.n_ctx = entry->n_ctx;
         c.gpu_layers = entry->gpu_layers;
-        c.lora = wstring_to_utf8(entry->lora);
-        c.lora_scale = static_cast<float>(entry->lora_scale);
     }
     SessionParams sp =
         resolve_session_params(model, c, resolve_model_path(model), bridge::gguf_gpu_layers_knob(),
@@ -1082,13 +1078,21 @@ SessionParams CatalogueSessionParams(const std::string& model) {
 }
 
 std::vector<ManifestEntry> LoadModelManifest(ManifestTrust* trust, bool include_local_override) {
-    // 1. Bundled catalogue (base). models.tsv is the catalogue of this fork
-    // (Pithos frontend, Ministral on Xbox One); manifest.json stays as the
-    // legacy fallback for builds that do not ship the TSV.
+    // 1. Bundled catalogue (base).
     auto pkg = winrt::Windows::ApplicationModel::Package::Current();
     const std::wstring installed_path(pkg.InstalledPath().c_str());
     ManifestTrust bundled_trust;
     std::vector<ManifestEntry> entries;
+    #ifdef XLLAMA_STORE_SKU
+    // Store SKU: the signed manifest is the only trusted catalogue. It is
+    // packaged at InstalledPath\models\manifest.json (Store SKU only) and is
+    // what the release workflow signs; models.tsv is not signed and is not a
+    // trust source here.
+    entries = read_manifest_file(installed_path + L"\\models\\manifest.json", &bundled_trust);
+    #else
+    // Dev Mode: models.tsv is the catalogue of this fork (Pithos frontend,
+    // Ministral on Xbox One); manifest.json stays as the legacy fallback for
+    // builds that do not ship the TSV.
     const std::string catalog_text = read_text_file(installed_path + L"\\models.tsv");
     if (!catalog_text.empty()) {
         const ModelCatalog catalog = parse_models_tsv(catalog_text);
@@ -1102,6 +1106,7 @@ std::vector<ManifestEntry> LoadModelManifest(ManifestTrust* trust, bool include_
     }
     if (entries.empty())
         entries = read_manifest_file(installed_path + L"\\models\\manifest.json", &bundled_trust);
+    #endif
     #ifdef XLLAMA_STORE_SKU
     if (!bundled_trust.trusted) {
         if (trust)
@@ -1126,9 +1131,8 @@ std::vector<ManifestEntry> LoadModelManifest(ManifestTrust* trust, bool include_
     // 2. LocalState override (uploadable via Device Portal, no reinstall),
     // merged PER ENTRY: a same-name entry replaces the bundled one, a new name
     // is appended. The override no longer hides bundled entries it does not
-    // mention — a stale override used to shadow the whole catalogue (found
-    // 2026-07-10: an Exp-2-era single-entry override made sd-turbo-fp16 and
-    // the GGUF entries invisible after the catalogue grew).
+    // mention: a stale override used to shadow the whole catalogue (found
+    // 2026-07-10).
     std::vector<ManifestEntry> override_entries;
     if (include_local_override) {
         auto local = winrt::Windows::Storage::ApplicationData::Current().LocalFolder();

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 # Verdict for one cell of the preregistered #313 paired campaign
-# (docs/gguf-gpu-decode.md, "Preregistered #313 experiment"): matched A/B bench
+# (Preregistered #313 experiment): matched A/B bench
 # rows written by scripts/bench-paired-knob.sh, A = baseline, B = experiment.
 #
 #   scripts/paired-bench-summary.py <cell_dir> --gates prefill,decode,ttft,peak
@@ -78,11 +78,10 @@ PHASE_WORK = re.compile(
 )
 
 BIAS_ADD_MODELS = {
-    "qwen25-coder-1.5b": "Q4_K_M",
-    "qwen25-coder-3b": "Q4_K_M",
+    "ministral-3-3b-reasoning-2512-q4km": "Q4_K_M",
 }
-BIAS_ADD_CONTROL_MODELS = {"lfm25-1.2b-instruct": "Q4_0"}
-C4_MODELS = {"lfm25-1.2b-instruct": "Q4_0", "qwen25-coder-3b": "Q4_K_M"}
+BIAS_ADD_CONTROL_MODELS = {"ministral-3-3b-instruct-2512-q4km": "Q4_K_M"}
+C4_MODELS = {"ministral-3-3b-instruct-2512-q4km": "Q4_K_M", "ministral-3-3b-reasoning-2512-q4km": "Q4_K_M"}
 # profile: (gates, models, submission check). The check compares the measured
 # phase counters of the two arms of a pair: "equal" or "fewer" (B < A in decode,
 # B <= A in prefill); None reads no log.

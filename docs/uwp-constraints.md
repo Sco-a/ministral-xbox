@@ -1,9 +1,10 @@
 # UWP Constraints
 
-> **SSOT for UWP/AppContainer constraints** (numbered §1–§13, plus §5b–§5f on DirectML and CPU threading): the measured GPU
+> **SSOT for UWP/AppContainer constraints** (numbered §1–§13, plus §5b–§5f): the measured GPU
 > budget (3801 MB), the 2 GB per-file limit, disk budget, no-mmap, `887A0036`,
-> `weakly_canonical`, thread cap, and the DirectML low-bit GEMM analysis. Other
-> docs link to a `§n` here rather than restating these.
+> `weakly_canonical`, and the thread cap. Other docs link to a `§n` here rather than
+> restating these. The DirectML and training material (§5, §5b–§5f, §11–§13) is upstream
+> history.
 
 Platform limitations relevant to running LLM inference on Xbox consoles in Developer Mode, and how Pithos.Xllama addresses each one. This fork targets the Xbox One S; the Series S/X figures, ORT GenAI/DirectML receipts and patched-DLL notes inherited from upstream in this document are upstream history.
 
@@ -32,6 +33,9 @@ Platform limitations relevant to running LLM inference on Xbox consoles in Devel
 **Impact**: Minimal. GGML and ORT GenAI kernels are pre-compiled C/C++. Only ggml-jit (experimental, unused here) is affected.
 
 ## 5. DirectML: Works on GPU (Headless) but Loses to CPU on Small Models
+
+> Historical: this section analyses the removed ORT/DirectML lane. The current
+> product is GGUF through llama.cpp on D3D12.
 
 **Background — pool estimate corrected (2026-07-07)**: the GPU budget measured
 in-app (`QueryVideoMemoryInfo(LOCAL).Budget`) is **3801 MB** (package designated Game — verified 2026-07-08, see §5) on
@@ -447,16 +451,15 @@ UI process, with the request starting more than 20 seconds after launch
 ([release-readiness.md](release-readiness.md) §6). That remeasure does not
 replace the Game-metadata verdict.
 
-**Image generation next to a resident chat model (#548, Series S, 2026-11-25).**
-SD-Turbo adds 2.5–3.2 GB to the process working set over whatever chat model is
-resident. Five catalogue models from `lfm25-350m` to `llama32-3b` (1838 MB after
-context) generate fine next to it; with `lfm25-8b-a1b` resident (3574 MB) the UNet
-load fails with `bad allocation`
-([receipt](../bench/results/2026-11-25-diffusion-coexistence/)). The rule lives in
-`include/xllama/diffusion/residency.h`: before the pipeline runs, the resident
-session is released only when the current working set plus the measured
+**Image generation next to a resident chat model (#548, Series S, 2026-11-25) — historical.**
+The diffusion lane was removed. SD-Turbo added 2.5–3.2 GB to the process working set over
+whatever chat model was resident. Five catalogue models from `lfm25-350m` to `llama32-3b`
+(1838 MB after context) generated fine next to it; with `lfm25-8b-a1b` resident (3574 MB) the
+UNet load failed with `bad allocation`. The rule lived in
+`include/xllama/diffusion/residency.h` (removed): before the pipeline ran, the resident
+session was released only when the current working set plus the measured
 headroom (`kDiffusionHeadroomMb`) would exceed `app_memory_limit_mb`. The Image
-dialog, the LAN API and `diffuse-inproc.flag` all apply it.
+dialog, the LAN API and `diffuse-inproc.flag` all applied it.
 
 ## 6. Limited Thread Count
 
@@ -540,7 +543,7 @@ compositor + sequential-lifetime weights (~2.4 GB) inside the 3801 MB budget.
 `gpustep-inproc.flag`): creates, compiles and runs next to the compositor with
 correct results — no `887A0036`. The compositor shares the GPU: DEFAULT-heap
 GEMV reads 118.7 vs 144.4 GB/s headless and the round-trip p90 triples
-(155 vs 54 µs). Details: [gguf-gpu-decode.md](gguf-gpu-decode.md) D1 result.
+(155 vs 54 µs). Details: gguf-gpu-decode.md D1 result.
 
 **Source note**: the GPU budget (3801 MB) is measured per-process via
 `QueryVideoMemoryInfo(LOCAL).Budget` with the package designated Game. The historical "~768 MB"
@@ -555,7 +558,7 @@ informed inference unless backed by a Microsoft source.
 
 The `\\?\` long-path prefix does not help: it bypasses MAX_PATH but not the access check.
 
-**Fix A (default, ≤2 GB)**: before MSIX packaging, merge `model.onnx.data` into `model.onnx` to produce a self-contained model file. With no external data file, `ValidateExternalDataPath` is never called and `weakly_canonical` is never invoked. Tool: `scripts/merge_onnx_external_data.py`. CI runs this automatically as part of `build-uwp`. **Caps at the 2 GB protobuf single-file ceiling.**
+**Fix A (default, ≤2 GB)**: before MSIX packaging, merge `model.onnx.data` into `model.onnx` to produce a self-contained model file. With no external data file, `ValidateExternalDataPath` is never called and `weakly_canonical` is never invoked. The merge helper was removed with the ONNX lane. CI ran it automatically as part of `build-uwp`. **Caps at the 2 GB protobuf single-file ceiling.**
 
 **Fix B (patched ORT DLL, shipping since 1.1.8.0 — console-validated 2026-07-15)**: for models whose `.onnx.data` is >2 GB (un-mergeable), a patched `onnxruntime.dll` applies two AppContainer fixes (`patches/onnxruntime-extdata-appcontainer.patch`). The shipping `build-uwp.yml` installs the pinned DLL from the [`vendor-dlls-v1`](https://github.com/gianlucamazza/xllama/releases/tag/vendor-dlls-v1) release (hash in `vendor/onnxruntime-patched/SHA256SUMS`); full source rebuild is `build-uwp-ort-patched.yml` (1–3 h). See `docs/fp16-extdata-runbook.md`.
 
@@ -867,8 +870,8 @@ first version of this fix aborted inline — `m_abort.store(true)` plus a
 disabled Cancel button — which reads correctly until you notice that
 `SetRunning()` is called by more than one job: inference and image generation
 (`MainPage.cpp`). So `m_is_running` means "a job is running", not "text is
-running". `m_abort` is read only by the text loop; images cancel through
-`diffuse-cancel.flag`. An inline abort therefore did the one thing worse than
+running". `m_abort` is read only by the text loop (the removed image lane cancelled through
+`diffuse-cancel.flag`). An inline abort therefore did the one thing worse than
 nothing: it disabled the Cancel button while the image kept running, leaving
 no way to stop the job it claimed to have cancelled.
 `OnCancelClick` already dispatches on both flags, so B routes into it.
@@ -885,6 +888,8 @@ Two things this does **not** cover, by design:
   [release-readiness.md](release-readiness.md).
 
 ## 11. GPU Truth — EP Attribution Without PIX
+
+> Historical: this section analyses the removed ORT/DirectML lane.
 
 PIX for Xbox is GDK tooling gated behind the managed partner program; it is **not available for Developer Mode UWP**. GPU-vs-CPU execution truth is instead established by converging three surfaces (all verified against primary sources, ORT GenAI 0.13.2 / ORT 1.24.4):
 
@@ -904,6 +909,8 @@ PIX for Xbox is GDK tooling gated behind the managed partner program; it is **no
 - D3D12 debug layer: not viable in Developer Mode UWP (`DML_CREATE_DEVICE_FLAG_DEBUG` needs `DirectML.Debug.dll` and ORT creates the DML device internally); DXGI HRESULTs already surface through the SEH translator.
 
 ## 12. Why int4 Decode Is Slow on DirectML (not a missing kernel)
+
+> Historical: this section analyses the removed ORT/DirectML lane.
 
 Desk-check dated 2026-07-08. Corrects the earlier wording that the int4 decode
 collapse (8.8 tok/s) was a "missing fused int4 DML kernel" — the op is present
@@ -948,11 +955,10 @@ asset, #91 postmortem) and larger-model bandwidth. A genuinely fused
 low-bit GPU GEMM would be a DirectML-team feature, not an ORT-side PR; treat GPU
 int4 decode **through DirectML** as blocked upstream, not a local TODO. Our own
 D3D12 compute shader is a separate path: the H6.3 Q4_K GEMV reads packed
-weights at 143 GB/s on Series S ([phase15-re-opt.md](phase15-re-opt.md)
-WS-E / H6.3). On that path a ggml backend (`d3d12`) decodes GGUF faster than the
-CPU on 1.2B and 3B models, on by default for those two catalogue entries. The verdicts are in
-[gguf-gpu-decode.md](gguf-gpu-decode.md), and this section's DirectML verdict
-is unchanged.
+weights at 143 GB/s on Series S (phase15-re-opt.md WS-E / H6.3). On that path
+a ggml backend (`d3d12`) decodes GGUF faster than the CPU on 1.2B and 3B
+models; the catalogue sets `gpu_layers` for the Ministral entries. This
+section's DirectML verdict is unchanged.
 
 **Config tests** (`int4_block_size=128`, `int4_accuracy_level=4` variants of
 SmolLM2-360M) were **built but closed inconclusive 2026-07-09** — not console-
@@ -964,6 +970,7 @@ the historical Phase 3.5 / Phase 5 evidence in `CHANGELOG.md` and
 ## 13. Training and adapters
 
 The training pillar was removed from this product; the app has no train engine.
-Runtime LoRA adapter load remains an inference feature. Historical platform
-notes stay in git history and in the upstream xllama repository
+LoRA adapters were removed too (no adapter fields in `InferenceParams` or
+`SessionParams`). Historical platform notes stay in git history and in the
+upstream xllama repository
 ([training architecture](https://github.com/gianlucamazza/xllama/blob/main/docs/training-architecture.md)).

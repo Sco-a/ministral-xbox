@@ -5,7 +5,7 @@ inference stack (games and assistants), not this chat surface — see
 [positioning.md](./positioning.md). For installation see
 [install-release.md](./install-release.md); for recommended models and settings see
 [recommended-config.md](./recommended-config.md); for the engineering background see
-[technical-report.md](./technical-report.md).
+[architecture.md](./architecture.md).
 
 ## First launch — model download
 
@@ -22,11 +22,10 @@ fails, provisioning via Device Portal or USB
 (`E:\xllama\models\<name>`) is described in
 [model-selection.md](./model-selection.md).
 
-Models are made by their authors and used under their own licences. Most download
-directly from the author's or a community quantizer's Hugging Face repository; a
-few converted builds download from this repository's `models-v1` release, and
-their upstream licences apply (see each model's source card). xllama doesn't
-sell models or apps.
+Models are made by their authors and used under their own licences. The catalogue
+downloads them from the author's or a community quantizer's Hugging Face
+repository; their upstream licences apply (see each model's source card).
+xllama doesn't sell models or apps.
 
 ## Chat
 
@@ -44,7 +43,7 @@ the LAN API is on, a panel on the right shows what the endpoint is doing:
 
 - `● LAN API  http://<console IP>:<port>/v1` — the base URL to give a client
   (green listening, amber starting, red bind error);
-- the request being served (`▶ chat · phi4-mini · 12.4s`) or `idle`;
+- the request being served (`▶ chat · ministral-3-3b-reasoning-2512-q4km · 12.4s`) or `idle`;
 - requests served, `busy` rejections, and the last request's time and tokens;
 - the last failed request in red for 10 minutes.
 
@@ -63,41 +62,27 @@ actions. A correction requires the preferred answer. Each response can be rated
 once; the choice is stored with the conversation and appended to
 `LocalState\training\samples.jsonl`. A cancelled or failed turn keeps any visible answer in history as `[incomplete]`. Feedback is available only for completed replies.
 
-## Model tiers: chat, coding, thinking
+## The model catalogue
 
-The catalogue is not one model in several sizes. Three kinds behave differently
-in ways you will notice, and the picker does not explain them:
+The catalogue (`models.tsv`) holds the Ministral 3B family. The picker shows what it contains:
 
-- **Chat** (the default, Ministral 3B Reasoning 2512 Q4_K_M, ~2.15 GB) — an
-  8192-token context. This is what a first launch gives you. Other catalogue
-  models (coding tiers, embeddings, smaller GGUFs) are in `models.tsv`.
-- **Coding** (`qwen25-coder-1.5b`, with `qwen25-coder-0.5b` as the fast tier)
-  — the same UI, but the session opens a **4096-token** context, because the
-  point of the tier is pasting real source. That is the only difference you
-  set: there is no separate mode to switch on, the model's catalogue entry
-  carries it. Qwen2.5-Coder-3B is no longer in the model list because its
-  licence is non-commercial.
-- **Thinking** (`lfm25-1.2b-thinking`) — reasons before answering. You **see the
-  reasoning stream on screen while it generates**, and the message that is kept
-  when it finishes holds only the final answer. The chain of thought is not
-  saved to the conversation.
+- **Ministral 3 3B Reasoning 2512 Q4_K_M** (the default, ~2.15 GB) — reasons before
+  answering. You **see the reasoning stream on screen while it generates**, and the message
+  that is kept when it finishes holds only the final answer; the chain of thought is not
+  saved to the conversation. Its vision projector (`mmproj`) ships with it, so it also
+  accepts images.
+- **Ministral 3 3B Instruct 2512 Q4_K_M** (experimental) — answers directly, without a
+  reasoning phase.
 
-Two consequences of the thinking tier worth knowing before you blame the app:
+The context is **2048 tokens** by default. Settings also offers 4096, 8192 and 16384; the
+console's memory is the limit.
 
-- If the model spends its whole token budget reasoning and never reaches an
-  answer, the turn is kept and says so:
-  `(reasoning only — the answer did not fit; raise "Max new tokens" in Settings)`.
-  Selecting this model sets **Max new tokens to 1024** (catalogue `n_predict`).
-  Short prompts usually finish under that budget; **hard multi-step questions
-  may still never close the reasoning block** even higher (measured: the
-  “train leaves at 14:05…” prompt spent 768 tokens still inside `<think>`,
-  looping the same arithmetic). Prefer chat or coding tiers unless you want to
-  watch a model reason. Console gate `thinkdone` pins a short happy path.
-- **KV-cache reuse is skipped for thinking models.** The saved conversation holds
-  the stripped answer while the cache holds the full reasoning, so the two can
-  never match on the way back; reusing it would be wrong rather than fast.
-  Returning to a thinking conversation therefore re-reads it, and the first turn
-  after a switch is slower than it would be on a chat model.
+If the model spends its whole token budget reasoning and never reaches an
+answer, the turn is kept and says so:
+`(reasoning only — the answer did not fit; raise "Max new tokens" in Settings)`.
+Short prompts usually finish under the budget; hard multi-step questions may
+still never close the reasoning block even higher. Raise **Max new tokens** in
+Settings when you want a longer answer.
 
 ## When the context fills up
 
@@ -113,8 +98,7 @@ What happens then is deliberate, and only one half of it is visible:
   the context is nearly full.
 - **A single message longer than the whole context is refused**, not truncated:
   `prompt too long: N tokens exceed n_ctx=M — shorten the message or start a new
-chat`. On a coding session that ceiling is 4096 tokens, roughly 13 KB of dense
-  source.
+chat`.
 
 ## Settings (`[S]`)
 
@@ -123,8 +107,6 @@ chat`. On a coding session that ceiling is 4096 tokens, roughly 13 KB of dense
   [model-selection.md](./model-selection.md)). Selecting an entry with a
   download URL fetches it on the spot; entries without one expect USB or
   Device Portal provisioning.
-  The read-only **Runtime LoRA** line shows the selected entry's adapter and
-  scale, or `none`; adapter configuration remains part of the catalogue manifest.
 - **Sampling** — Temperature, Top-p, Top-k, Repetition penalty, Max new tokens.
   Each of the first four shows the value a reply uses and where it comes from:
   _default_, _model's value_ (the selected model's catalogue entry), or _your
@@ -148,16 +130,15 @@ chat`. On a coding session that ceiling is 4096 tokens, roughly 13 KB of dense
 - **EP routing (per conversation)** — retained upstream setting, inert
   in this fork. There is no DirectML text asset (`gpu_model`) in the
   catalogue and none is downloaded, so every routing mode resolves
-  to the CPU GGUF model (llama.cpp on D3D12). The upstream DML
-  routing measurements in [benchmarks.md](./benchmarks.md) do not
-  apply to this build.
+  to the GGUF model (llama.cpp on D3D12), and the control is disabled for
+  GGUF entries.
 - **LAN API** — enables or stops the OpenAI-compatible and native Ollama
   endpoint (`/api/chat`, `/api/generate`, `/api/ps`) immediately,
   without restarting the app. The port must be 1025–49151 except 11443. The
   status line reports the active listener, with the full base URL, or the bind
   error; the main screen's LAN API panel (above) shows live activity. Besides chat, the
-  endpoint can pull trusted catalogue models, return embedding vectors, and record
-  preferences. Image generation is not available through it
+  endpoint can pull trusted catalogue models and record preferences. Image generation
+  is not available through it
   (the endpoint answers `501`, like the pad Image dialog). The endpoint **shares the one loaded model
   with the chat UI**: a LAN request while you are generating on the pad gets
   a "busy" reply, and a LAN request naming a different model swaps the loaded
@@ -166,8 +147,8 @@ chat`. On a coding session that ceiling is 4096 tokens, roughly 13 KB of dense
   model you are using in the app
   ([model residency](api-endpoint.md#model-residency-keep_alive-apips)). It is unauthenticated: enable it only on a
   trusted LAN; see [api-endpoint.md](api-endpoint.md). Open WebUI: see
-  [api-endpoint.md § Open WebUI](api-endpoint.md#open-webui). Embedding models are API-only
-  and do not appear in the chat picker. If another GUI/API download is writing,
+  [api-endpoint.md § Open WebUI](api-endpoint.md#open-webui). If another GUI/API
+  download is writing,
   provisioning reports a busy error; retry after that download completes.
 - **Report inappropriate generated content** — opens a GitHub Issues form
   (Store policy 11.16). Present on both SKUs.
@@ -177,16 +158,14 @@ works** (persistent `llama_context`; measured ratios in
 [benchmarks.md](benchmarks.md)). Only **EP routing** is greyed out: GGUF models
 are not routed per conversation.
 
-- **LFM2.5-1.2B** runs its matmuls on the GPU by default. The model list
-  says "GGUF · GPU" for it. The Qwen2.5-Coder-3B GPU numbers in the
-  benchmarks are an earlier measurement; that model is no longer in the
-  model list.
-- **Other GGUF models** run on the CPU.
+- The Ministral entries run their matmuls on the GPU by default (`gpu_layers`
+  in the catalogue).
+- **Other GGUF models** without `gpu_layers` run on the CPU.
 - **Operator override:** `gguf_gpu_layers.txt` in LocalState overrides this
-  (`0` forces the CPU; see [gguf-gpu-decode.md](gguf-gpu-decode.md)). There is
-  no Settings option for it. Hybrid prefix snapshots (LFM2 API prefill reuse,
-  including a turn that changes only the last few tokens of the previous
-  prompt) are on by default; `hybrid-prefix-snapshots.txt` = `0` opts out.
+  (`0` forces the CPU). There is no Settings option for it. Hybrid prefix
+  snapshots (API prefill reuse, including a turn that changes only the last few
+  tokens of the previous prompt) are on by default;
+  `hybrid-prefix-snapshots.txt` = `0` opts out.
 - **Thread count:** `gguf_n_threads.txt` in LocalState sets llama.cpp threads
   for interactive GGUF chat (GUI and LAN API). Absent, `0`, an invalid
   value, or one above 512 keeps auto-detect (capped at 6 on UWP); a valid

@@ -146,7 +146,7 @@ inline std::wstring manifest_mmproj_file(const ManifestEntry& e) {
 }
 
 // ADR 0007: the session parameters for a catalogue model id — the one way GUI
-// chat, LAN chat, embeddings and pull build a session (session_spec.h). Reads
+// chat, LAN chat and pull build a session (session_spec.h). Reads
 // the merged catalogue, the model directory, the GPU-layers knob and the
 // optional GGUF thread-count knob.
 SessionParams CatalogueSessionParams(const std::string& model);

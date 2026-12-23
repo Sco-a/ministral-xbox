@@ -133,6 +133,9 @@ struct DecodeLoopParams {
     llama_token reasoning_close = -1;
     int reasoning_budget = -2;
     bool reasoning_open_prefilled = false;
+    // Bench knob (InferenceParams::ignore_eog): decode through end-of-generation
+    // so a run produces exactly n_predict tokens.
+    bool ignore_eog = false;
     const std::atomic<bool>* abort_flag = nullptr;
     // Streamed piece-by-piece to the caller (chat UI token stream, CLI echo).
     std::function<void(std::string_view)> on_token;
@@ -155,8 +158,6 @@ struct DecodeLoopResult {
     double first_token_ms = 0.0;
     DecodeTermination termination = DecodeTermination::TokenLimit;
     int decode_rc = 0;
-    int n_drafted = 0;
-    int n_accepted = 0;
     // Host-side breakdown (ms) for the 3B host gap: sampling, llama_decode
     // (graph build + backend) and token emission.
     double sample_ms = 0.0;
@@ -189,8 +190,6 @@ inline void finish_decode(const DecodeLoopResult& loop, InferenceResult& res,
     res.termination = loop.termination;
     res.decode_rc = loop.decode_rc;
     res.n_eval = loop.n_generated;
-    res.n_drafted = loop.n_drafted;
-    res.n_spec_accepted = loop.n_accepted;
     res.ended_with_stop = loop.termination == DecodeTermination::StopSequence;
     if (wd.stalled()) {
         res.termination = DecodeTermination::Stalled;
@@ -302,12 +301,10 @@ inline llama_token sample_greedy_gpu(const DecodeLoopParams& p) {
     return static_cast<llama_token>(id);
 }
 
-// Record an accepted token in history / session bookkeeping.
+// Record an accepted token in session bookkeeping.
 inline void accept_token(const DecodeLoopParams& p, llama_token token) {
     if (p.on_accepted)
         p.on_accepted(token);
-    else if (p.token_history)
-        p.token_history->push_back(token);
 }
 
 // The one end-of-generation decision for every branch of decode_loop (classic,
@@ -392,15 +389,6 @@ inline bool classic_step(const DecodeLoopParams& p, llama_token token, std::stri
 // run_inference already counted it and LlamaSession did not; this unifies on the
 // counting version, which is why LlamaSession's figure moves by one token on a
 // stop-sequence finish.
-//
-// classic path as non-spec (so greedy output matches). Drafts are then verified
-// with a multi-token batch of *only* the draft tokens (W2.2). Rejected tails
-// use llama_memory_seq_rm; a refused rewind ends generation (W2.3).
-//
-// Correctness note (2026-08-07): feeding [lead, draft...] in one batch and
-// sampling index 0 for the first draft diverged from sequential greedy even
-// with n_spec_accepted=0 — batch logits after lead were not equivalent to a
-// single-token decode of lead on this stack. Commit lead first, then speculate.
 inline DecodeLoopResult decode_loop(const DecodeLoopParams& p, std::string& output_text) {
     DecodeLoopResult out;
     // reasoning_effort: once the cap is spent, force the closer instead of
@@ -433,8 +421,7 @@ inline DecodeLoopResult decode_loop(const DecodeLoopParams& p, std::string& outp
             llama_sampler_accept(p.sampler, token); // the chain saw every token
         if (detail::stops_at_eog(p, token)) {
             out.termination = DecodeTermination::EndOfGeneration;
-            log_output("[xllama] EOG after " + std::to_string(out.n_generated) + " tokens
-");
+            log_output("[xllama] EOG after " + std::to_string(out.n_generated) + " tokens\n");
             break;
         }
 

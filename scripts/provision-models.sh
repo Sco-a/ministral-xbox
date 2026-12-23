@@ -2,7 +2,7 @@
 # provision-models.sh — push catalogue models onto the Xbox LocalState over WDP.
 #
 # The app normally downloads models on demand from inside the UI. In Dev Mode
-# (no text input) the headless validators (validate-console.sh routing/taesd,
+# (no text input) the headless validators (validate-console.sh,
 # validate-logit-parity.sh) need specific models pre-seeded. This script fetches
 # a model's files from the manifest's hf_base_url and uploads them to
 # LocalState\models\<name>\..., reusing deploy.sh's WDP upload-file (which auto-
@@ -36,15 +36,12 @@ MANIFEST="${REPO_ROOT}/uwp/models/manifest.json"
 	exit 2
 }
 
-# Models the full-functionality live test needs pre-seeded: chat GGUF, the CPU
-# text model, the parity-validated DML text asset (routing re-enabled for the
-# rmsfix -v2 graph, dml_text_model_ok in routing_policy.h) and diffusion.
-# qwen25-coder-0.5b and lfm25-1.2b-thinking are here because validate-console.sh
-# names them directly (coderpaste needs the coding n_ctx 4096 regime; thinkcut/
-# thinkdone need a reasoning model). The runbook tells operators to seed with
-# --all-test and then run the suite, so anything the suite hard-requires belongs
-# in this list — a gate that fails on a missing model reads like a product bug.
-ALL_TEST=(lfm25-350m smollm2-360m-cpu-int4 smollm2-360m-dml-fp16-v2 sd-turbo-fp16 qwen25-coder-0.5b lfm25-1.2b-thinking)
+# Models the full-functionality live test needs pre-seeded: the Ministral
+# reasoning model (default chat, with its mmproj file) and the Instruct model.
+# The runbook tells operators to seed with --all-test and then run the suite, so
+# anything the suite hard-requires belongs in this list — a gate that fails on a
+# missing model reads like a product bug.
+ALL_TEST=(ministral-3-3b-reasoning-2512-q4km ministral-3-3b-instruct-2512-q4km)
 
 FORCE=false
 MODELS=()
@@ -56,7 +53,7 @@ m=json.load(open(sys.argv[1]))
 for e in m["models"]:
     if "name" not in e: continue
     src = "auto" if e.get("hf_base_url") else "USB-only"
-    print("  %-24s %-10s %-8s %s" % (e["name"], e.get("kind","ort-genai"), src, e.get("display","")))' "$MANIFEST"
+    print("  %-24s %-10s %-8s %s" % (e["name"], e.get("kind","gguf"), src, e.get("display","")))' "$MANIFEST"
 		exit 0
 		;;
 	--all-test) MODELS+=("${ALL_TEST[@]}") ;;
@@ -144,11 +141,13 @@ provision_one() {
 		[[ "$filename" == "BASE" ]] && continue
 		[[ -z "$filename" ]] && continue
 
-		# Split filename into subdir (backslash) + basename for the device path.
-		local base_name subdir remote_dir
-		base_name="${filename##*/}"
-		if [[ "$filename" == */* ]]; then
-			subdir="${filename%/*}"
+		# Split filename into subdir + basename for the device path. The
+		# manifest may write Windows-style subdirs (mmproj\...); normalize.
+		local base_name subdir remote_dir rel
+		rel="${filename//\\//}"
+		base_name="${rel##*/}"
+		if [[ "$rel" == */* ]]; then
+			subdir="${rel%/*}"
 			remote_dir="models\\${model}\\${subdir//\//\\}"
 		else
 			remote_dir="models\\${model}"
@@ -161,11 +160,17 @@ provision_one() {
 		fi
 
 		# Unique per-asset temp dir keeping the correct basename (deploy.sh
-		# upload-file derives the device filename from it). Multiple files share
-		# the basename "model.onnx" (text_encoder/unet/vae_decoder), so a flat
-		# temp name would collide; a fresh download each time (no -C - resume)
-		# avoids reusing a stale partial from a different asset.
-		local url="${base}/${remote}"
+		# upload-file derives the device filename from it). Two files can share
+		# a basename, so a flat temp name would collide; a fresh download each
+		# time (no -C - resume) avoids reusing a stale partial from another asset.
+		# A files[].remote may be an absolute URL (a file hosted outside the
+		# entry's hf_base_url, e.g. the mmproj on ggml-org); keep it as-is.
+		local url
+		if [[ "$remote" == http://* || "$remote" == https://* ]]; then
+			url="$remote"
+		else
+			url="${base}/${remote}"
+		fi
 		local tmp_dir="${WORK_DIR}/${remote//\//_}.d"
 		mkdir -p "$tmp_dir"
 		local tmp="${tmp_dir}/${base_name}"
@@ -192,12 +197,13 @@ provision_one() {
 	# "provisioned" were gone minutes later — the routing gate then failed for a
 	# reason that had nothing to do with the code under test.
 	if [[ $rc -eq 0 ]]; then
-		local missing=0 vfile vbase vsub vdir
+		local missing=0 vfile vbase vsub vdir vrel
 		while IFS=$'\t' read -r vfile _; do
 			[[ "$vfile" == "BASE" || -z "$vfile" ]] && continue
-			vbase="${vfile##*/}"
-			if [[ "$vfile" == */* ]]; then
-				vsub="${vfile%/*}"
+			vrel="${vfile//\\//}"
+			vbase="${vrel##*/}"
+			if [[ "$vrel" == */* ]]; then
+				vsub="${vrel%/*}"
 				vdir="models\\${model}\\${vsub//\//\\}"
 			else
 				vdir="models\\${model}"

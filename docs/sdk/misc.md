@@ -2,19 +2,22 @@
 
 ## Tool budget error
 
-Format the overflow error for a tool proposal. The baseline counts the same
-retained transcript rendered without tools. The formatter sets `param` when
-either the baseline or the added tool tokens independently exceed the input
-budget and the other fits. Pass `-1` for an unavailable baseline.
+Format the overflow error for a tool proposal. The baseline counts the same retained
+transcript rendered without tools. The formatter sets `param` when either the baseline or the
+added tool tokens independently exceed the input budget and the other fits. Pass `-1` for an
+unavailable baseline.
 
 ```cpp
+inline constexpr const char* kContextLengthExceeded = "context_length_exceeded";
+inline constexpr const char* kToolBudgetParamTools = "tools";
+inline constexpr const char* kToolBudgetParamMessages = "messages";
+
 struct ToolBudgetError {
     std::string message;
     const char* param; // "tools", "messages", or empty
-    const char* code;  // "context_length_exceeded"
+    const char* code;  // kContextLengthExceeded
 };
 
-std::string tool_prompt_too_long_prefix(int n_tokens, int n_predict, int n_ctx);
 ToolBudgetError tool_prompt_too_long(int n_tokens, int n_tokens_without_tools, int n_predict,
                                      int n_ctx);
 ```
@@ -23,15 +26,15 @@ ToolBudgetError tool_prompt_too_long(int n_tokens, int n_tokens_without_tools, i
 
 ```cpp
 enum class CancelTarget {
-    None,  // nothing is running
-    Image, // diffuse-cancel.flag
-    Text,  // the inference abort flag
+    None, // nothing is running
+    Text, // the inference abort flag, polled per token
 };
 
-CancelTarget cancel_target(bool image_running, bool text_running);
+CancelTarget cancel_target(bool text_running);
 ```
 
-Precedence: image > text.
+Only text inference can be running, so `Text` is the only target a cancel can select. The
+generic is-running flag is safe to pass as `text_running`.
 
 ## JSON Utilities
 

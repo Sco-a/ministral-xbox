@@ -52,6 +52,63 @@ std::string model_basename(const std::string& model_id) {
 
 } // namespace
 
+bool model_is_qwen(const std::string& model_id) {
+    return to_lower(model_basename(model_id)).find("qwen") != std::string::npos;
+}
+
+bool model_is_qwen3(const std::string& model_id) {
+    // Qwen3 / Qwen3.5 thinking models. Must NOT match Qwen2.5 / Qwen2.5-Coder
+    // (basename "qwen25-coder-1.5b", "Qwen2.5-Coder-…").
+    const std::string b = to_lower(model_basename(model_id));
+    return b.find("qwen3") != std::string::npos || b.find("qwen-3") != std::string::npos;
+}
+
+bool model_is_qwen35(const std::string& model_id) {
+    const std::string b = to_lower(model_basename(model_id));
+    for (const char* tag : {"qwen35", "qwen3.5", "qwen3_5", "qwen-3.5"})
+        if (b.find(tag) != std::string::npos)
+            return true;
+    return false;
+}
+
+bool model_is_gemma(const std::string& model_id) {
+    return to_lower(model_basename(model_id)).find("gemma") != std::string::npos;
+}
+
+bool model_is_gemma4(const std::string& model_id) {
+    const std::string b = to_lower(model_basename(model_id));
+    return b.find("gemma4") != std::string::npos || b.find("gemma-4") != std::string::npos ||
+           b.find("gemma_4") != std::string::npos;
+}
+
+bool model_is_llama(const std::string& model_id) {
+    return to_lower(model_basename(model_id)).find("llama") != std::string::npos;
+}
+
+bool model_is_phi(const std::string& model_id) {
+    return to_lower(model_basename(model_id)).find("phi") != std::string::npos;
+}
+
+bool model_is_granite(const std::string& model_id) {
+    return to_lower(model_basename(model_id)).find("granite") != std::string::npos;
+}
+
+bool model_is_olmoe(const std::string& model_id) {
+    const std::string b = to_lower(model_basename(model_id));
+    return b.find("olmoe") != std::string::npos || b.find("olmo-e") != std::string::npos ||
+           b.find("olmo_e") != std::string::npos;
+}
+
+bool model_is_smollm3(const std::string& model_id) {
+    const std::string b = to_lower(model_basename(model_id));
+    return b.find("smollm3") != std::string::npos || b.find("smol-lm3") != std::string::npos ||
+           b.find("smol_lm3") != std::string::npos;
+}
+
+bool model_is_smolvlm(const std::string& model_id) {
+    return to_lower(model_basename(model_id)).find("smolvlm") != std::string::npos;
+}
+
 bool model_is_mistral(const std::string& model_id) {
     const std::string b = to_lower(model_basename(model_id));
     return b.find("mistral") != std::string::npos || b.find("ministral") != std::string::npos;

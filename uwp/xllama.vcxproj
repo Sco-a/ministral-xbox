@@ -263,7 +263,7 @@
   </ItemGroup>
 
   <!-- =====================================================================
-       Source files — ORT GenAI + DirectML engine (llama.cpp removed from UWP)
+       Source files — llama.cpp engine
        ===================================================================== -->
 
   <!-- Native DLLs from NuGet: must be app-local for UWP container.
@@ -271,7 +271,7 @@
   <ItemGroup>
     <!-- TargetPath flattens each DLL to the package root so the Windows loader
          finds them on startup (UWP only searches the package root, not subdirs). -->
-    <!-- VC++ runtime DLLs required by onnxruntime.dll and onnxruntime-genai.dll.
+    <!-- VC++ runtime DLLs required by the app-local CRT.
          These packages are built with the desktop runtime (/MD, linking MSVCP140.dll
          not MSVCP140_APP.dll), so they cannot find it from System32 in AppContainer.
          Bundling them in the package root makes them app-local and loader-accessible.
@@ -295,22 +295,23 @@
   </ItemGroup>
 
   <!-- No model is bundled in the MSIX (Exp 2 validated 2026-07-08): the app
-       downloads models on first launch from the catalogue (models/manifest.json,
-       GitHub Release assets) or accepts USB/Device-Portal provisioning. -->
+       downloads models on first launch from the catalogue (models.tsv in Dev
+       Mode, the signed models\manifest.json in the Store SKU) or accepts
+       USB/Device-Portal provisioning. -->
 
-  <!-- Model catalogue: always bundled (both variants) at InstalledPath\models\manifest.json.
-       A LocalState\manifest.json uploaded via Device Portal overrides it (see
-       LoadModelManifest in model-downloader.cpp). -->
+  <!-- Model catalogues. Dev Mode reads models.tsv (one row per downloadable
+       file, see models.tsv at the repo root); the Store SKU reads the signed
+       models\manifest.json, which the release workflow signs (it edits
+       uwp/models/manifest.json before MSBuild). LoadModelManifest also accepts
+       a LocalState\manifest.json override in Dev Mode. -->
   <ItemGroup>
-    <!-- Runtime model catalogue of the fork (one row per downloadable file,
-         see models.tsv at the repo root). This is the only catalogue the
-         package ships: the legacy general-purpose manifest.json (ORT/DML and
-         diffusion entries) is no longer deployed. LoadModelManifest still
-         accepts a LocalState\manifest.json override and keeps the JSON
-         fallback in code for builds without the TSV. -->
     <None Include="..\models.tsv">
       <DeploymentContent>true</DeploymentContent>
       <TargetPath>models.tsv</TargetPath>
+    </None>
+    <None Include="models\manifest.json" Condition="'$(XllamaStoreSku)' == 'true'">
+      <DeploymentContent>true</DeploymentContent>
+      <TargetPath>models\manifest.json</TargetPath>
     </None>
   </ItemGroup>
 
@@ -384,14 +385,8 @@
     <!-- C7 wiring for the Pithos-reuse workstreams (r67 §4). C3's
          startup_progress.h is header-only (c3-ui-contract.md), so only the
          header is listed; C6's prefix_snapshot.cpp is a static_assert-only TU
-         and is safe to compile in every lane. C1's api_auth helper has not
-         landed yet: Exists() keeps this project buildable until it does, and
-         the owning workstream must drop the Condition when it adds the file.
-         C2's request is in Plano/Agentes/OneS-GPU/50-CODE/c2-vcxproj-request.md
-         (outside this repo). -->
+         and is safe to compile in every lane. -->
     <ClCompile Include="..\src\bridge\prefix_snapshot.cpp" />
-    <ClCompile Include="..\src\bridge\api_auth.cpp" Condition="Exists('..\src\bridge\api_auth.cpp')" />
-    <ClInclude Include="..\include\xllama\api_auth.h" Condition="Exists('..\include\xllama\api_auth.h')" />
     <ClInclude Include="..\include\xllama\startup_progress.h" />
     <ClCompile Include="..\src\bridge\thinking_split.cpp" />
     <ClCompile Include="..\src\bridge\tool_budget.cpp" />

@@ -2,7 +2,7 @@
  *
  *   cc -std=c99 -Wall -Wextra -O2 -lm -Isrc/bridge/pithos \
  *      src/bridge/pithos/pithos_kernels.c src/bridge/pithos/pithos_kernels_selftest.c \
- *      -o /tmp/opencode/pithos-selftest && /tmp/opencode/pithos-selftest
+ *      -o /tmp/pithos-selftest && /tmp/pithos-selftest
  *
  * The reference functions below are transcribed from Pithos 39f9b6f src/quant.c
  * (quantize_q8_K_scalar and the GGML_Q6_K branch of dequant_row).

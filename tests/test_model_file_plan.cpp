@@ -265,15 +265,13 @@ TEST_CASE("plan: #370 (c) incomplete GPU weights are not routing-ready") {
     };
     CHECK_FALSE(weight_pins_verified(present, expected));
     CHECK_FALSE(gpu_tree_ready_for_routing(weight_pins_verified(present, expected), true));
-    CHECK_FALSE(gpu_ready_for_routing(false, true));
 
     RoutingSettings s;
     s.mode = RoutingMode::Auto;
     s.token_threshold = 1;
     s.cpu_model = "cpu-model";
     s.gpu_model = "smollm2-360m-dml-fp16-v2";
-    const bool gpu_ok = gpu_ready_for_routing(
-        gpu_tree_ready_for_routing(weight_pins_verified(present, expected), true), false);
+    const bool gpu_ok = gpu_tree_ready_for_routing(weight_pins_verified(present, expected), true);
     auto d = decide_routing(s, 100, false, gpu_ok);
     CHECK_FALSE(d.use_gpu);
     CHECK(d.active_model == "cpu-model");
@@ -306,14 +304,13 @@ TEST_CASE("plan: #370 size-only weights without .complete are not routing-ready"
     const bool expected_verified =
         gpu_tree_ready_for_routing(weight_pins_verified(present, expected), complete_marker);
     CHECK_FALSE(expected_verified);
-    CHECK_FALSE(gpu_ready_for_routing(expected_verified, false));
 
     RoutingSettings s;
     s.mode = RoutingMode::Auto;
     s.token_threshold = 1;
     s.cpu_model = "cpu-model";
     s.gpu_model = "smollm2-360m-dml-fp16-v2";
-    auto d = decide_routing(s, 100, false, gpu_ready_for_routing(expected_verified, false));
+    auto d = decide_routing(s, 100, false, expected_verified);
     CHECK_FALSE(d.use_gpu);
     CHECK(d.active_model == "cpu-model");
 }
@@ -357,9 +354,8 @@ TEST_CASE("sidecar write: no prior marker hashes every file; wrong hash is not O
     const bool names_present = true;
     const bool had_marker = false;
     CHECK(gpu_needs_provision(names_present, had_marker));
-    const bool expected_verified = names_present && had_marker;
-    CHECK_FALSE(gpu_ready_for_routing(expected_verified, false));
-    CHECK_FALSE(gpu_ready_for_routing(expected_verified, true));
+    const bool expected_verified = gpu_tree_ready_for_routing(names_present, had_marker);
+    CHECK_FALSE(expected_verified);
 }
 
 TEST_CASE("download space includes simultaneous staging and rollback storage") {

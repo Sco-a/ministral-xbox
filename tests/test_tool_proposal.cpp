@@ -1136,68 +1136,6 @@ TEST_CASE("an LFM replay refuses call arguments that are not a JSON object (#664
           std::string::npos);
 }
 
-TEST_CASE("a reconstructed LFM call parses back to the same name and arguments (#664)") {
-    xllama::ToolSpec search;
-    search.name = "search";
-    search.description = "search";
-    search.parameters_json =
-        R"({"type":"object","properties":{"query":{"type":"string"},"limit":{"type":"integer"},)"
-        R"("ratio":{"type":"number"},"exact":{"type":"boolean"},"cursor":{},)"
-        R"("filter":{"type":"object"},"tags":{"type":"array"}}})";
-    const std::vector<xllama::ToolSpec> tools{search, ping_tool()};
-    const std::vector<std::string> arguments{
-        R"({"query":"it's \"quoted\"\nC:\\path\r\tend ünï","limit":-3,"ratio":0.25,)"
-        R"("exact":false,"cursor":null,"filter":{"lang":"it","min":1.5,"ok":true,"none":null},)"
-        R"("tags":["a'b",2,[true]]})",
-        R"({"text":""})",
-        R"({})",
-    };
-    const std::vector<std::string> names{"search", "ping", "ping"};
-
-    for (const char* name : {"LFM2.5-Instruct.jinja", "LFM2-8B-A1B.jinja"}) {
-        INFO("template: " << name);
-        const std::string jinja = read_template(name);
-        REQUIRE_FALSE(jinja.empty());
-        std::vector<xllama::ChatMessage> replay = replayed_ping();
-        replay[1].tool_calls.clear();
-        for (size_t i = 0; i < names.size(); ++i) {
-            xllama::ToolCall call;
-            call.id = "call_" + std::to_string(i + 1);
-            call.name = names[i];
-            call.arguments_json = arguments[i];
-            replay[1].tool_calls.push_back(call);
-        }
-        const xllama::ToolTemplateResult rendered = xllama::render_tool_prompt(
-            nullptr, "", jinja, replay, tools, xllama::ToolChoice::Auto, "");
-        REQUIRE_MESSAGE(rendered.ok, rendered.error);
-        const size_t start = rendered.prompt.find("<|tool_call_start|>");
-        const std::string end_marker = "<|tool_call_end|>";
-        const size_t end = rendered.prompt.find(end_marker, start);
-        REQUIRE(start != std::string::npos);
-        REQUIRE(end != std::string::npos);
-        const std::string call_text =
-            rendered.prompt.substr(start, end + end_marker.size() - start);
-        MESSAGE("rendered: " << call_text);
-
-        // The same text, as the model would generate it on the next turn.
-        const std::vector<xllama::ChatMessage> user{message(xllama::ChatRole::User, "go")};
-        const xllama::ToolParseResult parsed = xllama::parse_tool_generation(
-            nullptr, "", jinja, user, tools, xllama::ToolChoice::Auto, "", call_text, false);
-        REQUIRE_FALSE(parsed.parser_threw);
-        REQUIRE(parsed.calls.size() == names.size());
-        for (size_t i = 0; i < names.size(); ++i) {
-            CAPTURE(i);
-            CHECK(parsed.calls[i].name == names[i]);
-            CHECK(parsed.calls[i].complete);
-            const auto got = nlohmann::json::parse(parsed.calls[i].arguments, nullptr, false);
-            CHECK(got == nlohmann::json::parse(arguments[i]));
-        }
-    }
-}
-
-// A real LFM2.5 GGUF. Its own template renders tool_calls, so the reconstruction
-// must write the call exactly as that template does; then the model answers a
-// replayed turn rendered through the template that drops the calls.
 TEST_CASE("a replayed LFM call matches the GGUF template and the model answers it (opt-in: "
           "XLLAMA_TOOL_MODEL)") {
     const char* model_env = std::getenv("XLLAMA_TOOL_MODEL");
@@ -1266,7 +1204,7 @@ TEST_CASE("a replayed LFM call matches the GGUF template and the model answers i
     CHECK(parsed.content.find("21") != std::string::npos);
 }
 
-// xllama #610: two upstream LFM2 parser fixes the pin predates (patches/0006, 0007).
+// xllama #610: an upstream LFM2 parser fix the pin predates (patch 0006).
 TEST_CASE("LFM2.5: a raw control character in a string argument still parses (0006)") {
     const std::string jinja = read_template("LFM2.5-Instruct.jinja");
     REQUIRE_FALSE(jinja.empty());
@@ -1278,34 +1216,4 @@ TEST_CASE("LFM2.5: a raw control character in a string argument still parses (00
     REQUIRE(parsed.calls.size() == 1);
     CHECK(parsed.calls[0].name == "ping");
     CHECK(parsed.calls[0].arguments.find("a\\nb") != std::string::npos); // valid JSON escape
-}
-
-TEST_CASE("LFM2.5: an undeclared tool call is a call in auto mode, never under required (0007)") {
-    const std::string jinja = read_template("LFM2.5-Instruct.jinja");
-    REQUIRE_FALSE(jinja.empty());
-    const std::vector<xllama::ChatMessage> msgs{message(xllama::ChatRole::User, "reseat the sim")};
-    const std::vector<xllama::ToolSpec> tools{ping_tool()};
-    const std::string undeclared = "<|tool_call_start|>[reseat_sim_card()]<|tool_call_end|>";
-
-    // auto: surfaced as the call the model made, not forced onto `ping`.
-    const xllama::ToolParseResult automatic = xllama::parse_tool_generation(
-        nullptr, false, jinja, msgs, tools, xllama::ToolChoice::Auto, "", undeclared, false);
-    REQUIRE(automatic.calls.size() == 1);
-    CHECK(automatic.calls[0].name == "reseat_sim_card");
-    const xllama::ToolTemplateResult auto_prompt = xllama::render_tool_prompt(
-        nullptr, false, jinja, msgs, tools, xllama::ToolChoice::Auto, "");
-    REQUIRE_MESSAGE(auto_prompt.ok, auto_prompt.error);
-    CHECK(auto_prompt.grammar.gbnf.find("tool-undeclared") != std::string::npos);
-
-    // required and named: the strict grammar admits declared tools only, so a
-    // request that must call a tool it offered still gets one of them.
-    for (const xllama::ToolChoice choice :
-         {xllama::ToolChoice::Required, xllama::ToolChoice::Named}) {
-        const xllama::ToolTemplateResult strict =
-            xllama::render_tool_prompt(nullptr, false, jinja, msgs, tools, choice, "ping");
-        REQUIRE_MESSAGE(strict.ok, strict.error);
-        CHECK_FALSE(strict.grammar.lazy);
-        CHECK(strict.grammar.gbnf.find("tool-undeclared") == std::string::npos);
-        CHECK(strict.grammar.gbnf.find("ping") != std::string::npos);
-    }
 }
