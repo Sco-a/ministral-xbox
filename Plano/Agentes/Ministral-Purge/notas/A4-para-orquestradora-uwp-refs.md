@@ -2,16 +2,16 @@
 
 ## Bloqueantes (hardcoded em código executável)
 
-| Arquivo | Linha | Código | Modelo legado | Ação |
-|---------|-------|--------|---------------|------|
-| `uwp/api-server.cpp` | 2721 | `if (model == "embed-bge-m3" && dimensions != 0 && dimensions != 1024)` | `embed-bge-m3` | Remover validação hardcoded; usar manifest entry `role == "embedding"` + `n_ctx`/`dimensions` do catálogo |
-| `uwp/inference-bridge.cpp` | 373 | `model_name = "smollm2-360m-cpu-int4"` | `smollm2-360m-cpu-int4` | Trocar para `ministral-3-3b-reasoning-2512-q4km` ou abortar com erro (consistente com `main_loop()` que aborta se `model.txt` ausente) |
+| Arquivo                    | Linha | Código                                                                  | Modelo legado           | Ação                                                                                                                                   |
+| -------------------------- | ----- | ----------------------------------------------------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `uwp/api-server.cpp`       | 2721  | `if (model == "embed-bge-m3" && dimensions != 0 && dimensions != 1024)` | `embed-bge-m3`          | Remover validação hardcoded; usar manifest entry `role == "embedding"` + `n_ctx`/`dimensions` do catálogo                              |
+| `uwp/inference-bridge.cpp` | 373   | `model_name = "smollm2-360m-cpu-int4"`                                  | `smollm2-360m-cpu-int4` | Trocar para `ministral-3-3b-reasoning-2512-q4km` ou abortar com erro (consistente com `main_loop()` que aborta se `model.txt` ausente) |
 
 ## Comentários históricos (não bloqueiam, mas poluem)
 
-| Arquivo | Linha | Conteúdo |
-|---------|-------|----------|
-| `uwp/model-downloader.cpp` | 1132 | Comentário menciona `sd-turbo-fp16` como exemplo de modelo que sumia com override stale |
+| Arquivo                    | Linha | Conteúdo                                                                                |
+| -------------------------- | ----- | --------------------------------------------------------------------------------------- |
+| `uwp/model-downloader.cpp` | 1132  | Comentário menciona `sd-turbo-fp16` como exemplo de modelo que sumia com override stale |
 
 ## Catálogo (manifest.json / models.tsv) — fora do escopo deste agente (ver B1)
 
@@ -29,6 +29,7 @@ O `uwp/models/manifest.json` contém 19 modelos legados. O `models.tsv` contém 
 ## Observação: System prompt default
 
 `chat_prompt.h:16` e `21-31` definem `kDefaultSystemPrompt` e `kMistralReasoningSystem` em **PT-BR**. O contexto compartilhado §9 diz "Manter o oficial em inglês do repo original". Confirmar se:
+
 - O **template** (já oficial Mistral) — OK
 - O **system prompt injetado pelo app** — precisa virar inglês?
 

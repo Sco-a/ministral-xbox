@@ -34,12 +34,14 @@ git push origin --delete \
 ## 2. Apagar branches locais extras
 
 ### Em `xllama-agy-ministral/`
+
 ```bash
 cd /home/sco/Code/Projetos/XboxQwen35/xllama-agy-ministral
 git branch -d cleanup/ministral-purge   # já merged em main/agy/ministral-gpu
 ```
 
 ### Em `xllama-ci/`
+
 ```bash
 cd /home/sco/Code/Projetos/XboxQwen35/xllama-ci
 git branch -d cleanup/ministral-purge
@@ -116,11 +118,11 @@ ls -la /home/sco/Code/Projetos/XboxQwen35/*.msix /home/sco/Code/Projetos/XboxQwe
 
 ## Resumo do que fica
 
-| Item | Estado final |
-|------|--------------|
-| `xllama-agy-ministral/` | 2 branches locais (`agy/ministral-gpu`, `main`) |
-| `xllama-ci/` | 1 branch local (`main`) |
-| Remote `origin` | 1 branch (`main`) |
-| Worktrees | 3 (2 checkouts + 1 sessão) |
-| Raiz `XboxQwen35/` | Sem `.msix`, `.cer`, `crash.dmp`, `ci-artifact*` |
-| Tamanho total | ~1.16GB (ou ~515MB sem `build/`) |
+| Item                    | Estado final                                     |
+| ----------------------- | ------------------------------------------------ |
+| `xllama-agy-ministral/` | 2 branches locais (`agy/ministral-gpu`, `main`)  |
+| `xllama-ci/`            | 1 branch local (`main`)                          |
+| Remote `origin`         | 1 branch (`main`)                                |
+| Worktrees               | 3 (2 checkouts + 1 sessão)                       |
+| Raiz `XboxQwen35/`      | Sem `.msix`, `.cer`, `crash.dmp`, `ci-artifact*` |
+| Tamanho total           | ~1.16GB (ou ~515MB sem `build/`)                 |

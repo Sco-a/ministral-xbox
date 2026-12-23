@@ -1,66 +1,70 @@
 # A6 → Orquestradora: Plano de Testes e Benchmarks
 
 ## Resumo executivo
+
 86 arquivos em `tests/`, 50+ em `bench/`. Ministral-only exige: **remover 17 testes**, **adaptar 12**, **manter 57+**. `bench/README.md` e `benchmark-summary.json` precisam reescrita completa. Selftest 61/61 passa após B1+B3+B6.
 
 ---
 
 ## TESTES A REMOVER (17 arquivos — hardcoded a modelos legados / MoE / benchmarks legados)
 
-| # | Arquivo | Motivo |
-|---|---------|--------|
-| 1 | `tests/test_moe_streaming.cpp` | Testa arquiteturas MoE (gemma4, lfm2moe, etc.) — Ministral não é MoE |
-| 2 | `tests/test_moe_resident_operator.cpp` | MoE resident operator — remover |
-| 3 | `tests/test_moe_expert_cache.cpp` | MoE expert cache — remover |
-| 4 | `tests/test_verify_moe_parity.py` | Verificador de paridade MoE — remover |
-| 5 | `tests/test_make_moe_fixture.py` | Gera fixtures MoE — remover |
-| 6 | `tests/test_catalog_licenses.py` | Valida licenças de 5 modelos models-v1 legados — **reescrever só Ministral** |
-| 7 | `tests/test_paired_bench_summary.py` | Bench A/B de lfm25-1.2b / qwen25-coder — remover |
-| 8 | `tests/test_phase16_coding.py` | Tasks genéricas mas benchmark de modelo legado (phase16 scouting) — remover |
-| 9 | `tests/test_eval_standard.py` | Host loglikelihood lane (#597) — script genérico, mas teste valida spec com datasets; **manter script, avaliar se teste necessário** |
-| 10 | `tests/test_stability_attribution.cpp` | Hardcoded `lfm25-350m`, `smollm2-360m-cpu-int4` — remover |
-| 11 | `tests/test_manifest_merge.cpp` | Entradas base: sd-turbo, gemma3, gemma4, smollm2, qwen25-coder — **adaptar para genérico ou remover** |
-| 12 | `tests/test_debug_dashboard.cpp` | Hardcoded `lfm25-350m`, `phi4-mini` — adaptar para Ministral |
-| 13 | `tests/test_app_settings.cpp` | Hardcoded `lfm25-350m`, `smollm2-360m-dml-fp16-v2`, `qwen25-coder-1.5b` — adaptar para Ministral |
-| 14 | `tests/test_model_provision.cpp` | Casos gemma-4, LFM, Ministral — **manter casos genéricos, remover legados** |
-| 15 | `tests/test_routing_policy.cpp` | Usa `smollm2-360m-cpu-int4` e `smollm2-360m-dml-fp16-v2` — adaptar para Ministral/genérico |
-| 16 | `bench/README.md` | **REESCRITA COMPLETA** — 50+ resultados legados, comandos com modelos legados, refs a docs legados |
-| 17 | `bench/benchmark-summary.json` | **REESCRITA COMPLETA** — 33 rows para modelos legados (LFM, Gemma, SmolLM2, Qwen, Phi, Llama) |
+| #   | Arquivo                                | Motivo                                                                                                                               |
+| --- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | `tests/test_moe_streaming.cpp`         | Testa arquiteturas MoE (gemma4, lfm2moe, etc.) — Ministral não é MoE                                                                 |
+| 2   | `tests/test_moe_resident_operator.cpp` | MoE resident operator — remover                                                                                                      |
+| 3   | `tests/test_moe_expert_cache.cpp`      | MoE expert cache — remover                                                                                                           |
+| 4   | `tests/test_verify_moe_parity.py`      | Verificador de paridade MoE — remover                                                                                                |
+| 5   | `tests/test_make_moe_fixture.py`       | Gera fixtures MoE — remover                                                                                                          |
+| 6   | `tests/test_catalog_licenses.py`       | Valida licenças de 5 modelos models-v1 legados — **reescrever só Ministral**                                                         |
+| 7   | `tests/test_paired_bench_summary.py`   | Bench A/B de lfm25-1.2b / qwen25-coder — remover                                                                                     |
+| 8   | `tests/test_phase16_coding.py`         | Tasks genéricas mas benchmark de modelo legado (phase16 scouting) — remover                                                          |
+| 9   | `tests/test_eval_standard.py`          | Host loglikelihood lane (#597) — script genérico, mas teste valida spec com datasets; **manter script, avaliar se teste necessário** |
+| 10  | `tests/test_stability_attribution.cpp` | Hardcoded `lfm25-350m`, `smollm2-360m-cpu-int4` — remover                                                                            |
+| 11  | `tests/test_manifest_merge.cpp`        | Entradas base: sd-turbo, gemma3, gemma4, smollm2, qwen25-coder — **adaptar para genérico ou remover**                                |
+| 12  | `tests/test_debug_dashboard.cpp`       | Hardcoded `lfm25-350m`, `phi4-mini` — adaptar para Ministral                                                                         |
+| 13  | `tests/test_app_settings.cpp`          | Hardcoded `lfm25-350m`, `smollm2-360m-dml-fp16-v2`, `qwen25-coder-1.5b` — adaptar para Ministral                                     |
+| 14  | `tests/test_model_provision.cpp`       | Casos gemma-4, LFM, Ministral — **manter casos genéricos, remover legados**                                                          |
+| 15  | `tests/test_routing_policy.cpp`        | Usa `smollm2-360m-cpu-int4` e `smollm2-360m-dml-fp16-v2` — adaptar para Ministral/genérico                                           |
+| 16  | `bench/README.md`                      | **REESCRITA COMPLETA** — 50+ resultados legados, comandos com modelos legados, refs a docs legados                                   |
+| 17  | `bench/benchmark-summary.json`         | **REESCRITA COMPLETA** — 33 rows para modelos legados (LFM, Gemma, SmolLM2, Qwen, Phi, Llama)                                        |
 
 ---
 
 ## TESTES A ADAPTAR (12 arquivos — remover casos hardcoded, manter lógica genérica)
 
-| # | Arquivo | O que mudar |
-|---|---------|-------------|
-| 1 | `tests/test_models_tsv.py:54` | Asserção `validated[0] == 'ministral-3-3b-reasoning-2512-q4km'` — **manter, já correto** |
-| 2 | `tests/test_chat_prompt.cpp` | Remover 15+ famílias em `model_is_qwen`, `model_is_qwen3`, `model_is_gemma`, `model_is_gemma4`, `model_is_llama`, `model_is_phi`, `model_is_granite`, `model_is_smollm3`, `model_is_thinking`, `chat_format_for` — **manter só Ministral** |
-| 3 | `tests/test_reasoning_control.cpp` | Tabela `Row rows[]` com 30+ modelos — **manter só Ministral (reasoning e instruct)** |
-| 4 | `tests/test_tool_proposal.cpp` | Referências a `lfm25-350m`, `qwen3-4b`, `qwen35-0.8b`, `qwen25-coder-1.5b`, `phi4-mini`, `lfm25-1.2b-instruct`, `lfm25-8b-a1b`, `lfm25-1.2b-thinking` — **remover, usar genérico** |
-| 5 | `tests/test_routing_policy.cpp` | Settings `cpu_model`/`gpu_model` = smollm2 — **trocar para Ministral ou genérico** |
-| 6 | `tests/test_app_settings.cpp` | JSON de exemplo e asserções com modelos legados — **trocar para Ministral** |
-| 7 | `tests/test_debug_dashboard.cpp` | `resident_model_id = "lfm25-350m"`, `ticket.model("phi4-mini")` — **trocar para Ministral** |
-| 8 | `tests/test_model_provision.cpp` | Casos `gemma-4-E2B-it-Q3_K_S.gguf`, `gemma-4-E2B-it-UD-IQ2_M.gguf`, `LFM2.5-350M-QAD-Q4_0.gguf` — **remover, manter só genérico + Ministral** |
-| 9 | `tests/test_manifest_merge.cpp` | Entradas base/override com modelos legados — **usar IDs genéricos** |
-| 10 | `scripts/check-coherence.py` | Linhas 48-79 (catalogue), 170-212 (code defaults), 567-770 (model-matrix/benchmark), 837-889 (H9 evidence) — **adaptar para Ministral-only** |
-| 11 | `bench/README.md` | Reescrita seguindo visionpsy2 PR #3 (bench/README.md final lá) |
-| 12 | `bench/benchmark-summary.json` | Apenas rows de Ministral (text + vision mmproj), `quality.source` = H9 filtrado ou remover se não aplicável |
+| #   | Arquivo                            | O que mudar                                                                                                                                                                                                                                |
+| --- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | `tests/test_models_tsv.py:54`      | Asserção `validated[0] == 'ministral-3-3b-reasoning-2512-q4km'` — **manter, já correto**                                                                                                                                                   |
+| 2   | `tests/test_chat_prompt.cpp`       | Remover 15+ famílias em `model_is_qwen`, `model_is_qwen3`, `model_is_gemma`, `model_is_gemma4`, `model_is_llama`, `model_is_phi`, `model_is_granite`, `model_is_smollm3`, `model_is_thinking`, `chat_format_for` — **manter só Ministral** |
+| 3   | `tests/test_reasoning_control.cpp` | Tabela `Row rows[]` com 30+ modelos — **manter só Ministral (reasoning e instruct)**                                                                                                                                                       |
+| 4   | `tests/test_tool_proposal.cpp`     | Referências a `lfm25-350m`, `qwen3-4b`, `qwen35-0.8b`, `qwen25-coder-1.5b`, `phi4-mini`, `lfm25-1.2b-instruct`, `lfm25-8b-a1b`, `lfm25-1.2b-thinking` — **remover, usar genérico**                                                         |
+| 5   | `tests/test_routing_policy.cpp`    | Settings `cpu_model`/`gpu_model` = smollm2 — **trocar para Ministral ou genérico**                                                                                                                                                         |
+| 6   | `tests/test_app_settings.cpp`      | JSON de exemplo e asserções com modelos legados — **trocar para Ministral**                                                                                                                                                                |
+| 7   | `tests/test_debug_dashboard.cpp`   | `resident_model_id = "lfm25-350m"`, `ticket.model("phi4-mini")` — **trocar para Ministral**                                                                                                                                                |
+| 8   | `tests/test_model_provision.cpp`   | Casos `gemma-4-E2B-it-Q3_K_S.gguf`, `gemma-4-E2B-it-UD-IQ2_M.gguf`, `LFM2.5-350M-QAD-Q4_0.gguf` — **remover, manter só genérico + Ministral**                                                                                              |
+| 9   | `tests/test_manifest_merge.cpp`    | Entradas base/override com modelos legados — **usar IDs genéricos**                                                                                                                                                                        |
+| 10  | `scripts/check-coherence.py`       | Linhas 48-79 (catalogue), 170-212 (code defaults), 567-770 (model-matrix/benchmark), 837-889 (H9 evidence) — **adaptar para Ministral-only**                                                                                               |
+| 11  | `bench/README.md`                  | Reescrita seguindo visionpsy2 PR #3 (bench/README.md final lá)                                                                                                                                                                             |
+| 12  | `bench/benchmark-summary.json`     | Apenas rows de Ministral (text + vision mmproj), `quality.source` = H9 filtrado ou remover se não aplicável                                                                                                                                |
 
 ---
 
 ## TESTES A MANTER (57+ arquivos — genéricos, sem modelo hardcoded)
 
 **Núcleo / Sessão / KV:**
+
 - `test_main.cpp`, `test_cli.cpp`, `test_utf8.cpp`, `test_path.cpp`
 - `test_session.cpp`, `test_kv_store.cpp`, `test_chat_history.cpp`
 - `test_session_residency.cpp`, `test_session_spec.cpp`
 
 **Decoding / Sampling:**
+
 - `test_sampling.cpp`, `test_decode_loop.cpp`, `test_decode_faults.cpp`
 - `test_model_sampling.cpp`, `test_speculative.cpp`
 - `test_stop_filter.cpp`, `test_thinking_split.cpp`
 
 **API / Política / Tools:**
+
 - `test_api_policy.cpp`, `test_api_sampling.cpp`, `test_api_config.cpp`
 - `test_api_activity.cpp`, `test_api_discovery.cpp`, `test_api_connection.cpp`
 - `test_api_failure.cpp`, `test_api_pull.cpp`, `test_api_ollama.cpp`
@@ -69,13 +73,16 @@
 - `test_sse.cpp`, `test_http_framing.cpp`
 
 **Embeddings / Paridade:**
+
 - `test_embedding.cpp`, `test_compare_logits.py`, `test_logit_parity.cpp`
 
 **GPU / D3D12 / Bandwidth:**
+
 - `test_ggml_d3d12.cpp`, `test_gpustep.cpp`, `test_gpugemv.cpp`
 - `test_gpubw.cpp`, `test_membw.cpp`, `test_diskbw.cpp`, `test_ramceil.cpp`
 
 **Admissão / Progresso / Memória:**
+
 - `test_inference_progress.cpp`, `test_startup_progress.cpp`
 - `test_memory_admission.cpp`, `test_compute_admission.cpp`
 - `test_admission_allocation.cpp`, `test_context_admission.cpp`
@@ -83,15 +90,18 @@
 - `test_context_shift.cpp`, `test_tensor_capture.cpp`
 
 **Selftest / CPU smoke:**
+
 - `test_cpu_smoke.py`, `test_d3d12_selftest.py` (já tem `MINISTRAL` cases)
 - `test_ggml_d3d12.cpp` (kernels, não modelos)
 
 **Eval padrão (datasets/tasks genéricos):**
+
 - `test_eval_standard_generative.py` (IFEval/GSM8K checks — genérico)
 - `test_hellaswag_token_mean.py` (regra llama-perplexity — genérico)
 - `test_phase16_coding.py` — **REMOVER** (benchmark de modelo legado, não tasks)
 
 **Misc:**
+
 - `test_autopilot.cpp`, `test_capture_probe.cpp`
 - `test_local_knob.cpp`, `test_prompt_budget.cpp`
 - `test_model_write.cpp`, `test_distributed_inference_model.py`
@@ -106,6 +116,7 @@
 - `test_xab_contract.py`
 
 **Executáveis isolados (CMakeLists.txt):**
+
 - `test-sdk-consumer`, `test-decode-faults`, `test-state-restore-memory`
 - `test-admission-allocation`, `xllama-cpu-smoke`, `test-context-admission`
 
@@ -113,17 +124,17 @@
 
 ## BENCH/ — AÇÕES NECESSÁRIAS
 
-| Item | Ação |
-|------|------|
-| `bench/README.md` | **REESCREVER** — modelo: visionpsy2 PR #3 `bench/README.md` (só probes genéricos, prompts genéricos, Ministral-only) |
-| `bench/benchmark-summary.json` | **REESCREVER** — apenas rows de Ministral (text + vision), remover `standard` section ou manter vazio, `quality.source` = H9 filtrado ou remover |
-| `bench/eval/phase7-h9.json` | **MANTER** — tasks genéricas, não model-specific |
-| `bench/eval/standard-generative.json` | **MANTER** — keys/datasets genéricos |
-| `bench/eval/standard-datasets.json` | **MANTER** — datasets genéricos |
-| `bench/eval/phase16-coding.json` | **MANTER** — tasks genéricas |
-| `bench/results/` | **LIMPAR** — remover 100+ CSVs/JSONL de modelos legados; manter apenas `d3d12-selftest-*.csv` e receipts |
-| `scripts/generate-benchmark-summary.py` | Funciona com novo `benchmark-summary.json` — sem mudança |
-| `scripts/check-coherence.py` | Verifica `generate-benchmark-summary.py --check` — passará com JSON reescrito |
+| Item                                    | Ação                                                                                                                                             |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `bench/README.md`                       | **REESCREVER** — modelo: visionpsy2 PR #3 `bench/README.md` (só probes genéricos, prompts genéricos, Ministral-only)                             |
+| `bench/benchmark-summary.json`          | **REESCREVER** — apenas rows de Ministral (text + vision), remover `standard` section ou manter vazio, `quality.source` = H9 filtrado ou remover |
+| `bench/eval/phase7-h9.json`             | **MANTER** — tasks genéricas, não model-specific                                                                                                 |
+| `bench/eval/standard-generative.json`   | **MANTER** — keys/datasets genéricos                                                                                                             |
+| `bench/eval/standard-datasets.json`     | **MANTER** — datasets genéricos                                                                                                                  |
+| `bench/eval/phase16-coding.json`        | **MANTER** — tasks genéricas                                                                                                                     |
+| `bench/results/`                        | **LIMPAR** — remover 100+ CSVs/JSONL de modelos legados; manter apenas `d3d12-selftest-*.csv` e receipts                                         |
+| `scripts/generate-benchmark-summary.py` | Funciona com novo `benchmark-summary.json` — sem mudança                                                                                         |
+| `scripts/check-coherence.py`            | Verifica `generate-benchmark-summary.py --check` — passará com JSON reescrito                                                                    |
 
 ---
 
@@ -137,6 +148,7 @@ O `scripts/check-coherence.py` executa ~61 checks. Passará **após**:
 4. **B4 concluído**: Code defaults (`DefaultChatModelId`, `m_gpu_model`, `routing_policy.h`) apontam para Ministral
 
 **Checks que FALHAM hoje com modelos legados:**
+
 - `catalogue omits withdrawn models` (linha 77) — modelos legados ainda no manifest
 - `DefaultChatModelId` (linha 181) — aponta para primeiro validated (hoje Ministral OK, mas manifest tem outros)
 - `m_gpu_model` (linha 198) — `smollm2-360m-dml-fp16-v2` não estará no manifest

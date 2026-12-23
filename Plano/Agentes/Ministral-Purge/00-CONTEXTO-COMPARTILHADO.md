@@ -1,9 +1,11 @@
 # Contexto Compartilhado — Ministral-Purge
 
 ## 1. Objetivo final (palavras do dono)
+
 Limpeza completa do repositório ministral-xbox (GitHub Sco-a/ministral-xbox) e do diretório local ~/Code/Projetos/XboxQwen35, removendo tudo que não seja estritamente necessário para o produto Ministral no Xbox One S.
 
 ## 2. Repositórios e caminhos
+
 - **Worktree da sessão**: `/home/sco/Code/worktrees/ministral-cleanup` (baseado em origin/main do xllama-ci)
 - **Repo alvo GitHub**: `Sco-a/ministral-xbox` (clone de referência em `/tmp/ministral-xbox`)
 - **Diretório local**: `~/Code/Projetos/XboxQwen35/` com:
@@ -16,6 +18,7 @@ Limpeza completa do repositório ministral-xbox (GitHub Sco-a/ministral-xbox) e 
 ## 3. Mapa inicial (já verificado pela orquestradora)
 
 ### ministral-xbox (GitHub) — estrutura atual
+
 - `models.tsv` — 20 modelos: Ministral (2), Qwen3.5, Gemma 3/4, LFM 2.5 (5), Llama 3.2, Qwen 2.5 Coder (2), Phi-4, Qwen3, embeddings (2), LFM 2.5 8B MoE, SmolVLM
 - `uwp/models/manifest.json` — 15 modelos (SmolLM2 x3, Qwen3.5, Gemma 3/4, LFM 2.5 x3, Ministral Instruct, LFM2 2.6B, Llama 3.2, Qwen 2.5 Coder x2, Phi-4, Qwen3, LFM 2.5 Thinking, BGE-M3, Nomic Embed v2 MoE, SD-Turbo, LFM 2.5 8B MoE)
 - `docs/` — 30+ arquivos incluindo legados: `audit/`, `research/`, `superpowers/`, `releases/v1.7-v1.9`, `phase*`, `technical-report.md`, `ssd-inference-assessment.md`, `floppylm.md`, `shape-gate-plan.md`, `dml-*`, `fp16-extdata-runbook.md`, `all-gpu-inference.md`, `gguf-gpu-decode.md`, `upstream.md`
@@ -25,6 +28,7 @@ Limpeza completa do repositório ministral-xbox (GitHub Sco-a/ministral-xbox) e 
 - `llama.cpp/` — submódulo (não editar no lugar, usar `patches/`)
 
 ### Diretório local ~/Code/Projetos/XboxQwen35/
+
 - `xllama-agy-ministral/` — 2 branches: `agy/ministral-gpu`, `main`
 - `xllama-ci/` — main (worktree principal)
 - Worktrees órfãos: nenhum listado além dos 2 acima
@@ -55,21 +59,31 @@ Não crie worktree, não troque de branch e não faça commit/push.
    - `[FATO]` sem evidência não conta. Conjectura deve ser marcada como `[HIPÓTESE]`.
 
 6. **Formato do relatório** — cabeçalhos obrigatórios:
+
    ```markdown
    # Relatório <slug> — <título>
+
    ## Objetivo
+
    ## Escopo (o que NÃO cobre)
+
    ## Metodologia
+
    ## Achados ([FATO] path:linha / [HIPÓTESE] motivo)
+
    ## Evidências (comandos, saídas, contagens)
+
    ## Conclusão
+
    ## Riscos / Não verificado
+
    ## Anexos (notas criadas)
    ```
 
 7. **background: true em toda chamada subagent** — nunca em foreground.
 
 ## 5. Protocolo de comunicação
+
 - **Arquivos da orquestradora** (todos leem): `00-CONTEXTO-COMPARTILHADO.md`, `00-SEMENTEIRA.md`, `00-INDICE.md`, `30-PLANO/*`
 - **Seu arquivo** (você escreve, todos leem): `20-RELATORIOS/r<N>-<slug>.md`
 - **Notas** (qualquer agente cria, destinatário lê): `notas/<origem>-para-<destino>-<assunto>.md`
@@ -77,15 +91,15 @@ Não crie worktree, não troque de branch e não faça commit/push.
 
 ## 6. Divisão de trabalho (fase B — investigação profunda)
 
-| # | Slug / arquivo | Escopo |
-|---|---|---|
-| B1 | `r1-catalogo-modelos.md` | Inventário completo do `models.tsv` e `manifest.json` — o que fica (Ministral), o que vai (todo o resto), mapeamento 1:1 |
-| B2 | `r2-docs-legado.md` | Inventário de `docs/` — lista exata de arquivos/pastas a remover, o que reescrever, o que manter |
-| B3 | `r3-ci-workflows.md` | `.github/workflows/` — jobs de modelos legados, `release-research.yml`, adaptação `build-linux.yml`, `check-coherence.py` |
-| B4 | `r4-uwp-codigo.md` | `uwp/` — referências hardcoded a modelos legados, model-downloader, chat template, vision/mmproj |
-| B5 | `r5-diretorio-local.md` | `~/Code/Projetos/XboxQwen35/` — branches stale, worktrees órfãos, lixo (crash.dmp, ci-artifact*, msix, cer) |
-| B6 | `r6-testes-bench.md` | `tests/`, `bench/` — dependências em modelos legados, adaptação para Ministral only |
-| B7 | `r7-revisor-critico.md` | **Revisor crítico independente.** Análise independente ANTES de ler outros relatórios. Gap hunting: o que está fora das pastas óbvias? Doc vs código? Veredito honesto: "não está pronto" se faltar. |
+| #   | Slug / arquivo           | Escopo                                                                                                                                                                                               |
+| --- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B1  | `r1-catalogo-modelos.md` | Inventário completo do `models.tsv` e `manifest.json` — o que fica (Ministral), o que vai (todo o resto), mapeamento 1:1                                                                             |
+| B2  | `r2-docs-legado.md`      | Inventário de `docs/` — lista exata de arquivos/pastas a remover, o que reescrever, o que manter                                                                                                     |
+| B3  | `r3-ci-workflows.md`     | `.github/workflows/` — jobs de modelos legados, `release-research.yml`, adaptação `build-linux.yml`, `check-coherence.py`                                                                            |
+| B4  | `r4-uwp-codigo.md`       | `uwp/` — referências hardcoded a modelos legados, model-downloader, chat template, vision/mmproj                                                                                                     |
+| B5  | `r5-diretorio-local.md`  | `~/Code/Projetos/XboxQwen35/` — branches stale, worktrees órfãos, lixo (crash.dmp, ci-artifact*, msix, cer)                                                                                          |
+| B6  | `r6-testes-bench.md`     | `tests/`, `bench/` — dependências em modelos legados, adaptação para Ministral only                                                                                                                  |
+| B7  | `r7-revisor-critico.md`  | **Revisor crítico independente.** Análise independente ANTES de ler outros relatórios. Gap hunting: o que está fora das pastas óbvias? Doc vs código? Veredito honesto: "não está pronto" se faltar. |
 
 ## 7. O que cada agente deve entregar e critério de sucesso
 
@@ -98,10 +112,12 @@ Não crie worktree, não troque de branch e não faça commit/push.
 - **B7**: Relatório de gaps, contradições, veredito. Sucesso: achados concretos com `path:linha`, não opinião.
 
 ## 8. Referência de produto (visionpsy2 PR #3)
+
 - PR: https://github.com/Sco-a/visionpsy2-xbox/pull/3
 - Produto final: VisionPsy2-490M only
 - Docs reescritas: AGENTS.md, README.md, ROADMAP.md, CHANGELOG.md, docs/README.md, docs/model-matrix.md, docs/model-selection.md, bench/README.md, docs/console-validation-runbook.md
 - Removidos: docs/audit/, docs/research/, docs/superpowers/, docs/releases/v1.7-v1.9, docs/phase*, docs/technical-report.md, docs/ssd-inference-assessment.md, docs/floppylm.md, docs/shape-gate-plan.md, docs/dml-*, docs/fp16-extdata-runbook.md, docs/all-gpu-inference.md, docs/gguf-gpu-decode.md, docs/upstream.md
 
 ## 9. Prompt do Ministral
+
 - Manter o **oficial em inglês** do repo original (não traduzir para pt-BR como no visionpsy2 PR #1)

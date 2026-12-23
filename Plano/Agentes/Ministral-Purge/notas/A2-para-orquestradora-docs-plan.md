@@ -108,14 +108,14 @@ docs/releases/v1.11.0.md             → MANTER
 
 ## Resumo contagem
 
-| Ação | Pastas | Arquivos | Total entradas |
-|------|--------|----------|----------------|
-| REMOVER | 3 | 15 | 18 |
-| REESCREVER | 0 | 9 | 9 |
-| MANTER | 5 | 19 | 24 |
-| **TOTAL** | **8** | **43** | **51** |
+| Ação       | Pastas | Arquivos | Total entradas |
+| ---------- | ------ | -------- | -------------- |
+| REMOVER    | 3      | 15       | 18             |
+| REESCREVER | 0      | 9        | 9              |
+| MANTER     | 5      | 19       | 24             |
+| **TOTAL**  | **8**  | **43**   | **51**         |
 
-*Nota: `docs/releases/` conta como 1 pasta com 6 arquivos (4 REMOVER + 2 MANTER).*
+_Nota: `docs/releases/` conta como 1 pasta com 6 arquivos (4 REMOVER + 2 MANTER)._
 
 ---
 

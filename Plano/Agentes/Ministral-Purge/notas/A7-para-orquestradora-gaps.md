@@ -3,6 +3,7 @@
 ## Features INTEIRAS a remover (não cobertas por B1-B6)
 
 ### 1. Diffusion (SD-Turbo) — REMOVER COMPLETO
+
 - `include/xllama/diffusion/request.h` — pasta inteira `include/xllama/diffusion/`
 - `include/xllama/diffusion/residency.h`
 - `include/xllama/stability_attribution.h` (linha 275 do AGENTS.md)
@@ -17,6 +18,7 @@
 - `bench/README.md` — seção TAESD
 
 ### 2. ORT GenAI / DirectML Backend — REMOVER COMPLETO
+
 - `include/xllama/routing_policy.h` — todo o arquivo (ORT-only routing)
 - `include/xllama/api_discovery.h:101,123,155` — campos `kind` "ort-genai"/"diffusion"
 - `include/xllama/api_pull_policy.h:48` — check `kind != "gguf" && != "ort-genai"`
@@ -36,6 +38,7 @@
 - `scripts/check-uwp-sources.py` — provavelmente valida fontes ORT
 
 ### 3. Embeddings — REMOVER COMPLETO
+
 - `include/xllama/embedding.h` — arquivo inteiro
 - `include/xllama/api_discovery.h:84,124,130,156,162,172-173` — embeddings fields
 - `include/xllama/api_pull_policy.h:29,52,58` — hardcoded embedding models
@@ -51,6 +54,7 @@
 - `uwp/model-downloader.h:154` — embeddings comment
 
 ### 4. MoE Streaming — REMOVER COMPLETO
+
 - `include/xllama/moe_streaming.h` — arquivo inteiro
 - `include/xllama/moe_expert_cache.h` — arquivo inteiro
 - `include/xllama/diskbw.h:7,12` — MoE weight streaming comments
@@ -74,6 +78,7 @@
 - `docs/research/moe-streaming-candidates.md`
 
 ### 5. Speculative Decoding — REMOVER COMPLETO
+
 - `include/xllama/speculative.h` — arquivo inteiro
 - `include/xllama/inference_params.h:123` — speculative field
 - `include/xllama/inference_progress.h:65` — speculative jump comment
@@ -91,6 +96,7 @@
 - `docs/phase15-re-opt.md` — seção speculative
 
 ### 6. LoRA Adapters — REMOVER COMPLETO
+
 - `include/xllama/session.h:46-50` — lora_path, lora_scale
 - `include/xllama/inference_params.h:119-121` — lora_path, lora_scale
 - `include/xllama/session_spec.h:131-132,166-173,191` — LoRA fields
@@ -102,6 +108,7 @@
 - `uwp/model-downloader.h:88-94` — lora, lora_scale fields
 
 ### 7. Research Channel / Zenodo / DOI — REMOVER COMPLETO
+
 - `paper/` — pasta inteira
 - `.zenodo.json` — arquivo
 - `CITATION.cff` — arquivo
@@ -117,6 +124,7 @@
 - `bench/benchmark-summary.json` — pode ter research metadata
 
 ### 8. Distributed Inference / SSD MoE — REMOVER COMPLETO
+
 - `src/bridge/model-distributed-inference.py`
 - `tests/test_distributed_inference_model.py`
 - `docs/superpowers/plans/2026-11-24-moe-engineering-program.md`
@@ -128,108 +136,109 @@
 
 ## Arquivos/pastas no root para ação
 
-| Path | Ação | Responsável sugerido |
-|------|------|---------------------|
-| `paper/` | REMOVER | Orquestradora (fora de B1-B6) |
-| `.zenodo.json` | REMOVER | Orquestradora |
-| `CITATION.cff` | REMOVER | Orquestradora |
-| `demo/` | REESCREVER (só Ministral, sem diffusion) | B4 (uwp/código) ou novo agente |
-| `LICENSES/` | LIMPAR (remover SmolLM2, Qwen3.5, SD-Turbo) | B5 (diretório local) ou orquestradora |
-| `patches/0007-lfm2-undeclared-tool-calls-in-auto.patch` | REVISAR/REMOVER (LFM2-specific) | B4 ou orquestradora |
-| `patches/0008-mtmd-embed-dedup.patch` | REVISAR/REMOVER (SmolVLM/LFM2) | B4 ou orquestradora |
-| `release.toml` | VERIFICAR versioning | Orquestradora |
+| Path                                                    | Ação                                        | Responsável sugerido                  |
+| ------------------------------------------------------- | ------------------------------------------- | ------------------------------------- |
+| `paper/`                                                | REMOVER                                     | Orquestradora (fora de B1-B6)         |
+| `.zenodo.json`                                          | REMOVER                                     | Orquestradora                         |
+| `CITATION.cff`                                          | REMOVER                                     | Orquestradora                         |
+| `demo/`                                                 | REESCREVER (só Ministral, sem diffusion)    | B4 (uwp/código) ou novo agente        |
+| `LICENSES/`                                             | LIMPAR (remover SmolLM2, Qwen3.5, SD-Turbo) | B5 (diretório local) ou orquestradora |
+| `patches/0007-lfm2-undeclared-tool-calls-in-auto.patch` | REVISAR/REMOVER (LFM2-specific)             | B4 ou orquestradora                   |
+| `patches/0008-mtmd-embed-dedup.patch`                   | REVISAR/REMOVER (SmolVLM/LFM2)              | B4 ou orquestradora                   |
+| `release.toml`                                          | VERIFICAR versioning                        | Orquestradora                         |
 
 ## Contradições DOC vs CÓDIGO para corrigir
 
-| Arquivo | Linha | Problema | Correção |
-|---------|-------|----------|----------|
-| `AGENTS.md` | 16-19 | Diz "ORT/DML removed" mas código tem | Atualizar para refletir realidade ANTES da limpeza, ou remover código |
-| `AGENTS.md` | 218 | Diz diffusion "disabled in this fork" mas está ativo | Corrigir |
-| `README.md` | 7-11 | Omite embeddings, diffusion, ORT | Simplificar para Ministral-only |
-| `ROADMAP.md` | 59-68 | Prioridade 4 expande catálogo/MoE | Reescrever para Ministral-only |
+| Arquivo      | Linha | Problema                                             | Correção                                                              |
+| ------------ | ----- | ---------------------------------------------------- | --------------------------------------------------------------------- |
+| `AGENTS.md`  | 16-19 | Diz "ORT/DML removed" mas código tem                 | Atualizar para refletir realidade ANTES da limpeza, ou remover código |
+| `AGENTS.md`  | 218   | Diz diffusion "disabled in this fork" mas está ativo | Corrigir                                                              |
+| `README.md`  | 7-11  | Omite embeddings, diffusion, ORT                     | Simplificar para Ministral-only                                       |
+| `ROADMAP.md` | 59-68 | Prioridade 4 expande catálogo/MoE                    | Reescrever para Ministral-only                                        |
 
 ## Hardcoded model references no core (B4 deve cobrir)
 
-| Arquivo | Linhas | Referências |
-|---------|--------|-------------|
-| `include/xllama/chat_prompt.h` | 44,53,72,81,105 | 5 funções `model_is_*` |
-| `include/xllama/reasoning_control.h` | 8,26,61,140,229 | `model_is_thinking` em lógica |
-| `include/xllama/tool_template.h` | 45 | `model_is_thinking` default |
-| `include/xllama/api_discovery.h` | 128,161 | `model_is_thinking` |
-| `include/xllama/api_pull_policy.h` | 27-29,52,58 | Hardcoded embedding models |
-| `include/xllama/routing_policy.h` | 179-185,273-303,343,392,437 | Role embedding, DML allowlist, KV gates |
-| `src/bridge/chat_prompt.cpp` | 61,66,78,108,130,150,216,316,382 | Implementação `model_is_*` |
-| `src/bridge/gpustep.cpp` | 31,33,35 | Retorna nomes legados |
-| `src/bridge/moe_streaming.cpp` | 22 | Arch "gemma4" |
-| `uwp/api-server.cpp` | 1805,2721 | `model_is_smolvlm`, `embed-bge-m3` |
-| `uwp/model-downloader.cpp` | 1132 | `sd-turbo-fp16` |
+| Arquivo                              | Linhas                           | Referências                             |
+| ------------------------------------ | -------------------------------- | --------------------------------------- |
+| `include/xllama/chat_prompt.h`       | 44,53,72,81,105                  | 5 funções `model_is_*`                  |
+| `include/xllama/reasoning_control.h` | 8,26,61,140,229                  | `model_is_thinking` em lógica           |
+| `include/xllama/tool_template.h`     | 45                               | `model_is_thinking` default             |
+| `include/xllama/api_discovery.h`     | 128,161                          | `model_is_thinking`                     |
+| `include/xllama/api_pull_policy.h`   | 27-29,52,58                      | Hardcoded embedding models              |
+| `include/xllama/routing_policy.h`    | 179-185,273-303,343,392,437      | Role embedding, DML allowlist, KV gates |
+| `src/bridge/chat_prompt.cpp`         | 61,66,78,108,130,150,216,316,382 | Implementação `model_is_*`              |
+| `src/bridge/gpustep.cpp`             | 31,33,35                         | Retorna nomes legados                   |
+| `src/bridge/moe_streaming.cpp`       | 22                               | Arch "gemma4"                           |
+| `uwp/api-server.cpp`                 | 1805,2721                        | `model_is_smolvlm`, `embed-bge-m3`      |
+| `uwp/model-downloader.cpp`           | 1132                             | `sd-turbo-fp16`                         |
 
 ## Testes para REMOVER (B6 deve cobrir + extras)
 
-| Teste | Feature | 
-|-------|---------|
-| `tests/test_moe_streaming.cpp` | MoE |
-| `tests/test_moe_expert_cache.cpp` | MoE |
-| `tests/test_moe_resident_operator.cpp` | MoE |
-| `tests/test_verify_moe_parity.py` | MoE |
-| `tests/test_make_moe_fixture.py` | MoE |
-| `tests/test_embedding.cpp` | Embeddings |
-| `tests/test_speculative.cpp` | Speculative |
-| `tests/test_console_taesd_result.py` | Diffusion/TAESD |
-| `tests/test_distributed_inference_model.py` | Distributed |
-| `tests/test_granite_hybrid_snapshot.cpp` | Granite model |
-| `tests/test_phase16_coding.py` | Phase 16 |
-| `tests/test_research_package.py` | Research |
-| `tests/test_release_bundle.py` | Research |
-| `tests/test_xab_contract.py` | XAB multi-model |
-| `tests/test_make_shape_gguf.py` | Shape GGUF |
+| Teste                                       | Feature         |
+| ------------------------------------------- | --------------- |
+| `tests/test_moe_streaming.cpp`              | MoE             |
+| `tests/test_moe_expert_cache.cpp`           | MoE             |
+| `tests/test_moe_resident_operator.cpp`      | MoE             |
+| `tests/test_verify_moe_parity.py`           | MoE             |
+| `tests/test_make_moe_fixture.py`            | MoE             |
+| `tests/test_embedding.cpp`                  | Embeddings      |
+| `tests/test_speculative.cpp`                | Speculative     |
+| `tests/test_console_taesd_result.py`        | Diffusion/TAESD |
+| `tests/test_distributed_inference_model.py` | Distributed     |
+| `tests/test_granite_hybrid_snapshot.cpp`    | Granite model   |
+| `tests/test_phase16_coding.py`              | Phase 16        |
+| `tests/test_research_package.py`            | Research        |
+| `tests/test_release_bundle.py`              | Research        |
+| `tests/test_xab_contract.py`                | XAB multi-model |
+| `tests/test_make_shape_gguf.py`             | Shape GGUF      |
 
 ## CI/Workflows para adaptar (B3 deve cobrir + extras)
 
-| Arquivo | Problema |
-|---------|----------|
-| `.github/workflows/build-linux.yml:125` | Roda `test_verify_moe_parity.py`, `test_make_moe_fixture.py` |
-| `.github/workflows/build-linux.yml:130` | Roda `pithos_parity.py` (MoE?) |
-| `.github/workflows/build-linux.yml:149` | `build-research-package.py --check` |
-| `.github/workflows/build-linux.yml:182` | `test_distributed_inference_model.py` |
-| `.github/workflows/build-linux.yml:185` | Lista longa de testes legados |
-| `.github/workflows/build-linux.yml:200` | `check-coherence.py` (tem hardcoded legados) |
-| `.github/workflows/release-research.yml` | **REMOVER workflow inteiro** |
+| Arquivo                                  | Problema                                                     |
+| ---------------------------------------- | ------------------------------------------------------------ |
+| `.github/workflows/build-linux.yml:125`  | Roda `test_verify_moe_parity.py`, `test_make_moe_fixture.py` |
+| `.github/workflows/build-linux.yml:130`  | Roda `pithos_parity.py` (MoE?)                               |
+| `.github/workflows/build-linux.yml:149`  | `build-research-package.py --check`                          |
+| `.github/workflows/build-linux.yml:182`  | `test_distributed_inference_model.py`                        |
+| `.github/workflows/build-linux.yml:185`  | Lista longa de testes legados                                |
+| `.github/workflows/build-linux.yml:200`  | `check-coherence.py` (tem hardcoded legados)                 |
+| `.github/workflows/release-research.yml` | **REMOVER workflow inteiro**                                 |
 
 ## Scripts para adaptar/remover
 
-| Script | Ação |
-|--------|------|
-| `scripts/check-coherence.py` | Remover hardcoded `smollm2-360m-dml-fp16-v2`, validação diffusion, `docs/technical-report.md` |
-| `scripts/measure-diffusion-coexistence.sh` | REMOVER |
-| `scripts/console_taesd_result.py` | REMOVER |
-| `scripts/build-research-package.py` | REMOVER |
-| `scripts/release-research.py` | REMOVER |
-| `scripts/zenodo-deposit.py` | REMOVER |
-| `scripts/make-moe-fixture.py` | REMOVER |
-| `scripts/replay-moe-cache.py` | REMOVER |
-| `scripts/verify-moe-parity.py` | REMOVER |
-| `scripts/bench-spec-*.sh` | REMOVER |
-| `scripts/eval-xbox-models.sh` | Atualizar exemplos para Ministral only |
+| Script                                     | Ação                                                                                          |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| `scripts/check-coherence.py`               | Remover hardcoded `smollm2-360m-dml-fp16-v2`, validação diffusion, `docs/technical-report.md` |
+| `scripts/measure-diffusion-coexistence.sh` | REMOVER                                                                                       |
+| `scripts/console_taesd_result.py`          | REMOVER                                                                                       |
+| `scripts/build-research-package.py`        | REMOVER                                                                                       |
+| `scripts/release-research.py`              | REMOVER                                                                                       |
+| `scripts/zenodo-deposit.py`                | REMOVER                                                                                       |
+| `scripts/make-moe-fixture.py`              | REMOVER                                                                                       |
+| `scripts/replay-moe-cache.py`              | REMOVER                                                                                       |
+| `scripts/verify-moe-parity.py`             | REMOVER                                                                                       |
+| `scripts/bench-spec-*.sh`                  | REMOVER                                                                                       |
+| `scripts/eval-xbox-models.sh`              | Atualizar exemplos para Ministral only                                                        |
 
 ## Docs adicionais para remover (além de B2)
 
-| Arquivo | Motivo |
-|---------|--------|
-| `docs/community-forks.md` | Forks comunidade |
-| `docs/release-readiness.md` | Store SKU |
-| `docs/design-decisions.md` | Decisões features legadas |
-| `docs/reuse-in-a-game.md` | Positioning jogos |
-| `docs/positioning.md` | Comparação Series S/X |
-| `docs/recommended-config.md` | Configs modelos legados |
-| `docs/benchmarks.md` + `benchmarks-charts.html` | Dados multi-modelo |
-| `docs/uwp-constraints.md` | Seções DML/ORT/GPU routing |
-| `docs/api-endpoint.md` | Documenta embeddings, diffusion, pull, reasoning |
-| `bench/README.md` | Backends ORT/DML, probes multi-modelo, XAB |
+| Arquivo                                         | Motivo                                           |
+| ----------------------------------------------- | ------------------------------------------------ |
+| `docs/community-forks.md`                       | Forks comunidade                                 |
+| `docs/release-readiness.md`                     | Store SKU                                        |
+| `docs/design-decisions.md`                      | Decisões features legadas                        |
+| `docs/reuse-in-a-game.md`                       | Positioning jogos                                |
+| `docs/positioning.md`                           | Comparação Series S/X                            |
+| `docs/recommended-config.md`                    | Configs modelos legados                          |
+| `docs/benchmarks.md` + `benchmarks-charts.html` | Dados multi-modelo                               |
+| `docs/uwp-constraints.md`                       | Seções DML/ORT/GPU routing                       |
+| `docs/api-endpoint.md`                          | Documenta embeddings, diffusion, pull, reasoning |
+| `bench/README.md`                               | Backends ORT/DML, probes multi-modelo, XAB       |
 
 ---
 
 **Próximo passo sugerido:** Orquestradora cria agentes adicionais ou expande escopo de B3/B4/B6 para cobrir estes gaps, ou cria agentes específicos para:
+
 - A8: Core cleanup (include/, src/ — remoção diffusion/ORT/MoE/speculative/LoRA/embeddings)
 - A9: CI/Scripts cleanup (check-coherence.py, build-linux.yml, scripts legados)
 - A10: Tests cleanup (remoção testes MoE/embedding/speculative/TAESD/distributed/research)

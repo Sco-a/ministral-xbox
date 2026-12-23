@@ -121,7 +121,7 @@ hardware gates pass:
   with the opposite of each target, so an op that silently does nothing fails
   rather than inheriting a value that already matched (needs Ministral in
   LocalState; `set_system_prompt` needs an app build >= 1.4.0.632, the rest
-  >= 1.4.0.606). Its test values do not outlive the run: see [The console is left as found](#the-console-is-left-as-found).
+  > = 1.4.0.606). Its test values do not outlive the run: see [The console is left as found](#the-console-is-left-as-found).
 - **GGUF chat** — the default Ministral model loads through llama.cpp D3D12 and
   generates, **and the conversation is read back from `chats/index.json` with a
   non-empty title**. That second half was added after the gate passed for months
@@ -135,7 +135,7 @@ hardware gates pass:
   regime (prefill = the delta, not the ~1800 tokens of the whole history), and
   when the resident KV overflows `n_ctx` the session must front-drop-evict and
   carry on. Three log assertions, and two of them are negative: a `context
-  shift — evicted` line must appear, and neither `retrying with full prefill`
+shift — evicted` line must appear, and neither `retrying with full prefill`
   nor `context full` may. A continuation that silently falls back to a full
   re-prefill still answers correctly, which is why the gate reads the log
   rather than the reply.
@@ -166,7 +166,7 @@ hardware gates pass:
   default `n_predict` is 512, and the generation loop clamps `n_predict` to
   what the context has left, so a prompt on the old ceiling got a reply cut at
   ~248 tokens in silence. The gate asserts the **arithmetic** — `prefill +
-  n_predict <= n_ctx` — rather than the answer's length, which keeps the
+n_predict <= n_ctx` — rather than the answer's length, which keeps the
   verdict independent of whether a small model feels talkative. Two
   preconditions guard against a vacuous pass: the `prompt budget:` line must be
   present (or the exact fit never ran) and something must actually have been

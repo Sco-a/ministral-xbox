@@ -22,13 +22,7 @@
   },
   "lan_suite": {
     "exit_code": 0,
-    "passed": [
-      "spike",
-      "chat",
-      "budget",
-      "prefs",
-      "train"
-    ]
+    "passed": ["spike", "chat", "budget", "prefs", "train"]
   },
   "notes": [
     "Baseline package built from main by CI MSVC; upgrade preserved LocalState.",

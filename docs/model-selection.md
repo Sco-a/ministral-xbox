@@ -19,13 +19,13 @@ only (D3D12 on console).
 
 ## Hard limits (must pass)
 
-| Constraint                              | Limit                                                                       | Source                       |
-| --------------------------------------- | --------------------------------------------------------------------------- | ---------------------------- |
-| Format                                  | GGUF (`*.gguf`)                                                             | llama.cpp requirement        |
-| On-disk size (single `.gguf` file)      | No per-file limit on GGUF (Developer Mode is 90 GB, `uwp-constraints.md §9`) | `uwp-constraints.md §9`      |
-| Peak working set (One S Developer Mode) | ≤ 3584 MiB measured (`uwp-constraints.md §7`)                               | `uwp-constraints.md §7`      |
-| Quantization                            | Q3_K_S / Q4_K_M / Q4_K_S preferred; Q2_M / IQ2_M risky (EOG on long prompts) | `benchmarks.md`              |
-| Licence                                 | Must permit redistribution; verify before mirroring                         | Each model's source card     |
+| Constraint                              | Limit                                                                        | Source                   |
+| --------------------------------------- | ---------------------------------------------------------------------------- | ------------------------ |
+| Format                                  | GGUF (`*.gguf`)                                                              | llama.cpp requirement    |
+| On-disk size (single `.gguf` file)      | No per-file limit on GGUF (Developer Mode is 90 GB, `uwp-constraints.md §9`) | `uwp-constraints.md §9`  |
+| Peak working set (One S Developer Mode) | ≤ 3584 MiB measured (`uwp-constraints.md §7`)                                | `uwp-constraints.md §7`  |
+| Quantization                            | Q3_K_S / Q4_K_M / Q4_K_S preferred; Q2_M / IQ2_M risky (EOG on long prompts) | `benchmarks.md`          |
+| Licence                                 | Must permit redistribution; verify before mirroring                          | Each model's source card |
 
 ## Selection sequence
 
@@ -57,13 +57,11 @@ only (D3D12 on console).
 
 ## Reference: tested models (GGUF, llama.cpp, D3D12)
 
-| Model                          | Quant    | Disk size | Status                                                        |
-| ------------------------------ | -------- | --------- | ------------------------------------------------------------- |
-| Ministral 3 3B Reasoning 2512  | Q4_K_M   | ~2.15 GB  | ✅ **Default chat** (`ministral-3-3b-reasoning-2512-q4km`)    |
-| Ministral 3 3B Instruct 2512   | Q4_K_M   | ~2.15 GB  | ✅ Experimental (`ministral-3-3b-instruct-2512-q4km`)         |
-| Ministral 3 3B Reasoning mmproj| Q8_0     | ~0.45 GB  | ✅ Vision sidecar (`ministral-3-3b-reasoning-2512-q4km.mmproj`) |
-
-
+| Model                           | Quant  | Disk size | Status                                                          |
+| ------------------------------- | ------ | --------- | --------------------------------------------------------------- |
+| Ministral 3 3B Reasoning 2512   | Q4_K_M | ~2.15 GB  | ✅ **Default chat** (`ministral-3-3b-reasoning-2512-q4km`)      |
+| Ministral 3 3B Instruct 2512    | Q4_K_M | ~2.15 GB  | ✅ Experimental (`ministral-3-3b-instruct-2512-q4km`)           |
+| Ministral 3 3B Reasoning mmproj | Q8_0   | ~0.45 GB  | ✅ Vision sidecar (`ministral-3-3b-reasoning-2512-q4km.mmproj`) |
 
 ## Add your own model (manifest override, no reinstall)
 
@@ -160,11 +158,11 @@ the existing GGUF/`Session`/`ChatFormat` path with optional catalogue knobs.
 }
 ```
 
-| Field            | Effect                                                                                                                                         | Non-effect                                                                                                                                                 |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `role: "coding"` | Routing estimate 3.5 chars/token                                                                                                               | Does **not** rewrite Settings system prompt; does not pick backend/template; the LAN empty-`system` fill is the same `kDefaultSystemPrompt` for every role |
-| `n_ctx: 4096`    | Session + routing ceiling (`resolve_n_ctx` / `max_prompt_tokens_for_n_ctx`)                                                                    | Does not change sampling or routing (GGUF has no EP routing)                                                                                               |
-| Chat template    | `chat_format_for` by family — Qwen2.5-Coder = ChatML without Qwen3 no-think prefill; Granite 4.x = `ChatFormatKind::Granite` | Qwen3 only gets empty-`thinking` via `model_is_qwen3`                                                                                                     |
+| Field            | Effect                                                                                                                       | Non-effect                                                                                                                                                 |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `role: "coding"` | Routing estimate 3.5 chars/token                                                                                             | Does **not** rewrite Settings system prompt; does not pick backend/template; the LAN empty-`system` fill is the same `kDefaultSystemPrompt` for every role |
+| `n_ctx: 4096`    | Session + routing ceiling (`resolve_n_ctx` / `max_prompt_tokens_for_n_ctx`)                                                  | Does not change sampling or routing (GGUF has no EP routing)                                                                                               |
+| Chat template    | `chat_format_for` by family — Qwen2.5-Coder = ChatML without Qwen3 no-think prefill; Granite 4.x = `ChatFormatKind::Granite` | Qwen3 only gets empty-`thinking` via `model_is_qwen3`                                                                                                      |
 
 **Best practices before shipping a new GGUF (any role):**
 

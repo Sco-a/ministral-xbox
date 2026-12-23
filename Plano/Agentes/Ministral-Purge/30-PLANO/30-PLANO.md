@@ -7,12 +7,13 @@
 
 ## Visão Geral
 
-| Escopo | Entregável |
-|--------|------------|
-| **Repositório GitHub** `Sco-a/ministral-xbox` | PR único com purga completa (catálogo, docs, CI, core, UWP, testes) |
-| **Diretório local** `~/Code/Projetos/XboxQwen35/` | 2 checkouts limpos, sem branches stale, sem lixo |
+| Escopo                                            | Entregável                                                          |
+| ------------------------------------------------- | ------------------------------------------------------------------- |
+| **Repositório GitHub** `Sco-a/ministral-xbox`     | PR único com purga completa (catálogo, docs, CI, core, UWP, testes) |
+| **Diretório local** `~/Code/Projetos/XboxQwen35/` | 2 checkouts limpos, sem branches stale, sem lixo                    |
 
 **Critérios de Sucesso (Gate de Encerramento):**
+
 1. `check-coherence.py` → 0 erros, 0 warnings
 2. `prettier --check .` → passa
 3. CI GitHub Actions (`build-linux.yml`, `build-uwp.yml`, `sanitizers.yml`, `codeql.yml`) → **verde**
@@ -24,20 +25,22 @@
 ## Fase 1: Preparação (Orquestradora) — **AGORA**
 
 ### 1.1 Decisões do Dono — **CONFIRMADAS**
+
 > Ver `33-DECISOES-DO-DONO.md`.
 
-| # | Decisão | Decisão Final |
-|---|---------|---------------|
-| 1 | mmproj Q8_0 vs F16 | **Manter Q8_0** (atual, 448 MB, validado) |
-| 2 | System prompt PT-BR vs EN | **Trocar para inglês oficial** (filosofia neutra, projeto público MIT) |
-| 3 | routing_policy.h DML | **Remover completo** (GGUF D3D12 only) |
-| 4 | Limpar `xllama-ci/build/` | **Limpar (remover)** — reduz para ~515MB |
-| 5 | AGENTS.md reescrita | **Completa** (llama.cpp D3D12, Ministral models, Pithos UWP/web, LAN API, chat template, vision/mmproj, bench/probes, console validation) |
-| 6 | ROADMAP.md reescrita | **Ministral-only** (otimização D3D12 prefill/decode, visão multimodal, tool calling, console validation, performance tuning) |
-| 7 | `demo/` scripts | **Remover completamente** |
-| 8 | `bench/results/` limpeza | **Remover completamente** (histórico no git) |
+| #   | Decisão                   | Decisão Final                                                                                                                             |
+| --- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | mmproj Q8_0 vs F16        | **Manter Q8_0** (atual, 448 MB, validado)                                                                                                 |
+| 2   | System prompt PT-BR vs EN | **Trocar para inglês oficial** (filosofia neutra, projeto público MIT)                                                                    |
+| 3   | routing_policy.h DML      | **Remover completo** (GGUF D3D12 only)                                                                                                    |
+| 4   | Limpar `xllama-ci/build/` | **Limpar (remover)** — reduz para ~515MB                                                                                                  |
+| 5   | AGENTS.md reescrita       | **Completa** (llama.cpp D3D12, Ministral models, Pithos UWP/web, LAN API, chat template, vision/mmproj, bench/probes, console validation) |
+| 6   | ROADMAP.md reescrita      | **Ministral-only** (otimização D3D12 prefill/decode, visão multimodal, tool calling, console validation, performance tuning)              |
+| 7   | `demo/` scripts           | **Remover completamente**                                                                                                                 |
+| 8   | `bench/results/` limpeza  | **Remover completamente** (histórico no git)                                                                                              |
 
 ### 1.2 Diretrizes de Documentação (Dono)
+
 1. **Sem meta-comentários** — não escrever "ministral only", "apenas Ministral", etc.
 2. **Corrigir herança inútil** — ex.: link `github.com/Sco-a/xllama` no "About" (não existe).
 3. **Limpar tudo herdado** de projetos base que não serve ao produto.
@@ -45,6 +48,7 @@
 5. **Documentação honesta e neutra** — reflete produto real, não aspirações nem configurações pessoais.
 
 ### 1.3 Setup do Branch de Trabalho
+
 ```bash
 cd /home/sco/Code/worktrees/ministral-cleanup
 git checkout -b chore/ministral-purge origin/main
@@ -58,6 +62,7 @@ git checkout -b chore/ministral-purge origin/main
 > **CRÍTICO:** Fase 2 + 4 devem ser **mesmo commit** (catálogo + check-coherence.py adaptado) para não quebrar CI intermediário.
 
 ### 2.1 `models.tsv` — Substituir por versão final (3 linhas + cabeçalho = 19 linhas total)
+
 **Arquivo:** `/home/sco/Code/worktrees/ministral-cleanup/models.tsv`
 
 ```bash
@@ -87,6 +92,7 @@ EOF
 ```
 
 ### 2.2 `uwp/models/manifest.json` — Substituir por versão final (1 entrada)
+
 **Arquivo:** `/home/sco/Code/worktrees/ministral-cleanup/uwp/models/manifest.json`
 
 ```bash
@@ -117,6 +123,7 @@ EOF
 ```
 
 ### 2.3 Verificação Imediata
+
 ```bash
 wc -l models.tsv          # Deve ser 19 (16 cabeçalho + 3 modelos)
 grep -c '^ministral-' models.tsv  # Deve ser 3
@@ -129,6 +136,7 @@ python3 -c "import json; d=json.load(open('uwp/models/manifest.json')); print(f'
 ## Fase 3: Documentação — **Passo 2**
 
 ### 3.1 Remover Pastas/Arquivos Legados (18 entradas)
+
 ```bash
 rm -rf docs/audit/ docs/research/ docs/superpowers/
 rm -f docs/releases/v1.7.0.md docs/releases/v1.8.0.md docs/releases/v1.8.1.md docs/releases/v1.9.0.md
@@ -137,6 +145,7 @@ rm -f docs/technical-report.md docs/ssd-inference-assessment.md docs/floppylm.md
 ```
 
 ### 3.2 Remover `demo/` completamente (Decisão #7)
+
 ```bash
 rm -rf demo/
 ```
@@ -144,23 +153,27 @@ rm -rf demo/
 ### 3.3 Reescrever 9 Arquivos (Modelo: visionpsy2 PR #3 — sem meta-comentários)
 
 **Arquivos raiz (4):**
+
 - `README.md` → Produto: llama.cpp D3D12, Ministral 3B (Instruct/Reasoning Q4_K_M), Pithos UWP/web, LAN API, chat template, vision/mmproj, bench/probes, console validation
 - `AGENTS.md` → Arquitetura real, agentes/CCI, remover herança inútil (ORT/DML/diffusion/MoE/embeddings/research/multi-model)
 - `ROADMAP.md` → Otimização D3D12 (prefill/decode), visão multimodal, tool calling, console validation, performance tuning
 - `CHANGELOG.md` → Histórico real do produto Ministral
 
 **Arquivos docs/ (4):**
+
 - `docs/README.md` → Índice: arquitetura, API, device portal, install, using the app, UWP constraints, crossbuild, SDK, ADRs, screenshots, releases recentes
 - `docs/model-matrix.md` → Matriz: 2 variantes (3B Instruct experimental, 3B Reasoning validated Q4_K_M)
 - `docs/model-selection.md` → Seleção: 2 variantes, download URLs, RAM, vision mmproj sidecar
 - `docs/console-validation-runbook.md` → Runbook: selftest 61/61, texto greedy, vision embeddings, tool call parsing
 
 **Arquivo bench/ (1):**
+
 - `bench/README.md` → Metodologia: probes D3D12, benchmarks Ministral, console validation gates
 
 > **Regra:** Para cada arquivo, usar visionpsy2 PR #3 como template, substituir "VisionPsy2-490M" pelos componentes reais. **Não** adicionar "apenas Ministral", "Ministral-only", etc. É óbvio pelo contexto.
 
 ### 3.4 Corrigir Herança Inútil Específica
+
 ```bash
 # Exemplo: link github.com/Sco-a/xllama no README.md "About" — remover/substituir
 # Buscar e corrigir em todos os 9 arquivos reescritos
@@ -168,6 +181,7 @@ grep -r "github.com/Sco-a/xllama" README.md AGENTS.md ROADMAP.md CHANGELOG.md do
 ```
 
 ### 3.5 Verificação
+
 ```bash
 for f in README.md AGENTS.md ROADMAP.md CHANGELOG.md docs/README.md docs/model-matrix.md docs/model-selection.md docs/console-validation-runbook.md bench/README.md; do
   [ -f "$f" ] && echo "OK: $f" || echo "FALHA: $f não existe"
@@ -182,15 +196,18 @@ python3 scripts/check-coherence.py 2>&1 | grep -E "(links|relative)"
 > **Mesmo commit da Fase 2** — catálogo + check-coherence.py adaptado + CI limpo.
 
 ### 4.1 Remover `release-research.yml`
+
 ```bash
 rm .github/workflows/release-research.yml
 ```
 
 ### 4.2 Adaptar `check-coherence.py` — **Versão Completa Ministral-only**
+
 **Arquivo:** `/home/sco/Code/worktrees/ministral-cleanup/scripts/check-coherence.py`
 **Fonte:** `notas/A3-para-orquestradora-ci-plan.md` (seção `check-coherence.py Adaptado`) + **correções C4 gaps**
 
 **Mudanças obrigatórias além do anexo A3:**
+
 - `expect_hosted = set()` ✅
 - Remover validação DML allowlist `smollm2-360m-dml-fp16-v2` ✅
 - Remover tamanhos legados `lfm25-350m`, `lfm25-1.2b-instruct`, `qwen35-0.8b` ✅
@@ -208,6 +225,7 @@ cp scripts/check-coherence.py scripts/check-coherence.py.bak
 ```
 
 ### 4.3 Limpar `build-linux.yml` — **Remover steps por padrão, não por linha**
+
 ```bash
 # Editar .github/workflows/build-linux.yml
 # Remover TODAS as linhas que contenham:
@@ -236,12 +254,14 @@ cp scripts/check-coherence.py scripts/check-coherence.py.bak
 ### 4.4 `build-uwp.yml` — Sem edição necessária (Job `store` assina manifest novo automaticamente)
 
 ### 4.5 Corrigir `scripts/hf-vision-ci.sh` (C2 Afetado Crítico #1)
+
 ```bash
 # Linha 41: BRANCH="${BRANCH:-feat/ones-gpu-vision-cols2}" → BRANCH="${BRANCH:-main}"
 sed -i 's/BRANCH="${BRANCH:-feat\/ones-gpu-vision-cols2}"/BRANCH="${BRANCH:-main}"/' scripts/hf-vision-ci.sh
 ```
 
 ### 4.6 Verificação (após commit atômico Fase 2+4)
+
 ```bash
 python3 scripts/check-coherence.py
 # Deve retornar: OK XX  WARN 0  ERR 0
@@ -254,6 +274,7 @@ python3 scripts/check-coherence.py
 ### 5.1 Corrigir Referências Hardcoded (2 bloqueantes)
 
 **`uwp/api-server.cpp:2721`** — Remover validação hardcoded `embed-bge-m3`, usar manifest
+
 ```cpp
 // ANTES:
 if (model == "embed-bge-m3" && dimensions != 0 && dimensions != 1024) {
@@ -269,6 +290,7 @@ if (entry && entry->role == "embedding") {
 ```
 
 **`uwp/inference-bridge.cpp:373`** — Fallback para Ministral (consistente com `main_loop()`)
+
 ```cpp
 // ANTES:
 model_name = "smollm2-360m-cpu-int4";
@@ -278,24 +300,31 @@ model_name = "ministral-3-3b-reasoning-2512-q4km";
 ```
 
 ### 5.2 System Prompt — Inglês Oficial (Decisão #2)
+
 **Arquivo:** `include/xllama/chat_prompt.h` (linhas 16, 21-31)
+
 ```cpp
 // kDefaultSystemPrompt e kMistralReasoningSystem → textos oficiais Mistral/Ministral em inglês
 // Template (delimitadores, tags [THINK]/[/THINK], ⊛, ⊙) já está correto
 ```
 
 ### 5.3 `routing_policy.h` — Remover DML/ORT Completo (Decisão #3)
+
 **Arquivo:** `include/xllama/routing_policy.h`
+
 - Remover: `dml_text_model_ok_fn`, includes ORT/DML, role embedding logic, KV-reuse gate por nome de modelo
 - Manter: só GGUF D3D12 routing logic
 - `check-coherence.py` valida `DML allowlist empty`
 
 ### 5.4 `model_is_*` Functions — Limpar para Modelos Removidos
+
 **Arquivo:** `include/xllama/chat_prompt.h` e `src/bridge/chat_prompt.cpp`
+
 - Remover: `model_is_qwen`, `model_is_qwen3`, `model_is_qwen35`, `model_is_gemma`, `model_is_gemma4`, `model_is_olmoe`, `model_is_smolvlm`, `model_is_thinking` (versão genérica mantida se usada por Ministral)
 - Manter: `model_is_mistral` (detecta "mistral" ou "ministral"), `model_is_reasoning` (para Ministral reasoning)
 
 ### 5.5 Verificação
+
 ```bash
 grep -r "smollm2-360m-cpu-int4\|embed-bge-m3\|sd-turbo-fp16" uwp/ --include="*.cpp" --include="*.h"
 # Deve retornar ZERO (exceto comentários históricos)
@@ -309,9 +338,11 @@ python3 scripts/check-coherence.py 2>&1 | grep -E "(DefaultChatModelId|m_gpu_mod
 ## Fase 6: Core — Remoção de 8 Features Legadas — **Passo 5**
 
 > **ORDEM OBRIGATÓRIA (C1 Falha 28, C3 RN2):**
+>
 > 1. **Limpar consumers** (UWP includes, src/ includes, tests/ includes) → 2. **Remover headers/fontes**
 
 ### 6.1 Diffusion (SD-Turbo) — Remoção Completa
+
 ```bash
 # 1. Limpar includes nos consumidores ANTES
 sed -i '/diffusion/d' uwp/MainPage.h uwp/model-downloader.h uwp/inference-bridge.h
@@ -323,6 +354,7 @@ rm -f scripts/measure-diffusion-coexistence.sh scripts/console_taesd_result.py
 ```
 
 ### 6.2 ORT GenAI / DirectML Backend — Remoção Completa
+
 ```bash
 # Headers centrais: remover includes ORT/DML, role embedding, KV-reuse gate, DML allowlist
 # Arquivos: routing_policy.h, session.h, model-downloader.h, inference-bridge.h, api_discovery.h, api_pull_policy.h
@@ -333,6 +365,7 @@ rm -f scripts/measure-diffusion-coexistence.sh scripts/console_taesd_result.py
 ```
 
 ### 6.3 Embeddings — Remoção Completa
+
 ```bash
 # 1. Limpar consumers
 sed -i '/embedding/d' include/xllama/api_discovery.h
@@ -344,6 +377,7 @@ rm -f scripts/validate-embedding.py
 ```
 
 ### 6.4 MoE Streaming — Remoção Completa
+
 ```bash
 rm -f include/xllama/moe_streaming.h include/xllama/moe_expert_cache.h
 rm -f src/bridge/moe_streaming.cpp
@@ -352,6 +386,7 @@ rm -f scripts/*moe*
 ```
 
 ### 6.5 Speculative Decoding — Remoção Completa
+
 ```bash
 rm -f include/xllama/speculative.h
 # Limpar integração em src/bridge/decode_loop.h
@@ -360,6 +395,7 @@ sed -i '/speculative/d' src/bridge/decode_loop.h
 ```
 
 ### 6.6 LoRA Adapters — Remoção Completa
+
 ```bash
 # Limpar de: session.h, inference_params.h, session_spec.h, llama_raii.h, uwp/model-downloader.h
 sed -i '/lora\|LoRA/d' include/xllama/session.h include/xllama/inference_params.h include/xllama/session_spec.h include/xllama/llama_raii.h
@@ -368,6 +404,7 @@ sed -i '/lora\|LoRA/d' uwp/model-downloader.h
 ```
 
 ### 6.7 Research Channel — Remoção Completa
+
 ```bash
 rm -rf paper/
 rm -f .zenodo.json CITATION.cff
@@ -377,6 +414,7 @@ rm -f scripts/build-research-package.py scripts/release-research.py scripts/zeno
 ```
 
 ### 6.8 Distributed Inference / SSD MoE — Remoção Completa
+
 ```bash
 rm -f src/bridge/model-distributed-inference.py
 # docs/superpowers/ já removido Fase 3.1
@@ -386,6 +424,7 @@ rm -f src/bridge/model-distributed-inference.py
 ### 6.9 Limpezas Adicionais (B7 Gaps)
 
 **Patches — Critério de decisão claro:**
+
 ```bash
 # 0007-lfm2-undeclared-tool-calls-in-auto.patch → LFM2 removido → REMOVER
 # 0008-mtmd-embed-dedup.patch → menciona SmolVLM/LFM2/MTMD → REMOVER (model-specific)
@@ -394,6 +433,7 @@ rm -f src/bridge/model-distributed-inference.py
 ```
 
 **LICENSES/ — Mapeamento arquivo→modelo:**
+
 ```bash
 # Listar arquivos
 ls LICENSES/
@@ -403,6 +443,7 @@ ls LICENSES/
 ```
 
 **tools/ — Ação concreta:**
+
 ```bash
 # tools/embed-web.py → verificar referências legadas; se tiver, EDITAR para remover
 # tools/pithos-bench.py → verificar MoE/distributed refs; se tiver, EDITAR
@@ -410,6 +451,7 @@ ls LICENSES/
 ```
 
 **shaders/pithos/ — Verificar kernels:**
+
 ```bash
 # grep -r "moe\|diffusion\|speculative" shaders/pithos/
 # Se kernels específicos de features removidas → REMOVER/EDITAR
@@ -417,18 +459,21 @@ ls LICENSES/
 ```
 
 **docs/api-endpoint.md — Limpar (B7 gap):**
+
 ```bash
 # Remover seções: embeddings, diffusion, pull API, reasoning control legacy
 # Manter: chat completions, models, preferences, vision, tool calling
 ```
 
 **docs/uwp-constraints.md — Limpar (B7 gap):**
+
 ```bash
 # Remover seções: DML/ORT/GPU routing, embeddings, diffusion
 # Manter: AppContainer constraints, memory, networking, storage
 ```
 
 ### 6.10 Verificação
+
 ```bash
 # Grep por features removidas - deve retornar ZERO
 grep -r "diffusion\|moe_streaming\|speculative\|embedding\.h\|ort-genai\|DirectML\|lora" include/ src/ uwp/ --include="*.h" --include="*.cpp" | grep -v ".bak" | grep -v test || echo "OK: features removidas"
@@ -444,6 +489,7 @@ python3 scripts/check-coherence.py
 > **ORDEM:** Fase 7 ANTES de Fase 6 remover headers (C1 Falha 28, C3 RN2/RN3)
 
 ### 7.1 Remover Testes Legados (17+ arquivos) + Editar `tests/CMakeLists.txt`
+
 ```bash
 # REMOVER (arquivos + entradas no CMakeLists.txt):
 rm -f tests/test_moe_streaming.cpp
@@ -470,6 +516,7 @@ rm -f tests/test_session_spec.cpp         # C4 Gap 6: LoRA feature removida
 ```
 
 ### 7.2 Adaptar Testes (Remover casos hardcoded legados, manter lógica genérica)
+
 ```bash
 # Arquivos a editar (não remover):
 # test_models_tsv.py           # asserção do default
@@ -485,6 +532,7 @@ rm -f tests/test_session_spec.cpp         # C4 Gap 6: LoRA feature removida
 ```
 
 ### 7.3 Bench — Reescrita Completa + Limpeza Total (Decisão #8)
+
 ```bash
 # bench/README.md → reescrita completa (modelo visionpsy2 PR #3)
 # bench/benchmark-summary.json → só Ministral (~3 rows)
@@ -493,6 +541,7 @@ rm -rf bench/results/
 ```
 
 ### 7.4 Corrigir Links Internos nos 9 Arquivos Reescritos (C4 Gap crítico)
+
 ```bash
 # Após reescrever Fase 3.3, garantir que NENHUM dos 9 arquivos linka para:
 # docs/audit/, docs/research/, docs/superpowers/, docs/releases/v1.7-v1.9, docs/phase*,
@@ -506,6 +555,7 @@ grep -r "docs/audit\|docs/research\|docs/superpowers\|docs/releases/v1\.[789]\|d
 ```
 
 ### 7.5 Verificação
+
 ```bash
 # CMake configure deve passar
 cmake -S . -B build -DCMAKE_PRESET=ones-gpu 2>&1 | tail -20
@@ -521,6 +571,7 @@ python3 scripts/check-coherence.py 2>&1 | grep -E "(benchmark summary|model-matr
 ## Fase 8: Diretório Local — **Passo 7**
 
 ### 8.1 Apagar Branches Remotos Stale (12)
+
 ```bash
 cd /home/sco/Code/Projetos/XboxQwen35/xllama-agy-ministral
 git push origin --delete \
@@ -530,6 +581,7 @@ git push origin --delete \
 ```
 
 ### 8.2 Apagar Branches Locais Extras (3)
+
 ```bash
 # xllama-agy-ministral
 cd /home/sco/Code/Projetos/XboxQwen35/xllama-agy-ministral
@@ -542,6 +594,7 @@ git branch -d agy/ministral-gpu
 ```
 
 ### 8.3 Apagar Lixo na Raiz (6 .msix + 2 .cer)
+
 ```bash
 cd /home/sco/Code/Projetos/XboxQwen35
 rm -f *.msix *.cer
@@ -549,18 +602,21 @@ rm -f *.msix *.cer
 ```
 
 ### 8.4 Atualizar xllama-ci para origin/main
+
 ```bash
 cd /home/sco/Code/Projetos/XboxQwen35/xllama-ci
 git pull --ff-only origin main
 ```
 
 ### 8.5 Remover `xllama-ci/build/` (Decisão #4 — 645 MB)
+
 ```bash
 cd /home/sco/Code/Projetos/XboxQwen35/xllama-ci
 rm -rf build
 ```
 
 ### 8.6 Verificação Final Local
+
 ```bash
 # Branches
 cd /home/sco/Code/Projetos/XboxQwen35/xllama-agy-ministral && git branch
@@ -590,6 +646,7 @@ ls -la /home/sco/Code/Projetos/XboxQwen35/*.msix /home/sco/Code/Projetos/XboxQwe
 ## Fase 9: Validação Final e PR — **Passo 8**
 
 ### 9.1 Checklist Pré-PR (Worktree da Sessão)
+
 ```bash
 cd /home/sco/Code/worktrees/ministral-cleanup
 
@@ -609,6 +666,7 @@ git diff --stat
 ```
 
 ### 9.2 Commits Organizados por Feature (Não commit gigante — C1 Falha 14)
+
 ```bash
 # 1. Catálogo + check-coherence.py + CI (atômico para CI não quebrar)
 git add models.tsv uwp/models/manifest.json scripts/check-coherence.py .github/workflows/
@@ -674,16 +732,19 @@ git push origin chore/ministral-purge
 ```
 
 ### 9.3 Abrir PR no GitHub
+
 - Base: `main` ← Head: `chore/ministral-purge`
 - Título: `chore: Ministral product purge (mirror visionpsy2 PR #3)`
 - Descrição: Referenciar este plano + visionpsy2 PR #3
 - Reviewers: @Sco-a (dono)
 
 ### 9.4 Aguardar CI Verde
+
 - Monitorar GitHub Actions: `build-linux.yml`, `build-uwp.yml`, `sanitizers.yml`, `codeql.yml`
 - Se falhar: corrigir no worktree, commit `--amend` ou novo commit, force push
 
 ### 9.5 Merge e Limpeza Worktree
+
 ```bash
 # Após CI verde + aprovação: merge (squash ou merge commit)
 # Deletar branch remoto
@@ -698,6 +759,7 @@ cd /home/sco/Code/Projetos/XboxQwen35/xllama-ci && git worktree remove /home/sco
 ## Fase 10: Validação no Console (Pós-Merge)
 
 ### 10.1 Deploy no Xbox One S
+
 ```bash
 # Na máquina de build/deploy (GitHub Actions artifacts)
 # Baixar MSIX do build-uwp.yml artifacts (xllama-appx ou xllama-appx-store)
@@ -706,6 +768,7 @@ cd /home/sco/Code/Projetos/XboxQwen35/xllama-ci && git worktree remove /home/sco
 ```
 
 ### 10.2 Executar Console Validation Runbook (P1-P5 C5)
+
 ```bash
 # Seguir docs/console-validation-runbook.md (reescrito para Ministral)
 # P1: Vision/mmproj bundled MSIX
@@ -717,6 +780,7 @@ scripts/validate-console.sh
 ```
 
 ### 10.3 Benchmarks Ministral (Pós-Validação)
+
 ```bash
 # Rodar scripts/bench-xbox-gguf.sh com Ministral
 # Gerar bench/results/ novo
@@ -729,34 +793,35 @@ scripts/validate-console.sh
 
 > **Adicionar ao `33-DECISOES-DO-DONO.md` se não decidido:**
 
-| Opção | Descrição | Recomendação |
-|-------|-----------|--------------|
-| A | Baixar Ministral (~2 GB) no CI para testes opt-in | Lento, caro |
-| B | Criar fixture GGUF mínima sintética para testes | Trabalho extra, mas rápido no CI |
-| C | Desabilitar opt-in no CI (`-DXLLAMA_TEST_MODEL=OFF`), só rodar local no console | **Recomendada** — CI verde, validação real no console |
+| Opção | Descrição                                                                       | Recomendação                                          |
+| ----- | ------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| A     | Baixar Ministral (~2 GB) no CI para testes opt-in                               | Lento, caro                                           |
+| B     | Criar fixture GGUF mínima sintética para testes                                 | Trabalho extra, mas rápido no CI                      |
+| C     | Desabilitar opt-in no CI (`-DXLLAMA_TEST_MODEL=OFF`), só rodar local no console | **Recomendada** — CI verde, validação real no console |
 
 ---
 
 ## Cronograma Estimado
 
-| Fase | Tempo Estimado | Dependências |
-|------|----------------|--------------|
-| 1: Preparação | 15 min | Decisões confirmadas |
-| 2+4: Catálogo + CI (atômico) | 30 min | — |
-| 3: Documentação | 45 min | Fase 2 |
-| 5: UWP | 20 min | Fase 2 |
-| 7: Testes (ANTES core headers) | 45 min | Fase 2, 4 |
-| 6: Core (8 features, consumers first) | 60 min | Fase 7 |
-| 8: Diretório Local | 15 min | PR merged |
-| 9: PR + CI | 30-60 min | Fases 2-7 |
-| 10: Console Validation | 30 min | Merge + deploy |
-| **TOTAL** | **~4-5 horas** | Sequencial com paralelismo Fase 7 antes 6 |
+| Fase                                  | Tempo Estimado | Dependências                              |
+| ------------------------------------- | -------------- | ----------------------------------------- |
+| 1: Preparação                         | 15 min         | Decisões confirmadas                      |
+| 2+4: Catálogo + CI (atômico)          | 30 min         | —                                         |
+| 3: Documentação                       | 45 min         | Fase 2                                    |
+| 5: UWP                                | 20 min         | Fase 2                                    |
+| 7: Testes (ANTES core headers)        | 45 min         | Fase 2, 4                                 |
+| 6: Core (8 features, consumers first) | 60 min         | Fase 7                                    |
+| 8: Diretório Local                    | 15 min         | PR merged                                 |
+| 9: PR + CI                            | 30-60 min      | Fases 2-7                                 |
+| 10: Console Validation                | 30 min         | Merge + deploy                            |
+| **TOTAL**                             | **~4-5 horas** | Sequencial com paralelismo Fase 7 antes 6 |
 
 ---
 
 ## Rollback Plan
 
 Se CI falhar ou console validation falhar:
+
 1. `git revert` commits problemáticos no branch
 2. Force push branch atualizado
 3. CI re-roda

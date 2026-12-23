@@ -17,15 +17,15 @@ Last updated: **2026-12-22**. Ministral 3B (Instruct/Reasoning Q4_K_M) is the pr
 
 ## How to read the columns
 
-| Column              | Meaning                                                                                                  |
-| ------------------- | -------------------------------------------------------------------------------------------------------- |
-| **Catalogue**       | Id in `uwp/models/manifest.json` (`—` = not shipped)                                                     |
-| **Status**          | `shipping` / `catalogue` / `campaign-only` / `host-smoke` / `rejected`                                   |
+| Column              | Meaning                                                                                               |
+| ------------------- | ----------------------------------------------------------------------------------------------------- |
+| **Catalogue**       | Id in `uwp/models/manifest.json` (`—` = not shipped)                                                  |
+| **Status**          | `shipping` / `catalogue` / `campaign-only` / `host-smoke` / `rejected`                                |
 | **Console metrics** | Xbox One S Developer Mode (no project measurements on Series X; see [benchmarks.md](./benchmarks.md)) |
-| **H9**              | Deterministic 8-task suite (`2026-09-30-h9-rescore.jsonl`), temperature 0                                |
-| **Template**        | `chat_format_for` selection                                                                              |
-| **Role**            | Catalogue `role` (`coding` → denser token estimate + coding system default)                              |
-| **n_ctx**           | Session context (0/omit → `kDefaultNCtx` 2048)                                                           |
+| **H9**              | Deterministic 8-task suite (`2026-09-30-h9-rescore.jsonl`), temperature 0                             |
+| **Template**        | `chat_format_for` selection                                                                           |
+| **Role**            | Catalogue `role` (`coding` → denser token estimate + coding system default)                           |
+| **n_ctx**           | Session context (0/omit → `kDefaultNCtx` 2048)                                                        |
 
 Host figures are **not comparable** to console tok/s (different CPU, build type,
 and thermal). They only prove _load + generate + template_.
@@ -39,14 +39,15 @@ and thermal). They only prove _load + generate + template_.
 Headline metrics match the generated table in [benchmarks.md](./benchmarks.md).
 All rows below are **CPU-bound decode** (llama.cpp on D3D12 backend).
 
-| Model                          | Catalogue                                | Params | Quant   | Backend  | Prefill | Decode | Peak MiB | H9    | Template       | Role | n_ctx | Evidence          |
-| ------------------------------ | ---------------------------------------: | -----: | ------- | -------- | ------: | -----: | -------: | ----- | -------------- | ---- | ----: | ----------------- |
-| Ministral 3 3B Reasoning 2512  | `ministral-3-3b-reasoning-2512-q4km`     | 3B     | Q4_K_M  | D3D12    | ~92     | ~12.1  | ~3071    | 6/8*  | Mistral/Ministral | —    | 2048 | One S validation  |
-| Ministral 3 3B Instruct 2512   | `ministral-3-3b-instruct-2512-q4km`      | 3B     | Q4_K_M  | D3D12    | ~92     | ~12.1  | ~3071    | —     | Mistral/Ministral | —    | 2048 | One S validation  |
+| Model                         |                            Catalogue | Params | Quant  | Backend | Prefill | Decode | Peak MiB | H9   | Template          | Role | n_ctx | Evidence         |
+| ----------------------------- | -----------------------------------: | -----: | ------ | ------- | ------: | -----: | -------: | ---- | ----------------- | ---- | ----: | ---------------- |
+| Ministral 3 3B Reasoning 2512 | `ministral-3-3b-reasoning-2512-q4km` |     3B | Q4_K_M | D3D12   |     ~92 |  ~12.1 |    ~3071 | 6/8* | Mistral/Ministral | —    |  2048 | One S validation |
+| Ministral 3 3B Instruct 2512  |  `ministral-3-3b-instruct-2512-q4km` |     3B | Q4_K_M | D3D12   |     ~92 |  ~12.1 |    ~3071 | —    | Mistral/Ministral | —    |  2048 | One S validation |
 
 *H9 score for Ministral Reasoning to be filled after console validation run.
 
 Notes:
+
 - The Ministral 3B Reasoning variant is the **default chat model** (first `validated` row in `models.tsv`).
 - The Ministral 3B Instruct variant is **experimental** (catalogue only, not default).
 - Both share the same Q4_K_M quantization (~2.15 GB) and the Ministral chat template (Mistral official).
@@ -60,19 +61,19 @@ Notes:
 the app logs it on every load (`[xllama] session: can_shift=…`), so this column is
 measured per GGUF arch instead of inferred from the family name.
 
-| Arch class           | Examples in tree      | KV shift | KV tail rewind | ORT | GGUF | Notes |
-| -------------------- | --------------------- | -------- | -------------- | --- | ---- | ----- |
-| Ministral (dense)    | Ministral 3B          | yes      | yes            | no  | yes  |       |
+| Arch class        | Examples in tree | KV shift | KV tail rewind | ORT | GGUF | Notes |
+| ----------------- | ---------------- | -------- | -------------- | --- | ---- | ----- |
+| Ministral (dense) | Ministral 3B     | yes      | yes            | no  | yes  |       |
 
 ---
 
 ## D. Product roles (picker intent)
 
-| Role              | Catalogue id                                  | Product note                          |
-| ----------------- | --------------------------------------------- | ------------------------------------- |
-| Default chat      | `ministral-3-3b-reasoning-2512-q4km`          | First launch (product model)          |
-| Experimental chat | `ministral-3-3b-instruct-2512-q4km`           | Catalogue only, not default           |
-| Vision            | `ministral-3-3b-reasoning-2512-q4km.mmproj`   | Sidecar mmproj Q8_0 for multimodal    |
+| Role              | Catalogue id                                | Product note                       |
+| ----------------- | ------------------------------------------- | ---------------------------------- |
+| Default chat      | `ministral-3-3b-reasoning-2512-q4km`        | First launch (product model)       |
+| Experimental chat | `ministral-3-3b-instruct-2512-q4km`         | Catalogue only, not default        |
+| Vision            | `ministral-3-3b-reasoning-2512-q4km.mmproj` | Sidecar mmproj Q8_0 for multimodal |
 
 ---
 

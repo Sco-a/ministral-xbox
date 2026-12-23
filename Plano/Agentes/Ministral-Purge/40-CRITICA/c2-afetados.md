@@ -1,14 +1,17 @@
 # Relatório C2 — Afetados Externos (Dependências Reversas)
 
 ## Objetivo
+
 Identificar o que mais é afetado além do alvo da purga (repositório `Sco-a/ministral-xbox` e diretório local). Mapear dependências reversas, consumidores downstream, integrações que quebram com a remoção de 18 modelos, 8 features legadas, docs legadas, workflow `release-research.yml`, research channel e assets `models-v1`.
 
 ## Escopo (o que NÃO cobre)
+
 - Impacto interno no código do repo (coberto por B1-B7)
 - Decisões do dono (cobertas em 33-DECISOES-DO-DONO.md)
 - Plano de implementação passo a passo (coberto em 30-PLANO.md)
 
 ## Metodologia
+
 1. Busca por referências externas ao repo `Sco-a/ministral-xbox` em código, docs, scripts, workflows
 2. Análise de forks conhecidos (community-forks.md, auditoria de excelência)
 3. Verificação de assets externos: `models-v1` release, Zenodo, Device Portal configs
@@ -21,7 +24,9 @@ Identificar o que mais é afetado além do alvo da purga (repositório `Sco-a/mi
 ## Achados
 
 ### 1. Hugging Face Jobs / CI Externo — **CRÍTICO**
+
 **Arquivo:** `scripts/hf-vision-ci.sh:8,21,40,125-130`
+
 - Script clona `Sco-a/ministral-xbox` recursivamente no branch `feat/ones-gpu-vision-cols2`
 - Roda em HF Jobs (flavor `cpu-upgrade`) e containers Linux genéricos
 - **Impacto:** Após purga, o branch `feat/ones-gpu-vision-cols2` será deletado (Fase 8.1). O script falhará no clone/checkout.
@@ -29,7 +34,9 @@ Identificar o que mais é afetado além do alvo da purga (repositório `Sco-a/mi
 - **Mitigação:** Atualizar `BRANCH` default para `main` pós-merge, ou manter branch de compatibilidade temporária.
 
 ### 2. Script `install-latest-build.sh` — **CRÍTICO**
+
 **Arquivo:** `scripts/install-latest-build.sh:81,87,96,120`
+
 - Usa `gh api repos/Sco-a/ministral-xbox/actions/runs/...` para baixar artifacts `xllama-appx` e `xllama-appx-store`
 - **Impacto:** Funciona pós-purga (artifacts continuam existindo no `main`), **MAS**:
   - Artifact `xllama-appx-store` depende de `manifest.json` assinado (Store SKU)
@@ -37,7 +44,9 @@ Identificar o que mais é afetado além do alvo da purga (repositório `Sco-a/mi
   - Instalações existentes via Device Portal que esperam modelos legados no catálogo assinado **falharão verificação de assinatura** se tentarem atualizar in-place
 
 ### 3. GitHub Release `models-v1` (Assets Hospedados) — **CRÍTICO**
+
 **Evidência:** `docs/release-readiness.md:140-160`, `docs/model-selection.md:286-314`, `LICENSES/SOURCES.md:3-141`
+
 - Release `models-v1` em `gianlucamazza/xllama` hospeda assets convertidos (ORT GenAI, SmolLM2, Qwen3.5, SD-Turbo, LFM, TAESD VAE)
 - `uwp/models/manifest.json` atual referencia `hf_base_url` para modelos legados (ex.: `smollm2-360m-cpu-int4`, `qwen35-0.8b`, `sd-turbo-fp16`)
 - **Impacto:** Purga remove TODOS os modelos legados do `manifest.json` e `models.tsv`. Assets em `models-v1` tornam-se **órfãos não referenciados**.
@@ -47,7 +56,9 @@ Identificar o que mais é afetado além do alvo da purga (repositório `Sco-a/mi
   - Scripts de provisionamento Device Portal/USB que esperam manifest com modelos legados → **falham**
 
 ### 4. Catálogo Assinado (Store SKU) — **CRÍTICO**
+
 **Arquivo:** `.github/workflows/build-uwp.yml:72-93`, `docs/release-readiness.md:190-195`
+
 - Workflow `build-uwp.yml` job `store` assina `uwp/models/manifest.json` com chave RSA (`XLLAMA_CATALOGUE_PRIVATE_KEY`)
 - Chave pública compilada em `uwp/model-downloader.cpp` verifica assinatura no console
 - **Impacto:** Após purga, `manifest.json` muda drasticamente (1 entrada vs 21). Próximo `workflow_dispatch store_sku=true` assina novo catálogo.
@@ -55,64 +66,79 @@ Identificar o que mais é afetado além do alvo da purga (repositório `Sco-a/mi
 - **Nota:** Store SKU **não está publicado** (apenas CI artifact), então risco real baixo. Mas infra de assinatura existe e será exercida.
 
 ### 5. Zenodo / DOI / Research Channel — **ALTO**
+
 **Arquivos:** `.zenodo.json`, `CITATION.cff`, `paper/`, `release.toml`, `scripts/zenodo-deposit.py`, `.github/workflows/release-research.yml`
+
 - Zenodo reserva DOI para `research-v*` tags apontando para `Sco-a/ministral-xbox`
 - `.zenodo.json:22` e `CITATION.cff:10-11` referenciam URL do repo
 - **Impacto:** Purga remove `paper/`, `.zenodo.json`, `CITATION.cff`, workflow `release-research.yml`, scripts de research.
-- **Consumidores:** 
+- **Consumidores:**
   - Registro Zenodo existente (DOI reservado) aponta para repo que **não terá mais research channel**
   - Citações acadêmicas que referenciam `xllama-research-VERSION.pdf` → **link quebrado** (assets removidos)
   - `release.toml:8` `repo_url` continua válida, mas metadados de research não existem mais
 
 ### 6. Forks Conhecidos (Community Forks) — **MÉDIO**
+
 **Arquivo:** `docs/community-forks.md` (19 forks listados na auditoria de excelência)
 Forks que **podem** ter dependências em modelos/features removidos:
 
-| Fork | Risco | Detalhe |
-|------|-------|---------|
-| `EgbertJiang/xllama` (Xbox One S port) | **ALTO** | Mantém `/chat` page, second model root, Gemma 4 template. Purga remove Gemma 4, LFM, Qwen, etc. Fork pode quebrar se fazer rebase contra `main` purificado. |
-| `maxmorrison74/xllama-on-steroids` | **MÉDIO** | Rebrand, background, soundtrack. Debug dashboard idea foi rebuilt in-tree. Menos dependente de modelos específicos. |
-| `christopherbearman/xllama` | **MÉDIO** | D3D12 MMV IQ3/IQ4/Q5, LCM scheduler, browser chat UI. Diffusion scheduler (LCM) **será removido** (diffusion purge). |
-| `vetax-by/xllama` | **BAIXO** | SSD MoE experts — MoE streaming **será removido completamente**. |
-| `Chorss/xllama` | **BAIXO** | F32 bias ADD, GGUF thread knob — já rebuilt in-tree, genérico. |
-| `bjoern2088/xllama` | **BAIXO** | Hybrid prefix snapshots — rebuilt in-tree. |
-| `xdrury-du/xllama` | **BAIXO** | Xbox One X port, Ministral 3B profile — **Ministral mantido**, mas One X port não testado. |
+| Fork                                   | Risco     | Detalhe                                                                                                                                                     |
+| -------------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EgbertJiang/xllama` (Xbox One S port) | **ALTO**  | Mantém `/chat` page, second model root, Gemma 4 template. Purga remove Gemma 4, LFM, Qwen, etc. Fork pode quebrar se fazer rebase contra `main` purificado. |
+| `maxmorrison74/xllama-on-steroids`     | **MÉDIO** | Rebrand, background, soundtrack. Debug dashboard idea foi rebuilt in-tree. Menos dependente de modelos específicos.                                         |
+| `christopherbearman/xllama`            | **MÉDIO** | D3D12 MMV IQ3/IQ4/Q5, LCM scheduler, browser chat UI. Diffusion scheduler (LCM) **será removido** (diffusion purge).                                        |
+| `vetax-by/xllama`                      | **BAIXO** | SSD MoE experts — MoE streaming **será removido completamente**.                                                                                            |
+| `Chorss/xllama`                        | **BAIXO** | F32 bias ADD, GGUF thread knob — já rebuilt in-tree, genérico.                                                                                              |
+| `bjoern2088/xllama`                    | **BAIXO** | Hybrid prefix snapshots — rebuilt in-tree.                                                                                                                  |
+| `xdrury-du/xllama`                     | **BAIXO** | Xbox One X port, Ministral 3B profile — **Ministral mantido**, mas One X port não testado.                                                                  |
 
 **Conclusão:** Forks que fizerem `git pull origin main` após purga **terão conflitos massivos** (remoção de 8 features, 18 modelos, docs legadas). Não é breaking change de API — é mudança de produto. Forks devem ser avisados ou manter branches próprios.
 
 ### 7. Upstream `gianlucamazza/xllama` — **BAIXO (Somente Documentação)**
+
 **Evidência:** `CONTRIBUTORS.md:5`, `docs/audit/excellence/standards-2026-11-27/forks-and-gpu.md:3`
+
 - `ministral-xbox` é fork de `gianlucamazza/xllama` (upstream)
 - Upstream **não depende** deste fork (sentido oposto)
 - **Impacto:** Apenas referências em docs de auditoria (ex.: `vendor-lifecycle-plan.md` upstream) que citam `ministral-xbox` como exemplo. Purga não afeta upstream.
 
 ### 8. Device Portal Configs / Provisionamento Manual — **MÉDIO**
+
 **Arquivos:** `docs/device-portal.md`, `docs/model-selection.md:145,173`, `docs/install-release.md`
+
 - Usuários fazem upload manual de `LocalState/manifest.json` via Device Portal para provisionar modelos custom
 - Modelos legados (SmolLM2, Qwen, Gemma, LFM, SD-Turbo) **não estarão mais no catálogo bundled**
 - **Impacto:** Upload de `manifest.json` antigo (com modelos legados) fará merge per-entry — entradas legadas **permanecerão** no `LocalState` (comportamento documentado: "unmentioned bundled entries stay"). **Não quebra**, mas deixa lixo no LocalState.
 - **Risco real:** Usuários que tentarem baixar modelos legados via in-app download → **404/hash mismatch** (modelos removidos do `models.tsv` e `manifest.json`).
 
 ### 9. Scripts de Benchmark / CI Externos — **BAIXO**
+
 **Arquivo:** `bench/results/` (100+ arquivos CSV/JSONL de modelos legados)
+
 - Resultados de bench publicados no repo servem de referência para terceiros
 - **Impacto:** Purga apaga `bench/results/` legados (Fase 7.3). Links permanentes para `bench/results/.../README.md` ou CSVs **quebram** (404 no GitHub).
 - **Mitigação:** Git history preserva; tags de release mantêm artifacts.
 
 ### 10. Documentação Externa / Links Terceiros — **BAIXO**
+
 **Evidência:** `docs/positioning.md:52-53`, `docs/release-readiness.md:30,51,178`, `docs/privacy.md:7,82,86`, `README.md:13,44`
+
 - Links para `https://github.com/Sco-a/ministral-xbox/blob/main/docs/privacy.md` etc.
 - **Impacto:** Docs reescritos (Fase 3) mantêm caminhos iguais (`docs/privacy.md`, `docs/api-endpoint.md`, etc.) → **links não quebram**.
 - **Exceção:** Docs legados removidos (`docs/audit/`, `docs/research/`, `docs/superpowers/`, `docs/releases/v1.7-v1.9`, `docs/phase*`, `docs/technical-report.md`, etc.) → **links externos para esses arquivos quebram** (404).
 
 ### 11. `hf-vision-ci.sh` Branch Hardcoded — **CRÍTICO (Repetido)**
+
 **Arquivo:** `scripts/hf-vision-ci.sh:41`
+
 - `BRANCH="${BRANCH:-feat/ones-gpu-vision-cols2}"`
 - Branch `feat/ones-gpu-vision-cols2` **será deletada** na Fase 8.1 (branches remotos stale)
 - **Falha concreta:** Clone falha com `fatal: Remote branch feat/ones-gpu-vision-cols2 not found in upstream origin`
 
 ### 12. `release.toml` e `sync-release-metadata.py` — **MÉDIO**
+
 **Arquivos:** `release.toml:8`, `scripts/sync-release-metadata.py` (não lido, mas referenciado em `paper/release.md:11`)
+
 - `repo_url = "https://github.com/Sco-a/ministral-xbox"` — continua válida
 - Metadados de research (DOI, version) em `release.toml` — **sem research channel, tornam-se obsoletos**
 - **Impacto:** `scripts/sync-release-metadata.py` e `check-release-metadata.py` (rodados em CI `build-linux.yml:188`) **falharão** se tentarem validar DOI/research metadata inexistente.
@@ -163,7 +189,7 @@ grep -n "XLLAMA_CATALOGUE_PUBLIC_KEY\|release-v1" uwp/model-downloader.cpp
 
 1. **Hugging Face Jobs (`scripts/hf-vision-ci.sh`)** — Branch `feat/ones-gpu-vision-cols2` deletada → clone falha. **Ação requerida:** Atualizar `BRANCH` default para `main` ou manter branch de compatibilidade.
 
-2. **GitHub Release `models-v1` (assets órfãos + catálogo assinado)** — Manifest.json purificado não casa com assets legados em `models-v1` nem com chave pública compilada para catálogo assinado antigo. **Ação requerida:** 
+2. **GitHub Release `models-v1` (assets órfãos + catálogo assinado)** — Manifest.json purificado não casa com assets legados em `models-v1` nem com chave pública compilada para catálogo assinado antigo. **Ação requerida:**
    - Não republicar `models-v1` (assets legados ficam órfãos, OK)
    - Recompilar `model-downloader.cpp` com nova chave pública OU aceitar que Store SKU anterior (se existisse) não atualiza
    - Documentar que in-app download de modelos legados falha (404)
@@ -205,6 +231,7 @@ grep -n "XLLAMA_CATALOGUE_PUBLIC_KEY\|release-v1" uwp/model-downloader.cpp
 # Anexo: Lista de Afetados com `path:linha`
 
 ## Críticos (Quebram Imediatamente)
+
 1. `scripts/hf-vision-ci.sh:41` — `BRANCH="${BRANCH:-feat/ones-gpu-vision-cols2}"` (branch deletada Fase 8.1)
 2. `scripts/hf-vision-ci.sh:8,21,40,125-130` — Clone recursivo do repo no branch vision
 3. `scripts/install-latest-build.sh:81,87,96,120` — `gh api repos/Sco-a/ministral-xbox/actions/runs/...` (artifact download)
@@ -215,6 +242,7 @@ grep -n "XLLAMA_CATALOGUE_PUBLIC_KEY\|release-v1" uwp/model-downloader.cpp
 8. GitHub Release `models-v1` (em `gianlucamazza/xllama`) — Assets SmolLM2, Qwen3.5, SD-Turbo, LFM, TAESD tornam-se órfãos não referenciados
 
 ## Médios (Requerem Ação/Comunicação)
+
 9. `docs/community-forks.md` — 8 forks com dependências em features/modelos removidos (EgbertJiang, christopherbearman, vetax-by, maxmorrison74, Chorss, bjoern2088, xdrury-du, SamirCharleston)
 10. `docs/audit/excellence/standards-2026-11-27/forks-and-gpu.md:15-17` — 2 forks diretos auditados (EgbertJiang, maxmorrison74)
 11. `.zenodo.json:22` — `"identifier": "https://github.com/Sco-a/ministral-xbox"` (Zenodo DOI aponta para repo sem research)
@@ -226,6 +254,7 @@ grep -n "XLLAMA_CATALOGUE_PUBLIC_KEY\|release-v1" uwp/model-downloader.cpp
 17. `scripts/zenodo-deposit.py`, `scripts/build-research-package.py`, `scripts/release-research.py` — Scripts research removidos (Fase 6.7)
 
 ## Baixos (Documentação/Histórico - Aceitável)
+
 18. `docs/audit/`, `docs/research/`, `docs/superpowers/`, `docs/releases/v1.7.0.md`, `v1.8.0.md`, `v1.8.1.md`, `v1.9.0.md`, `docs/phase1-runbook.md`, `phase7-hypotheses.md`, `phase15-re-opt.md`, `phase16-model-scouting.md`, `docs/technical-report.md`, `docs/ssd-inference-assessment.md`, `docs/floppylm.md`, `docs/shape-gate-plan.md`, `docs/all-gpu-inference.md`, `docs/gguf-gpu-decode.md`, `docs/upstream.md` — ~50+ arquivos removidos (links externos quebram)
 19. `bench/results/` — 100+ arquivos CSV/JSONL legados removidos (links permanentes quebram)
 20. `docs/model-selection.md:15,96,286-314,390,421` — Referências a `models-v1` assets legados (reescrita Fase 3.2)
@@ -241,6 +270,7 @@ grep -n "XLLAMA_CATALOGUE_PUBLIC_KEY\|release-v1" uwp/model-downloader.cpp
 30. `AGENTS.md:234` — Referência a `LICENSES/` e `models-v1` (reescrita completa Fase 3.2)
 
 ## O que Está Certo (Não Afetado / Funciona Pós-Purga)
+
 - ✅ `README.md`, `AGENTS.md`, `ROADMAP.md`, `CHANGELOG.md` — Reescritos para Ministral-only (Fase 3.2), links internos mantidos
 - ✅ `docs/device-portal.md`, `docs/install-release.md`, `docs/privacy.md`, `docs/api-endpoint.md`, `docs/architecture.md`, `docs/uwp-constraints.md`, `docs/positioning.md` — Mantidos (genéricos/infra), paths iguais
 - ✅ `scripts/wdp-curl-auth.sh`, `scripts/wdp-file-upload.sh` — Device Portal helpers genéricos, não dependem de modelos

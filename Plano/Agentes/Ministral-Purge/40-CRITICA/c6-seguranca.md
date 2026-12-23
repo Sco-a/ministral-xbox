@@ -1,15 +1,18 @@
 # Relatório c6-seguranca — Riscos de Segurança da Purga Ministral
 
 ## Objetivo
+
 Avaliar riscos de segurança introduzidos ou mitigados pela purga completa para produto Ministral-only no Xbox One S: auth, autorização, injeção, segredos, uploads, dependências, supply chain.
 
 ## Escopo (o que NÃO cobre)
+
 - Segurança do console Xbox em si (hardware, OS, Device Portal)
 - Segurança do Hugging Face Hub / modelos hospedados
 - Pentest da API LAN em runtime (escopo da skill `web-pentest` se solicitado)
 - Código do `llama.cpp` upstream (submódulo, não editado)
 
 ## Metodologia
+
 1. Leitura completa do plano (`30-PLANO.md`), inventário (`31-INVENTARIO.md`), relatório UWP (`r4-uwp-codigo.md`).
 2. Análise de diffs planejados: endpoints removidos, validações alteradas, assinatura de manifest, merge LocalState, features removidas, CI secrets, coherence checks.
 3. Verificação de código-fonte em `uwp/api-server.cpp`, `uwp/inference-bridge.cpp`, `scripts/check-coherence.py`, `.github/workflows/build-uwp.yml`, `uwp/models/manifest.json`.
@@ -18,6 +21,7 @@ Avaliar riscos de segurança introduzidos ou mitigados pela purga completa para 
 ## Achados
 
 ### 1. Remoção do endpoint `/v1/embeddings` — Breaking change para clientes LAN
+
 **Status:** `[FATO]` breaking change confirmado
 **Evidência:** `uwp/api-server.cpp` linhas 2715-2730 implementa `/v1/embeddings` com validação hardcoded `embed-bge-m3`. O plano Fase 6.3 remove `include/xllama/embedding.h`, `api_discovery.h` (embedding endpoint), `models.tsv` entradas de embedding, `manifest.json` role `embedding`. `check-coherence.py` linhas 346-358 verifica `/v1/embeddings` em `api-server.cpp` e `docs/api-endpoint.md` — após purga, esse check falhará a menos que seja adaptado.
 
@@ -30,6 +34,7 @@ Avaliar riscos de segurança introduzidos ou mitigados pela purga completa para 
 ---
 
 ### 2. Remoção do endpoint `/v1/images/generations` (Diffusion/SD-Turbo) — Surface reduction
+
 **Status:** `[FATO]` endpoint removido com feature inteira
 **Evidência:** `check-coherence.py` linha 349 verifica `/v1/images/generations`. Plano Fase 6.1 remove `include/xllama/diffusion/`, UWP refs, demo scripts, `scripts/measure-diffusion-coexistence.sh`, `scripts/console_taesd_result.py`. `r4-uwp-codigo.md` não lista referências hardcoded a diffusion em `api-server.cpp` (vision usa `/v1/chat/completions` com imagem).
 
@@ -42,10 +47,12 @@ Avaliar riscos de segurança introduzidos ou mitigados pela purga completa para 
 ---
 
 ### 3. `api-server.cpp:2721` hardcoded `embed-bge-m3` removido — Validação via manifest
+
 **Status:** `[FATO]` correção de hardcoded → data-driven
 **Evidência:** `r4-uwp-codigo.md` linhas 29-30, 75-76: linha 2721 `if (model == "embed-bge-m3" && dimensions != 0 && dimensions != 1024)`. Plano Fase 5.1 substitui por busca no manifest `role == "embedding"` + validação contra `n_ctx`/`dimensions` do entry.
 
 **Análise de segurança:**
+
 - **Antes:** Validação hardcoded para um modelo que será removido. Se um cliente enviasse `model=embed-bge-m3` com `dimensions=512`, rejeitava; mas se enviasse outro model ID com dimensions inválido, passava sem validação (gap).
 - **Depois:** Validação genérica via manifest. Qualquer entry com `role == "embedding"` tem suas constraints validadas. Como o manifest final (B1) tem **zero** entries com `role == "embedding"`, o endpoint `/v1/embeddings` será removido entirely (ponto 1), tornando este ponto moot. Se futuramente houver embedding, a validação será correta.
 
@@ -54,10 +61,12 @@ Avaliar riscos de segurança introduzidos ou mitigados pela purga completa para 
 ---
 
 ### 4. Manifest.json assinado no Store — Nova assinatura automática no CI
+
 **Status:** `[FATO]` assinatura implementada em `build-uwp.yml`
 **Evidência:** `build-uwp.yml` linhas 72-93: job `store` roda `scripts/sign-model-manifest.py sign` com `XLLAMA_CATALOGUE_PRIVATE_KEY` (secret GitHub), gera `manifest.json` assinado, substitui o bundled. `XLLAMA_CATALOGUE_VERSION` = `github.sha`.
 
 **Análise de segurança:**
+
 - **Supply chain:** Assinatura criptográfica do catálogo impede substituição de modelos no MSIX sem chave privada. A chave está em GitHub Secrets (não no repo).
 - **Verificação no app:** O UWP carrega `manifest.json` do `InstalledPath` (bundled, assinado) e faz merge per-entry com `LocalState/manifest.json` (uploadado via Device Portal). O merge **não revalida assinatura** do bundled — entries do LocalState substituem/adicionam sem verificação de assinatura.
 - **Gap:** Um atacante com acesso ao Device Portal (credenciais `XBOX_USER`/`XBOX_PASS` de `~/.config/xllama/xbox-env`) pode fazer upload de `LocalState/manifest.json` malicioso apontando para modelo arbitrário (URL controlada pelo atacante) ou sha256 incorreto. O app baixa e promove se sha256 bater — mas o atacante controla o arquivo baixado se controlar a URL.
@@ -71,10 +80,12 @@ Avaliar riscos de segurança introduzidos ou mitigados pela purga completa para 
 ---
 
 ### 5. Device Portal / LocalState manifest merge — Validação sha256 impede modelo malicioso?
+
 **Status:** `[FATO]` validação existe mas tem limitação
 **Evidência:** `r4-uwp-codigo.md` linhas 38-42: `IsModelProvisioned` com `expected_files` do manifest, verifica `sha256` antes de promover. `model-downloader.cpp` linhas 1164-1184 (fallback built-in) inclui `sha256`.
 
 **Análise:**
+
 - O merge per-entry (bundled + LocalState) permite adicionar/substituir entries. O `sha256` no manifest é verificado **após download** do arquivo remoto.
 - Se atacante controla Device Portal → controla `LocalState/manifest.json` → pode apontar `hf_base_url` para servidor controlado + `sha256` do arquivo que ele hospeda. O app baixa, sha256 confere, promove. **Não impede modelo malicioso se atacante tem Device Portal.**
 - Se atacante **não** tem Device Portal mas consegue MITM no download HTTPS: TLS protege. `hf_base_url` aponta para `huggingface.co` (pinned no manifest final). Certificados válidos impedem MITM.
@@ -84,10 +95,12 @@ Avaliar riscos de segurança introduzidos ou mitigados pela purga completa para 
 ---
 
 ### 6. LoRA / Diffusion / ORT removal — Reduz surface de ataque
+
 **Status:** `[FATO]` redução confirmada
 **Evidência:** Plano Fase 6.1-6.8 remove 8 features inteiras. `r4-uwp-codigo.md` e `31-INVENTARIO.md` §7 listam arquivos/pastas.
 
 **Superfície removida:**
+
 - **Diffusion:** Carregamento ONNX (TAESD VAE decoder), image generation pipeline, prompt injection via parâmetros de diffusion, upload de assets ONNX.
 - **ORT GenAI / DirectML:** Backend ORT, model discovery/pull API para ORT, DML kernel execution, session management ORT.
 - **Embeddings:** Endpoint `/v1/embeddings`, validação dimensions, modelo BGE-M3.
@@ -102,8 +115,10 @@ Avaliar riscos de segurança introduzidos ou mitigados pela purga completa para 
 ---
 
 ### 7. `.env` / credenciais no CI — `build-uwp.yml` usa segredos para assinar
+
 **Status:** `[FATO]` segredos em GitHub Secrets, não expostos em log
 **Evidência:** `build-uwp.yml` linhas 74-75, 86-93:
+
 ```yaml
 env:
   XLLAMA_CATALOGUE_PRIVATE_KEY: ${{ secrets.XLLAMA_CATALOGUE_PRIVATE_KEY }}
@@ -114,6 +129,7 @@ run: |
 ```
 
 **Análise:**
+
 - Segredo injetado via `env:` do GitHub Actions — **não aparece em `argv`**, não vai para `ps`.
 - Escrito em arquivo temporário (`RUNNER_TEMP`) com `trap` de limpeza — não persiste.
 - `cryptography` instalado via pip no step — dependência transitória, versão pinned (`43.0.3`).
@@ -125,8 +141,10 @@ run: |
 ---
 
 ### 8. `check-coherence.py` — Valida pins, versions, links; evita supply chain
+
 **Status:** `[FATO]` checks abrangentes
 **Evidência:** `scripts/check-coherence.py` verificações:
+
 - **Pins:** `packages.config` versões NuGet (linha 215-226), `routing_policy.h` DML allowlist (linha 203-207) — será adaptado para vazio.
 - **Versions:** `AppxManifest.xml` vs `ROADMAP.md` (linha 231-245), demo manifest vs README (linha 261-340).
 - **Links:** Todos `.md` tracked por git (linha 919-972) — relative links resolvem.
@@ -143,6 +161,7 @@ run: |
 ---
 
 ### 9. System prompt PT-BR vs inglês oficial — Não é risco de segurança
+
 **Status:** `[FATO]` questão de produto, não segurança
 **Evidência:** `r4-uwp-codigo.md` linhas 118-120, 146-147: `chat_prompt.h:16,21-31` tem `kDefaultSystemPrompt` e `kMistralReasoningSystem` em PT-BR. Template Mistral (delimitadores, tags) está correto em inglês. Contexto §9: "Manter o oficial em inglês do repo original".
 
@@ -151,6 +170,7 @@ run: |
 ---
 
 ### 10. mmproj Q8_0 vs F16 — Não é risco de segurança
+
 **Status:** `[FATO]` questão de quantização/performance
 **Evidência:** `r4-uwp-codigo.md` linhas 106, 148-149: `models.tsv` e fallback usam `mmproj-Q8_0.gguf` (448 MB). Contexto diz "F16" mas artefato é Q8_0.
 
@@ -188,16 +208,16 @@ grep -A5 'expect_hosted' scripts/check-coherence.py
 
 ## Conclusão
 
-| Risco | Classificação | Mitigação no plano |
-|-------|---------------|-------------------|
-| `/v1/embeddings` breaking change | **Intencional, documentado** | Atualizar `check-coherence.py`, `docs/api-endpoint.md`, CHANGELOG |
-| `/v1/images/generations` removido | **Ganho de segurança** | Surface reduction — nenhum risco |
-| Hardcoded `embed-bge-m3` removido | **Melhoria** | Validação data-driven via manifest (embora endpoint removido) |
-| Manifest assinado no Store | **Parcial** | Protege bundled; LocalState merge não revalida assinatura |
-| LocalState merge + Device Portal | **Risco aceito** | sha256 verifica integridade, não autenticidade da source; credencial Device Portal = admin |
-| LoRA/Diffusion/ORT removal | **Ganho significativo** | ~15k LOC removidos, dependências ORT/ONNX/DML eliminadas |
-| CI secrets (`XLLAMA_CATALOGUE_PRIVATE_KEY`) | **Seguro** | GitHub Secrets, env injection, temp file com trap, no log |
-| `check-coherence.py` adaptação | **Crítico** | Plano Fase 4.2 obriga adaptação; sem ela, falso positivo/negativo |
+| Risco                                       | Classificação                | Mitigação no plano                                                                         |
+| ------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------ |
+| `/v1/embeddings` breaking change            | **Intencional, documentado** | Atualizar `check-coherence.py`, `docs/api-endpoint.md`, CHANGELOG                          |
+| `/v1/images/generations` removido           | **Ganho de segurança**       | Surface reduction — nenhum risco                                                           |
+| Hardcoded `embed-bge-m3` removido           | **Melhoria**                 | Validação data-driven via manifest (embora endpoint removido)                              |
+| Manifest assinado no Store                  | **Parcial**                  | Protege bundled; LocalState merge não revalida assinatura                                  |
+| LocalState merge + Device Portal            | **Risco aceito**             | sha256 verifica integridade, não autenticidade da source; credencial Device Portal = admin |
+| LoRA/Diffusion/ORT removal                  | **Ganho significativo**      | ~15k LOC removidos, dependências ORT/ONNX/DML eliminadas                                   |
+| CI secrets (`XLLAMA_CATALOGUE_PRIVATE_KEY`) | **Seguro**                   | GitHub Secrets, env injection, temp file com trap, no log                                  |
+| `check-coherence.py` adaptação              | **Crítico**                  | Plano Fase 4.2 obriga adaptação; sem ela, falso positivo/negativo                          |
 
 **Veredito geral:** A purga **reduz surface de ataque** (remoção de 8 features, 2 endpoints, dependências ORT/DML/ONNX). Não introduz **nenhum risco novo**. Os riscos residuais (Device Portal = admin, LocalState merge sem revalidação de assinatura) são pré-existentes e aceitos no threat model do console.
 
@@ -209,4 +229,5 @@ grep -A5 'expect_hosted' scripts/check-coherence.py
 4. **`check-coherence.py` adaptação completa** — depende de execução da Fase 4.2. Não verificado neste relatório (relatório é pré-implementação).
 
 ## Anexos (notas criadas)
+
 - `notas/C6-para-orquestradora-seguranca.md` — lista de riscos com mitigação para a orquestradora.

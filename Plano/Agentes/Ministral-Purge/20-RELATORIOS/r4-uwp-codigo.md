@@ -1,15 +1,18 @@
 # Relatório r4-uwp-codigo — Mapeamento de uwp/ (referências legadas, model-downloader, chat template, vision/mmproj)
 
 ## Objetivo
+
 Mapear `uwp/` — referências hardcoded a modelos legados, model-downloader, chat template do Ministral, vision/mmproj.
 
 ## Escopo (o que NÃO cobre)
+
 - Testes (`tests/`) — estes são investigados no B6.
 - `models.tsv` e `manifest.json` — já analisados no B1.
 - `docs/` — investigado no B2.
 - CI/workflows — investigado no B3.
 
 ## Metodologia
+
 1. Busca por IDs de modelos legados (`smollm2`, `qwen35`, `gemma3`, `gemma4`, `lfm25`, `lfm2`, `llama32`, `qwen25-coder`, `phi4`, `qwen3`, `embed-bge`, `embed-nomic`, `sd-turbo`, `lfm25-8b`, `smolvlm`) em `uwp/*.{cpp,h,json}`.
 2. Análise de `model-downloader.cpp` — uso do manifest, fallback hardcoded.
 3. Análise de `mainpage-model.cpp` — model picker, exibição, seleção.
@@ -24,12 +27,12 @@ Mapear `uwp/` — referências hardcoded a modelos legados, model-downloader, ch
 
 ### 1. Referências hardcoded a modelos legados (precisam limpeza)
 
-| Arquivo | Linha | Referência | Tipo |
-|---------|-------|------------|------|
-| `uwp/api-server.cpp` | 2721 | `model == "embed-bge-m3"` | **HARDCODED** — validação de dimensions no endpoint `/v1/embeddings` |
-| `uwp/inference-bridge.cpp` | 373 | `model_name = "smollm2-360m-cpu-int4"` | **HARDCODED** — fallback no modo logits (`logits_model.txt`/`model.txt` ausentes) |
-| `uwp/model-downloader.cpp` | 1132 | `sd-turbo-fp16` (comentário) | Comentário histórico — não é código executável |
-| `uwp/models/manifest.json` | 5-522 | 19 modelos legados no catálogo | Catálogo completo — será substituído pelo B1 |
+| Arquivo                    | Linha | Referência                             | Tipo                                                                              |
+| -------------------------- | ----- | -------------------------------------- | --------------------------------------------------------------------------------- |
+| `uwp/api-server.cpp`       | 2721  | `model == "embed-bge-m3"`              | **HARDCODED** — validação de dimensions no endpoint `/v1/embeddings`              |
+| `uwp/inference-bridge.cpp` | 373   | `model_name = "smollm2-360m-cpu-int4"` | **HARDCODED** — fallback no modo logits (`logits_model.txt`/`model.txt` ausentes) |
+| `uwp/model-downloader.cpp` | 1132  | `sd-turbo-fp16` (comentário)           | Comentário histórico — não é código executável                                    |
+| `uwp/models/manifest.json` | 5-522 | 19 modelos legados no catálogo         | Catálogo completo — será substituído pelo B1                                      |
 
 **Nota:** `api-server.cpp:1805` usa `model_is_smolvlm(model)` — é verificação dinâmica baseada no basename, **não** hardcoded. Correto.
 
@@ -87,7 +90,7 @@ Mapear `uwp/` — referências hardcoded a modelos legados, model-downloader, ch
 ### 8. chat_prompt.cpp/h — chat_format_for e model_is_*
 
 - `chat_format_for(model_id, thinking)` — **data-driven** por arquitetura (detecção por substring no basename). Suporta: ChatML (default), Gemma, Gemma4, Llama3, Phi3, Granite, OLMoE, SmolLM3, SmolVLM, Mistral/Ministral. ✓
-- **Ministral template** (linhas 333-363): 
+- **Ministral template** (linhas 333-363):
   - `turn_open=""`, `turn_close=""`, `assistant_turn_close="⊙"`, `stop_sequences={"</s>"}`
   - Reasoning: `reasoning_open_tag="[THINK]"`, `reasoning_close_tag="[/THINK]"`, `preserved_tokens={"[THINK]", "[/THINK]"}`
   - `gen_suffix = "[THINK][/THINK]\n\n"` quando `!thinking` (prefill vazio)
@@ -130,16 +133,16 @@ grep mmproj models.tsv
 
 ## Conclusão
 
-| Item | Status | Ação necessária |
-|------|--------|-----------------|
-| `api-server.cpp:2721` embed-bge-m3 hardcoded | ❌ Bloqueante | Remover; validação via manifest `role == "embedding"` |
-| `inference-bridge.cpp:373` smollm2 fallback | ❌ Bloqueante | Trocar para Ministral default ou abortar |
-| `model-downloader.cpp` fallback | ✅ OK | Já é Ministral |
-| `mainpage-model.cpp` / `mainpage-settings.cpp` model picker | ✅ OK | Dinâmico via manifest |
-| `mainpage-inference.cpp` chat template | ✅ OK | `chat_format_for` dinâmico |
-| Vision/mmproj handling | ✅ OK | Manifest-driven, bundled fallback |
-| Ministral chat template (oficial inglês) | ✅ OK | Template Mistral correto; system prompt default em PT-BR é separado |
-| mmproj Ministral | ⚠️ Atenção | É Q8_0 (448 MB), não F16 — confirmar se intencional |
+| Item                                                        | Status        | Ação necessária                                                     |
+| ----------------------------------------------------------- | ------------- | ------------------------------------------------------------------- |
+| `api-server.cpp:2721` embed-bge-m3 hardcoded                | ❌ Bloqueante | Remover; validação via manifest `role == "embedding"`               |
+| `inference-bridge.cpp:373` smollm2 fallback                 | ❌ Bloqueante | Trocar para Ministral default ou abortar                            |
+| `model-downloader.cpp` fallback                             | ✅ OK         | Já é Ministral                                                      |
+| `mainpage-model.cpp` / `mainpage-settings.cpp` model picker | ✅ OK         | Dinâmico via manifest                                               |
+| `mainpage-inference.cpp` chat template                      | ✅ OK         | `chat_format_for` dinâmico                                          |
+| Vision/mmproj handling                                      | ✅ OK         | Manifest-driven, bundled fallback                                   |
+| Ministral chat template (oficial inglês)                    | ✅ OK         | Template Mistral correto; system prompt default em PT-BR é separado |
+| mmproj Ministral                                            | ⚠️ Atenção    | É Q8_0 (448 MB), não F16 — confirmar se intencional                 |
 
 ## Riscos / Não verificado
 
@@ -150,4 +153,5 @@ grep mmproj models.tsv
 3. **Testes** — `tests/` têm muitas referências legadas (fora do escopo deste agente, ver B6).
 
 ## Anexos
+
 - `notas/A4-para-orquestradora-uwp-refs.md` — lista de arquivos/linhas com referências legadas para limpeza.

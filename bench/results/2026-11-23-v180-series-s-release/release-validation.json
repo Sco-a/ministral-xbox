@@ -98,15 +98,8 @@
   },
   "bias_ADD_logit_parity": {
     "status": "pass",
-    "models": [
-      "lfm25-1.2b-instruct",
-      "qwen25-coder-1.5b",
-      "qwen25-coder-3b"
-    ],
-    "ubatches": [
-      512,
-      1
-    ],
+    "models": ["lfm25-1.2b-instruct", "qwen25-coder-1.5b", "qwen25-coder-3b"],
+    "ubatches": [512, 1],
     "stride": 16,
     "gpu_layers": 99,
     "comparisons": 12,

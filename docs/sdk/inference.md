@@ -42,24 +42,24 @@ Probe flags (require `XLLAMA_BUILD_PROBES=ON`): `run_membw`, `run_diskbw`, `run_
 
 Result of an inference call.
 
-| Field              | Type        | Description                                 |
-| ------------------ | ----------- | ------------------------------------------- |
-| `success`          | bool        | Whether generation succeeded                |
-| `t_load_ms`        | double      | Model-open call wall time (ms)              |
-| `t_p_eval_ms`      | double      | Prefill time (ms)                           |
-| `t_eval_ms`        | double      | Decode time (ms)                            |
-| `t_first_token_ms` | double      | Time to first generated token (ms)          |
-| `n_p_eval`         | int         | Prefill tokens                              |
-| `n_prompt`         | int         | Prompt length in tokens, reused or not      |
-| `n_eval`           | int         | Decode tokens                               |
-| `ended_with_stop`  | bool        | Stopped on a stop sequence                  |
-| `max_length`       | int         | Max length actually requested               |
-| `peak_ws_mb`       | size_t      | Peak working set (MiB)                      |
-| `gpu_mem_mb`       | size_t      | Per-process GPU memory (CurrentUsage)       |
-| `gpu_budget_mb`    | size_t      | OS-granted GPU budget                       |
-| `output_text`      | std::string | Generated text                              |
-| `error_msg`        | std::string | Error description on failure                |
-| `stalled`          | bool        | Stall watchdog ended the run                |
+| Field              | Type        | Description                            |
+| ------------------ | ----------- | -------------------------------------- |
+| `success`          | bool        | Whether generation succeeded           |
+| `t_load_ms`        | double      | Model-open call wall time (ms)         |
+| `t_p_eval_ms`      | double      | Prefill time (ms)                      |
+| `t_eval_ms`        | double      | Decode time (ms)                       |
+| `t_first_token_ms` | double      | Time to first generated token (ms)     |
+| `n_p_eval`         | int         | Prefill tokens                         |
+| `n_prompt`         | int         | Prompt length in tokens, reused or not |
+| `n_eval`           | int         | Decode tokens                          |
+| `ended_with_stop`  | bool        | Stopped on a stop sequence             |
+| `max_length`       | int         | Max length actually requested          |
+| `peak_ws_mb`       | size_t      | Peak working set (MiB)                 |
+| `gpu_mem_mb`       | size_t      | Per-process GPU memory (CurrentUsage)  |
+| `gpu_budget_mb`    | size_t      | OS-granted GPU budget                  |
+| `output_text`      | std::string | Generated text                         |
+| `error_msg`        | std::string | Error description on failure           |
+| `stalled`          | bool        | Stall watchdog ended the run           |
 
 ## `xllama::run_inference()`
 

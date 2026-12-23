@@ -2,16 +2,16 @@
 
 ## Workflows a REMOVER (1)
 
-| Arquivo | Justificativa |
-|---------|---------------|
+| Arquivo                                  | Justificativa                                                                                                                                                                   |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `.github/workflows/release-research.yml` | Workflow inteiro para releases de pesquisa (`research-v*` tags). Gera bundles de pesquisa legados (papers, benchmarks de modelos removidos). Zero valor para produto Ministral. |
 
 ## Workflows a ADAPTAR (2)
 
-| Arquivo | Tipo | Ação Necessária |
-|---------|------|-----------------|
+| Arquivo                             | Tipo     | Ação Necessária                                                                                                                                                                                                                                                 |
+| ----------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `.github/workflows/build-linux.yml` | Indireto | Executa `check-coherence.py` (linha 200). Adaptação real é no script Python. Também roda `build-research-package.py --check` e testes de research package (linhas 148-149, 184-185) — **precisa verificação do agente B6** se esses falham sem modelos legados. |
-| `.github/workflows/build-uwp.yml` | Indireto | Job `store` (linhas 61-100) assina `uwp/models/manifest.json`. Após B1 limpar o manifest (só Ministral), o próximo `workflow_dispatch` com `store_sku=true` assinará o novo manifest automaticamente. **Nenhuma edição no YAML necessária.** |
+| `.github/workflows/build-uwp.yml`   | Indireto | Job `store` (linhas 61-100) assina `uwp/models/manifest.json`. Após B1 limpar o manifest (só Ministral), o próximo `workflow_dispatch` com `store_sku=true` assinará o novo manifest automaticamente. **Nenhuma edição no YAML necessária.**                    |
 
 ## Workflows a MANTER SEM MUDANÇAS (3)
 
@@ -23,7 +23,7 @@
 
 ## `check-coherence.py` Adaptado (Ministral-only)
 
-```python
+````python
 #!/usr/bin/env python3
 """Cross-check product SSOT: code, catalogue, pins, docs, generated benchmarks.
 
@@ -827,7 +827,7 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-```
+````
 
 ---
 
@@ -844,6 +844,7 @@ if __name__ == "__main__":
 ---
 
 ## Critério de Sucesso
+
 - ✅ `release-research.yml` removido
 - ✅ `check-coherence.py` passa validando apenas Ministral (zero erros de modelos legados)
 - ✅ CI verde no `build-linux.yml` e `build-uwp.yml` com Ministral-only

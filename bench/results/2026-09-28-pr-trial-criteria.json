@@ -3,16 +3,10 @@
   "baseline_sha": "4bad1d58d3c38dbab3d484e1dab5a611cc20c58e",
   "package_identity_check": "expected PFN before every deployment and suite/bench cycle",
   "embeddings": {
-    "models": [
-      "embed-bge-m3",
-      "embed-nomic-v2-moe"
-    ],
-    "native_dimensions": [
-      1024,
-      768
-    ],
+    "models": ["embed-bge-m3", "embed-nomic-v2-moe"],
+    "native_dimensions": [1024, 768],
     "unit_norm_tolerance": 0.0001,
-    "float_base64_max_abs_error": 1e-05,
+    "float_base64_max_abs_error": 1e-5,
     "memory_peak_mib_max": 3584,
     "failures": "any crash, deadlock, wrong dimension, invalid vector, stale context, or incorrect rejection blocks merge"
   },

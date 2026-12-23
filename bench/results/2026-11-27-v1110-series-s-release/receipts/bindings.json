@@ -47,9 +47,7 @@
         "repetition_penalty",
         "seed"
       ],
-      "response_formats": [
-        "text"
-      ]
+      "response_formats": ["text"]
     }
   },
   "source_sha": "ee6a718d151465e357dc6f3e2b5091bb2a35416e"

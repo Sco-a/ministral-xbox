@@ -8,9 +8,7 @@
       }
     ],
     "max_tokens": 16,
-    "required_patterns": [
-      "^10[.!]?$"
-    ],
+    "required_patterns": ["^10[.!]?$"],
     "forbidden_patterns": [],
     "max_words": 1
   },
@@ -27,11 +25,7 @@
       "def is_even\\(n\\):",
       "return[[:space:]]+(not[[:space:]]+n[[:space:]]*%[[:space:]]*2|\\(n[[:space:]]*%[[:space:]]*2\\)[[:space:]]*==[[:space:]]*0|n[[:space:]]*%[[:space:]]*2[[:space:]]*==[[:space:]]*0|\\(n[[:space:]]*&[[:space:]]*1\\)[[:space:]]*==[[:space:]]*0)"
     ],
-    "forbidden_patterns": [
-      "\\bprint\\b",
-      "'''",
-      "\"\"\""
-    ],
+    "forbidden_patterns": ["\\bprint\\b", "'''", "\"\"\""],
     "max_words": 40
   },
   {
@@ -58,9 +52,7 @@
       }
     ],
     "max_tokens": 16,
-    "required_patterns": [
-      "^3[.!]?$"
-    ],
+    "required_patterns": ["^3[.!]?$"],
     "forbidden_patterns": [],
     "max_words": 1
   },
@@ -77,12 +69,7 @@
       "def squares\\(n\\):",
       "return[[:space:]]*\\[(i|x)[[:space:]]*\\*\\*[[:space:]]*2 for \\1 in range\\(n\\)\\]|return[[:space:]]*\\[(i|x)[[:space:]]*\\*[[:space:]]*\\2 for \\2 in range\\(n\\)\\]"
     ],
-    "forbidden_patterns": [
-      "\\bprint\\b",
-      "'''",
-      "\"\"\"",
-      "\\.append\\("
-    ],
+    "forbidden_patterns": ["\\bprint\\b", "'''", "\"\"\"", "\\.append\\("],
     "max_words": 40
   },
   {
@@ -94,9 +81,7 @@
       }
     ],
     "max_tokens": 16,
-    "required_patterns": [
-      "^8[.!]?$"
-    ],
+    "required_patterns": ["^8[.!]?$"],
     "forbidden_patterns": [],
     "max_words": 1
   },
@@ -109,13 +94,8 @@
       }
     ],
     "max_tokens": 32,
-    "required_patterns": [
-      "def add_item\\(item,[[:space:]]*acc=None\\):"
-    ],
-    "forbidden_patterns": [
-      "acc=\\[\\]",
-      "acc=\\(\\)"
-    ],
+    "required_patterns": ["def add_item\\(item,[[:space:]]*acc=None\\):"],
+    "forbidden_patterns": ["acc=\\[\\]", "acc=\\(\\)"],
     "max_words": 8
   },
   {
@@ -135,9 +115,7 @@
       }
     ],
     "max_tokens": 24,
-    "required_patterns": [
-      "^\\[1,[[:space:]]*2,[[:space:]]*3\\]$"
-    ],
+    "required_patterns": ["^\\[1,[[:space:]]*2,[[:space:]]*3\\]$"],
     "forbidden_patterns": [],
     "max_words": 3
   }

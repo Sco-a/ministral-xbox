@@ -74,6 +74,7 @@ reproduce a measurement.
   A headline throughput claim also requires the exact model file size and quantization, fixed context/prompt/sampling settings, one discarded warm-up, and at least three recorded runs after a stable thermal state. Report the median and min–max spread, never the best row. Measure power externally at the console/UPS outlet and record idle, prefill, sustained decode watts, wattmeter model/firmware, sampling interval, ambient temperature, and the thermal-equilibrium rule in a sidecar report. Generate and validate the sidecar with `scripts/write-benchmark-sidecar.py`; validate raw CSVs with `scripts/validate-benchmark.py`. The schema-1 sidecar writer and validator share one validation policy: model, quantization, build, hardware, thermal rule and wattmeter identifiers must be non-empty; both hashes must be lowercase SHA-256; byte size, context and power sampling interval must be positive integers. Run counts must be integers meeting the warm-up/repetition minimum above. Sampling must be a JSON object without non-finite values; ambient temperature and power readings must be finite numbers, and power readings non-negative. Booleans do not qualify as numeric measurements or counts. Validation checks metadata, not whether a run actually happened or reached thermal equilibrium; retain the underlying raw evidence for review.
 
 **Backend field values**:
+
 - `d3d12`: UWP build (GGUF on D3D12 backend). Compile-time label; the runtime execution provider on Xbox One S is D3D12.
 - `cpu`: Linux build (llama.cpp path).
 
@@ -250,12 +251,12 @@ Timing is printed by the bridge's `write_bench_csv()` in `src/bridge/bench.cpp`.
 
 **This table is not the index of every file in `results/`** — it currently annotates the key files; a file's absence from it is not a sign that the file is orphaned. The rule: a row exists where the _provenance_ needs explaining (an A/B whose two halves are only comparable under a stated condition, a measurement whose units are easy to misread, a negative result). Everything else is reachable through `benchmark-summary.json`, which declares which run backs which published row, and through the phase document that owns the campaign. Before quoting any CSV, check whether one of those explains what it means.
 
-| File | Phase | Backend | Status |
-| ---- | ----- | ------- | ------ |
-| `results/2026-12-22-ministral-validation/ministral-3-3b-reasoning-2512-q4km-d3d12-t6.csv` | Validation | D3D12 (One S) | Ministral One S validation run |
-| `results/2026-09-30-h9-rescore.jsonl` | 16+ | LAN API (One S) | **Canonical H9 source** (#243): full re-run on the corrected `grounded_qa` scorer |
-| `results/phase10-console-devtrain-result.json` | 10 | D3D12 (One S) | Phase 10 evidence |
-| `results/phase14-console.csv` | 14 | D3D12 (One S) | Phase 14 console validation |
+| File                                                                                      | Phase      | Backend         | Status                                                                            |
+| ----------------------------------------------------------------------------------------- | ---------- | --------------- | --------------------------------------------------------------------------------- |
+| `results/2026-12-22-ministral-validation/ministral-3-3b-reasoning-2512-q4km-d3d12-t6.csv` | Validation | D3D12 (One S)   | Ministral One S validation run                                                    |
+| `results/2026-09-30-h9-rescore.jsonl`                                                     | 16+        | LAN API (One S) | **Canonical H9 source** (#243): full re-run on the corrected `grounded_qa` scorer |
+| `results/phase10-console-devtrain-result.json`                                            | 10         | D3D12 (One S)   | Phase 10 evidence                                                                 |
+| `results/phase14-console.csv`                                                             | 14         | D3D12 (One S)   | Phase 14 console validation                                                       |
 
 ## Prompts
 
