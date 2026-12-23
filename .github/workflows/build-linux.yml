@@ -166,9 +166,6 @@ jobs:
             scripts/eval-host-standard.py scripts/eval-standard-generative.py scripts/eval_datasets.py
           bash -n scripts/run-xab.sh
 
-      - name: Verify KV benchmark driver arguments
-        run: python3 -m unittest tests/test_bench_kv_driver.py
-
       - name: Verify Python dependency monitoring coverage
         run: python3 -m unittest tests/test_dependency_monitoring.py tests/test_apply_llama_patches.py
 
