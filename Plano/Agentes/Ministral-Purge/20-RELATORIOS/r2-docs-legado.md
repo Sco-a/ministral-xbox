@@ -168,7 +168,7 @@ Mapeamento 1:1 com visionpsy2 PR #3 confirmado:
 
 - **Pastas inteiras removidas**: `audit/`, `research/`, `superpowers/` — idêntico ao visionpsy2.
 - **Releases antigas removidas**: v1.7–v1.9 — idêntico (visionpsy2 manteve v1.10.0+ v1.11.0).
-- _*Phase* removidos_*: 4 arquivos — visionpsy2 não tem phase*.
+- _*Phase* removidos__: 4 arquivos — visionpsy2 não tem phase_.
 - **7 legados single-file removidos**: `technical-report.md`, `ssd-inference-assessment.md`, `floppylm.md`, `shape-gate-plan.md`, `all-gpu-inference.md`, `gguf-gpu-decode.md`, `upstream.md` — todos confirmados no visionpsy2.
 - **9 arquivos reescritos**: README, AGENTS, ROADMAP, CHANGELOG (raiz) + docs/README, model-matrix, model-selection, console-validation-runbook + bench/README — lista exata do §10 do contexto.
 - **5 pastas mantidas**: adr, assets, screenshots, sdk, releases (parcial) — idêntico ao visionpsy2.

@@ -51,7 +51,7 @@ Leitura completa do 30-PLANO.md, cruzamento linha a linha com 31-INVENTARIO.md (
 | demo/                                                                                                                   | **Contradição** (ver Falha 1)                                                       |
 | tools/embed-web.py, pithos-bench.py                                                                                     | Parcial — "Verificar" só (linha 395-396)                                            |
 | shaders/pithos/                                                                                                         | Parcial — "Verificar" só (linha 397-398)                                            |
-| _*model_is_* em chat_prompt.h/.cpp_*                                                                                    | **NÃO**                                                                             |
+| _\*model_is_* em chat_prompt.h/.cpp_*                                                                                   | **NÃO**                                                                             |
 | **routing_policy.h: role embedding, DML allowlist, KV-reuse gate**                                                      | Parcial — decisão #3 cobre DML allowlist, mas role embedding e KV-reuse gate não    |
 | **api_discovery.h, api_pull_policy.h**                                                                                  | **NÃO**                                                                             |
 | **check-coherence.py hardcoded legados**                                                                                | Parcial — Fase 4.2 adapta, mas B7 diz "Hardcoded modelos legados, valida diffusion" |
@@ -59,7 +59,7 @@ Leitura completa do 30-PLANO.md, cruzamento linha a linha com 31-INVENTARIO.md (
 | **bench/README.md**                                                                                                     | Sim — Fase 7 reescreve                                                              |
 | **docs/api-endpoint.md** (embeddings, diffusion, pull, reasoning)                                                       | **NÃO**                                                                             |
 | **docs/uwp-constraints.md** (DML/ORT/GPU routing)                                                                       | **NÃO**                                                                             |
-| _*functions model_is_* em chat_prompt.h/.cpp_*                                                                          | **NÃO** (duplicado)                                                                 |
+| _\*functions model_is_* em chat_prompt.h/.cpp_*                                                                         | **NÃO** (duplicado)                                                                 |
 | **Evidência:** 31-INVENTARIO.md:188-195 lista itens que o plano não menciona ou marca só "Verificar" sem ação concreta. |
 | **Impacto:** Código morto, documentação mentirosa, validações de modelos inexistentes permanecem.                       |
 
