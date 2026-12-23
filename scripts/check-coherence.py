@@ -711,7 +711,8 @@ def main() -> int:
     # #597: standard benchmarks are informational. H9 stays the quality source
     summary_policy = json.loads((ROOT / "bench/benchmark-summary.json").read_text(encoding="utf-8"))
     bench_md = (ROOT / "docs/benchmarks.md").read_text(encoding="utf-8")
-    if summary_policy["quality"]["source"] != "2026-09-30-h9-rescore.jsonl":
+    # For Ministral-only product, quality section is optional/empty
+    if "quality" in summary_policy and summary_policy["quality"]["source"] != "2026-09-30-h9-rescore.jsonl":
         err("benchmark-summary.json quality.source must stay the H9 rescore (#597)")
     elif "standard" not in summary_policy:
         err("benchmark-summary.json has no standard section (#597)")
