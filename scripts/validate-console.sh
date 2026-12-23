@@ -572,7 +572,6 @@ validate_routing() {
 	echo "=== §2 routing A/B ==="
 	# routing=auto must send the >ROUTING_THRESHOLD-token turn to the GPU model and the short
 	# turns to CPU. Both models are preconditions now.
-	local m
 	for m in ministral-3-3b-reasoning-2512-q4km; do
 		if ! model_provisioned_gguf "$m"; then
 			echo "  FAIL: $m is not in LocalState\\models\\"
