@@ -74,10 +74,10 @@ A studio that copies inference code still owns the rest:
 
 - **Model licences.** Catalogue models are third-party and each carries its
   own terms. The current Ministral 3B weights are Apache-2.0; any other model
-  you add keeps its own licence (some are non-commercial or capped). Check
-  `LICENSES/` and [model-selection.md](model-selection.md) for the exact text;
-  this note does not restate it.
-- **Model notices** in `LICENSES/`. Upstream shipped DirectML / ONNX Runtime
+  you add keeps its own licence (some are non-commercial or capped). Check the
+  upstream model card and [model-selection.md](model-selection.md); this note
+  does not restate it.
+- **Model notices.** Upstream shipped DirectML / ONNX Runtime
   notices with the patched `DirectML.dll`, `onnxruntime.dll` and
   `onnxruntime-genai.dll`; this fork ships no ORT/DirectML runtime, so that
   lane is upstream history.

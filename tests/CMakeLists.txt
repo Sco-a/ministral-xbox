@@ -24,6 +24,8 @@ add_executable(xllama-tests
     ../uwp/chat-history.cpp
     test_chat_history.cpp
     test_cancel_policy.cpp
+    test_app_settings.cpp
+    test_debug_dashboard.cpp
     test_sampling.cpp
     test_model_sampling.cpp
     test_decode_loop.cpp

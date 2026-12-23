@@ -76,8 +76,8 @@ static void log_write(const char* msg) {
 // ---------------------------------------------------------------------------
 // Can the app record its own output?
 //
-// The demo pipeline reconstructs a video from Device Portal screenshots at 1 Hz
-// (scripts/capture-demo-video.sh) — a slideshow, not a recording.
+// The removed demo pipeline reconstructed a video from Device Portal screenshots
+// at 1 Hz — a slideshow, not a recording.
 // AppRecordingManager is the alternative, and the argument for it is not
 // smoothness: it hands frames to the SoC video encoder, whereas any software
 // encoder inside this process would steal CPU from the very inference the demo

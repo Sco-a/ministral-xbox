@@ -4,7 +4,7 @@
 #
 # Usage:
 #   source ~/.config/xllama/xbox-env
-#   ./scripts/validate-console.sh <routing|settings|gguf|longchat|kvsnap|coderpaste|genroom|store|all>
+#   ./scripts/validate-console.sh <settings|gguf|longchat|kvsnap|coderpaste|genroom|store|all>
 #   XLLAMA_CHAT_JOURNAL=/path/to/chat-cleanup.pending ./scripts/validate-console.sh cleanup
 #
 # cleanup retries verified removal of chats listed in XLLAMA_CHAT_JOURNAL
@@ -52,15 +52,6 @@ PFN=$("${DEPLOY}" pfn 2>/dev/null)
 	exit 1
 }
 
-# Single source of truth for the routing threshold: read it from the header that
-# decide_routing() actually uses. Hardcoding it here is what broke this gate when
-# the constant was retuned 600 -> 1550 in #129.
-ROUTING_THRESHOLD=$(sed -n 's/.*int token_threshold = \([0-9]\+\);.*/\1/p' \
-	"${REPO_ROOT}/include/xllama/routing_policy.h" | head -n1)
-if ! [[ "$ROUTING_THRESHOLD" =~ ^[0-9]+$ ]]; then
-	echo "Error: could not read token_threshold from include/xllama/routing_policy.h" >&2
-	exit 1
-fi
 # The decoy must clear the routing threshold in REAL tokens while staying under
 # the context trimmer's budget in ESTIMATED tokens — BuildPrompt runs first and
 # drops any turn over budget, which is #133. Both constants come from the same
@@ -487,218 +478,6 @@ run_autopilot() {
 	upload_file "${TMPDIR_LOCAL}/autopilot.flag"
 	start_app
 	wait_autopilot_done "$timeout_s"
-}
-
-# --- §2 routing A/B --------------------------------------------------------
-
-# Check the .gguf named in the bundled manifest instead of a legacy
-# genai_config.json, which no GGUF entry has.
-model_provisioned_gguf() {
-	local model="$1" file
-	file=$(
-		python3 - "${REPO_ROOT}/uwp/models/manifest.json" "$model" <<'PY'
-import json, sys
-m = json.load(open(sys.argv[1], encoding="utf-8"))
-for e in m.get("models", []):
-    if e.get("name") == sys.argv[2]:
-        for f in e.get("files", []):
-            if f.get("filename", "").lower().endswith(".gguf"):
-                print(f["filename"])
-                break
-        break
-PY
-	)
-	[[ -n "$file" ]] || return 1
-	local code
-	code=$(curl "${CURL_AUTH[@]}" -o /dev/null -w "%{http_code}" \
-		"${BASE_URL}/api/filesystem/apps/file?knownfolderid=LocalAppData&filename=${file// /%20}&packagefullname=${PFN}&path=%5CLocalState%5Cmodels%5C${model//\\/%5C}" 2>/dev/null || echo "000")
-	[[ "$code" == "200" ]]
-}
-
-validate_routing() {
-	echo "=== §2 routing A/B ==="
-	# routing=auto must send the >ROUTING_THRESHOLD-token turn to the GPU model and the short
-	# turns to CPU. Both models are preconditions now.
-	local models=(ministral-3-3b-reasoning-2512-q4km)
-	for m in "${models[@]}"; do
-		if ! model_provisioned_gguf "$m"; then
-			echo "  FAIL: $m is not in LocalState\\models\\"
-			echo "  Seed it first:  ./scripts/provision-models.sh $m"
-			echo "§2 routing: FAIL"
-			return 1
-		fi
-	done
-	# Routing=auto is emitted only when settings.json has "routing": 2; seed it
-	# (the whole point is that no human could set it via the dialog). Schema
-	# mirrors SaveSettings (MainPage.cpp).
-	cat >"${TMPDIR_LOCAL}/settings.json" <<'JSON'
-{
-  "system_prompt": "You are a helpful AI assistant.",
-  "model": "ministral-3-3b-reasoning-2512-q4km",
-  "kv_reuse": true,
-  "routing": 2,
-  "gpu_model": "ministral-3-3b-reasoning-2512-q4km",
-  "sampling": {"temperature": 0.8, "top_p": 0.9, "top_k": 40, "repetition_penalty": 1.1, "n_predict": 256}
-}
-JSON
-	upload_file "${TMPDIR_LOCAL}/settings.json"
-
-	# Build the long decoy conversation from long-1k.txt, stripping the ChatML
-	# wrapper so the stored user content is plain prose. Merge it into the
-	# device's existing chat index rather than clobbering it.
-	#
-	# The decoy is squeezed between two constants pulling opposite ways:
-	#   - it must exceed ROUTING_THRESHOLD in REAL tokens, or routing stays on CPU;
-	#   - it must stay under TRIM_BUDGET in ESTIMATED tokens, or BuildPrompt drops
-	#     the whole turn before routing ever counts it (#133 — and because a single
-	#     oversized turn is dropped entirely, the prompt collapses to ~22 tokens).
-	# Size it just under the trimmer's ceiling and let the assertion below check,
-	# against the console's own tokenizer, that it landed above the threshold.
-	# This gate broke once already (threshold retuned 600 -> 1550 in #129 while the
-	# decoy stayed fixed), so every number here derives from the header.
-	#
-	# The estimate here is ROUTING's heuristic, deliberately optimistic: it decides
-	# an EP, and the context budget is not its job. The budget is enforced once, in
-	# the worker, with the tokenizer of the model that will generate
-	# (prompt_budget.h) — which can only drop MORE turns than this estimate did, so
-	# a decoy sized against it cannot be trimmed away behind routing's back.
-	local esca_id
-	esca_id=$(register_temp_chat "ap-routing-longctx") || return 1
-	fetch_chat_index "${TMPDIR_LOCAL}/existing-index.json" || return 1
-	# n_predict is pinned at the SHIPPING default (512) in the autopilot below: a
-	# gate that picks a convenient value can be green over a dead feature, which is
-	# exactly what hid the ceiling-under-threshold bug.
-	python3 - "$REPO_ROOT" "$TMPDIR_LOCAL" "$esca_id" "$ROUTING_THRESHOLD" \
-		"$(trim_ceiling "$DEFAULT_N_CTX")" "$EST_CHARS_PER_TOK" <<'PY'
-import json, re, sys
-repo, tmp, cid = sys.argv[1], sys.argv[2], sys.argv[3]
-threshold, trim_budget, est_cpt = int(sys.argv[4]), int(sys.argv[5]), float(sys.argv[6])
-body = open(f"{repo}/bench/prompts/long-1k.txt").read()
-m = re.search(r'<\|im_start\|>user\n(.*?)(?:<\|im_end\|>|$)', body, re.S)
-user = (m.group(1) if m else body).strip()
-# Real chars-per-token measured on console: 7100 chars -> 1329 tokens.
-REAL_CPT = 5.34
-# The reachable band in REAL tokens is bounded below by the routing threshold and
-# above by whatever survives the trimmer. Aim at its MIDPOINT rather than near
-# either edge — with the shipping constants the band is only ~135 tokens wide, so
-# there is no comfortable side to hug. That narrowness is itself a finding: see
-# #133 and the pending threshold re-derivation in #130.
-lo = threshold
-hi = trim_budget * est_cpt / REAL_CPT
-target_chars = int((lo + hi) / 2 * REAL_CPT)
-words = user.split()
-while len(" ".join(words)) < target_chars:
-    words = words * 2
-user = " ".join(words)[:target_chars]
-est = int(len(user) / est_cpt)
-if est >= trim_budget:
-    sys.exit(f"  decoy estimate {est} >= trimmer budget {trim_budget} — would be dropped")
-if int(len(user) / 5.34) <= threshold:
-    sys.exit(f"  decoy cannot clear threshold {threshold} without exceeding the "
-             f"trimmer budget {trim_budget} — see #133")
-ts = 1
-conv = {"id": cid, "title": "routing A/B (long context)", "messages": [
-    {"role": "user", "content": user, "ts": ts, "partial": False},
-    {"role": "assistant", "content": "Understood; ready to continue.", "ts": ts+1, "partial": False},
-]}
-open(f"{tmp}/{cid}.json", "w").write(json.dumps(conv, ensure_ascii=False))
-entry = {"id": cid, "title": conv["title"], "last_modified": ts+1, "n_messages": 2}
-idx = []
-try:
-    idx = json.load(open(f"{tmp}/existing-index.json"))
-    if not isinstance(idx, list):
-        idx = []
-except Exception:
-    idx = []
-idx = [e for e in idx if e.get("id") != cid]
-idx.insert(0, entry)
-open(f"{tmp}/index.json", "w").write(json.dumps(idx, ensure_ascii=False))
-print(f"  decoy: {len(user)} chars, trimmer estimate {est} tok (budget {trim_budget}), "
-      f"~{int(len(user)/5.34)} real tok (threshold {threshold}); index entries: {len(idx)}")
-PY
-	upload_file "${TMPDIR_LOCAL}/${esca_id}.json" "chats"
-	upload_file "${TMPDIR_LOCAL}/index.json" "chats"
-
-	local marker
-	marker=$(
-		run_autopilot 1300 <<JSON
-{"total_timeout_s": 900, "actions": [
-  {"op": "set_sampling", "n_predict": 512, "temperature": 0.7},
-  {"op": "load_chat", "id": "${esca_id}"},
-  {"op": "send", "text": "continue", "timeout_s": 300},
-  {"op": "send", "text": "ok", "timeout_s": 120},
-  {"op": "new_chat"},
-  {"op": "send", "text": "hello", "timeout_s": 120},
-  {"op": "quit"}
-]}
-JSON
-	) || true
-	echo "  autopilot: ${marker}"
-	local log
-	log=$(fetch_log) || return 1
-
-	local verdict=0
-	if [[ "$marker" != "ok" ]]; then
-		echo "  FAIL: autopilot did not finish ok"
-		verdict=1
-	fi
-	# The routing log line uses "auto -> gpu"/"auto -> cpu" (ASCII arrow in the
-	# C++ is "→"; match on the tok field to be encoding-robust).
-	#
-	# The long decoy turn (>ROUTING_THRESHOLD tok) must route auto→gpu and the
-	# fresh short turn auto→cpu.
-	local gpu_line cpu_line
-	gpu_line=$(grep -aE 'routing: auto .* gpu \([0-9]+ tok' "$log" | head -1 || true)
-	cpu_line=$(grep -aE 'routing: auto .* cpu \([0-9]+ tok' "$log" | head -1 || true)
-	if [[ -z "$gpu_line" ]]; then
-		echo "  FAIL: no 'auto -> gpu' routing line — long turn did not route to the GPU model"
-		# Diagnose the #133 failure mode specifically: if the decoy turn was
-		# trimmed, the CPU line reports a token count far below the decoy's size
-		# and there is a "context trimmed" line. Without this, the symptom
-		# ("no gpu line") points at routing when the cause is the trimmer.
-		if grep -aq 'context trimmed' "$log"; then
-			echo "  cause: BuildPrompt trimmed the decoy turn before routing saw it (#133)"
-			grep -a 'context trimmed' "$log" | tail -1 | sed 's/^/    /'
-		elif [[ -n "$cpu_line" ]]; then
-			echo "  the long turn was counted as: ${cpu_line}"
-		fi
-		verdict=1
-	else
-		local gtok
-		gtok=$(sed -n 's/.*(\([0-9]\+\) tok.*/\1/p' <<<"$gpu_line")
-		if ((gtok <= ROUTING_THRESHOLD)); then
-			echo "  FAIL: GPU-routed turn at ${gtok} tok (threshold is ${ROUTING_THRESHOLD}): ${gpu_line}"
-			verdict=1
-		else
-			echo "  ok: long turn routed to GPU (${gtok} tok)"
-		fi
-	fi
-	if [[ -z "$cpu_line" ]]; then
-		echo "  FAIL: no 'auto -> cpu' routing line (short turns never ran on CPU)"
-		verdict=1
-	else
-		local ntok
-		ntok=$(sed -n 's/.*(\([0-9]\+\) tok.*/\1/p' <<<"$cpu_line")
-		if ((ntok > ROUTING_THRESHOLD)); then
-			echo "  FAIL: CPU-routed turn above threshold (${ntok} tok): ${cpu_line}"
-			verdict=1
-		else
-			echo "  ok: short turn routed to CPU (${ntok} tok)"
-		fi
-	fi
-	if grep -aq '887A0036' "$log"; then
-		echo "  FAIL: 887A0036 present — D3D12 device error"
-		verdict=1
-	else
-		echo "  ok: no 887A0036 (D3D12 device healthy in XAML)"
-	fi
-	# Remove the decoy chat so "Understood; ready to continue." does not linger in
-	# the History list after a validation run.
-	remove_chat "${esca_id}"
-	echo "  ok: removed decoy chat ${esca_id}"
-
-	[[ $verdict -eq 0 ]] && echo "§2 routing: PASS" || echo "§2 routing: FAIL"
-	return $verdict
 }
 
 # --- GGUF chat -------------------------------------------------------------
@@ -1194,7 +973,31 @@ PYROOM
 	return $verdict
 }
 
-# --- settings ops (routing / sampling / KV-reuse / system_prompt) --------------------------
+# Check the .gguf named in the bundled manifest instead of a legacy
+# genai_config.json, which no GGUF entry has.
+model_provisioned_gguf() {
+	local model="$1" file
+	file=$(
+		python3 - "${REPO_ROOT}/uwp/models/manifest.json" "$model" <<'PY'
+import json, sys
+m = json.load(open(sys.argv[1], encoding="utf-8"))
+for e in m.get("models", []):
+    if e.get("name") == sys.argv[2]:
+        for f in e.get("files", []):
+            if f.get("filename", "").lower().endswith(".gguf"):
+                print(f["filename"])
+                break
+        break
+PY
+	)
+	[[ -n "$file" ]] || return 1
+	local code
+	code=$(curl "${CURL_AUTH[@]}" -o /dev/null -w "%{http_code}" \
+		"${BASE_URL}/api/filesystem/apps/file?knownfolderid=LocalAppData&filename=${file// /%20}&packagefullname=${PFN}&path=%5CLocalState%5Cmodels%5C${model//\\/%5C}" 2>/dev/null || echo "000")
+	[[ "$code" == "200" ]]
+}
+
+# --- settings ops (sampling / KV-reuse / system_prompt) -------------------------------------
 
 # The Settings dialog is unreachable in Dev Mode (no text input, #117), so the
 # only way to prove the three preference writers work end-to-end is to drive
@@ -1218,8 +1021,6 @@ validate_settings() {
   "system_prompt": "You are a helpful AI assistant.",
   "model": "ministral-3-3b-reasoning-2512-q4km",
   "kv_reuse": true,
-  "routing": 2,
-  "gpu_model": "ministral-3-3b-reasoning-2512-q4km",
   "sampling": {"temperature": 0.8, "top_p": 0.9, "top_k": 40, "repetition_penalty": 1.1, "n_predict": 256}
 }
 JSON
@@ -1229,7 +1030,6 @@ JSON
 	marker=$(
 		run_autopilot 300 <<'JSON'
 {"total_timeout_s": 120, "actions": [
-  {"op": "set_routing", "routing": 0},
   {"op": "set_sampling", "temperature": 0.55, "top_p": 0.8, "top_k": 20, "repetition_penalty": 1.25, "n_predict": 128},
   {"op": "set_kv_reuse", "enabled": false},
   {"op": "set_system_prompt", "text": "You are a terse assistant."},
@@ -1245,7 +1045,7 @@ JSON
 		verdict=1
 	}
 	local op
-	for op in set_routing set_sampling set_kv_reuse set_system_prompt; do
+	for op in set_sampling set_kv_reuse set_system_prompt; do
 		if grep -aq "\[autopilot\] action .* ${op} end" "$log"; then
 			echo "  ok: ${op} dispatched"
 		else
@@ -1268,7 +1068,6 @@ smp = s.get("sampling", {})
 # kind: "exact" for bool/int (identity-strict for bools), "near" for floats
 # (settings.json is written with %.2f, so compare with a tolerance).
 want = [
-    ("routing", s.get("routing"), 0, "exact"),
     ("kv_reuse", s.get("kv_reuse"), False, "exact"),
     ("temperature", smp.get("temperature"), 0.55, "near"),
     ("top_p", smp.get("top_p"), 0.8, "near"),
@@ -1406,7 +1205,7 @@ run_gate() {
 }
 
 usage() {
-	echo "Usage: $0 <routing|settings|gguf|longchat|kvsnap|coderpaste|genroom|store|all|cleanup>" >&2
+	echo "Usage: $0 <settings|gguf|longchat|kvsnap|coderpaste|genroom|store|all|cleanup>" >&2
 	echo "  cleanup — retry verified removal of chats listed in XLLAMA_CHAT_JOURNAL" >&2
 	echo "            (the retained chat-cleanup.pending from a failed gate)" >&2
 }
@@ -1415,14 +1214,13 @@ CMD="${1:-}"
 # Before any gate touches the console (#645). The app state is read before
 # backup_user_settings stops the app. cleanup and usage touch neither.
 case "$CMD" in
-routing | settings | gguf | longchat | kvsnap | coderpaste | genroom | store | all)
+settings | gguf | longchat | kvsnap | coderpaste | genroom | store | all)
 	record_app_state
 	backup_user_settings || exit 1
 	;;
 esac
 case "$CMD" in
 cleanup) cleanup_temp_chats ;;
-routing) run_gate routing validate_routing ;;
 settings) run_gate settings validate_settings ;;
 gguf) run_gate gguf validate_gguf ;;
 longchat) run_gate longchat validate_longchat ;;
@@ -1439,7 +1237,6 @@ all)
 	if ! model_provisioned_gguf "ministral-3-3b-reasoning-2512-q4km"; then
 		echo "  WARN: ministral-3-3b-reasoning-2512-q4km missing — launch the app once for catalogue download"
 	fi
-	run_gate routing validate_routing || rc=1
 	run_gate settings validate_settings || rc=1
 	run_gate gguf validate_gguf || rc=1
 	run_gate longchat validate_longchat || rc=1

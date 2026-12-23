@@ -70,6 +70,15 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
+      - name: Install catalogue signing dependency
+        # Separate from the signing step so the private key is not in the
+        # environment while pip installs; every wheel is hash-pinned.
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check --no-warn-script-location \
+            --require-hashes -r .github/requirements-catalogue-sign.txt
+
       - name: Sign bundled model catalogue
         shell: bash
         env:
@@ -77,6 +86,7 @@ jobs:
           XLLAMA_CATALOGUE_VERSION: ${{ github.sha }}
         run: |
           set -euo pipefail
+          umask 077
           if [ -z "${XLLAMA_CATALOGUE_PRIVATE_KEY}" ]; then
             echo "XLLAMA_CATALOGUE_PRIVATE_KEY is required for the Store SKU" >&2
             exit 1
@@ -84,8 +94,8 @@ jobs:
           key_file="${RUNNER_TEMP}/xllama-catalogue-private-key.pem"
           signed_file="${RUNNER_TEMP}/xllama-model-manifest.signed.json"
           trap 'rm -f "${key_file}" "${signed_file}"' EXIT
-          python -m pip install --disable-pip-version-check --no-warn-script-location cryptography==43.0.3
           printf '%s\n' "${XLLAMA_CATALOGUE_PRIVATE_KEY}" > "${key_file}"
+          chmod 600 "${key_file}" 2>/dev/null || true
           python scripts/sign-model-manifest.py sign \
             uwp/models/manifest.json "${signed_file}" \
             --private-key "${key_file}" \
@@ -98,6 +108,27 @@ jobs:
           variant: unified
           store_sku: "true"
           artifact: xllama-appx-store
+          build_revision: ${{ github.run_number }}
+
+  # Compile-only Store SKU on pull requests: exercises XLLAMA_STORE_SKU and the
+  # manifest-packaging path without the signing secret. The signed artifact
+  # remains the `store` dispatch job above.
+  store-compile:
+    if: github.event_name == 'pull_request'
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: false
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: ./.github/actions/build-uwp-package
+        with:
+          variant: unified
+          store_sku: "true"
+          artifact: xllama-appx-store-compile
           build_revision: ${{ github.run_number }}
 
   attest-unified:

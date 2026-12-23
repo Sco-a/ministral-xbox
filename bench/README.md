@@ -242,7 +242,9 @@ source ~/.config/xllama/xbox-env
 The script truncates `--out` before writing, so always write a new dated file.
 The published H9 column reads only the canonical file named by
 `quality.source` in `bench/benchmark-summary.json`, when a quality section is
-configured, and `scripts/check-coherence.py` pins its scores.
+configured; no quality section is configured in this Ministral-only fork, and
+`scripts/check-coherence.py` validates the historical H9 source file's shape
+rather than pinning scores.
 
 The suite covers Italian, arithmetic, JSON extraction, grounded QA,
 constrained summarisation, translation, multi-turn memory and abstention. It
@@ -328,8 +330,9 @@ A campaign directory under `results/` holds the JSONL files of both lanes.
 GGUF filename and SHA256, and `generate-benchmark-summary.py` renders the
 informational section of `docs/benchmarks.md` from them. The generator fails
 on a missing or duplicate task, a GGUF hash that differs from the policy, and a
-`--limit` (partial) or short generative run. `quality.source` stays the H9
-file; `check-coherence.py` pins that.
+`--limit` (partial) or short generative run. When a `quality` section is
+configured, `quality.source` must stay the H9 file; `check-coherence.py` checks
+that rule.
 
 ### Xbox One S: paired A/B campaigns
 
@@ -408,10 +411,10 @@ files whose provenance needs explaining; a file's absence from it is not a
 sign that the file is orphaned. The rule: a row exists where the _provenance_
 needs explaining (an A/B whose halves are only comparable under a stated
 condition, a measurement whose units are easy to misread, a negative result).
-Everything else is reachable through `benchmark-summary.json`, which declares
-which run backs which published row, and through the campaign note that owns
-the campaign, where one is committed. Before quoting any CSV, check whether
-one of those explains what it means.
+`benchmark-summary.json` declares which run backs each published row (currently
+no rows: no Ministral console campaign is committed). Campaign notes and the
+tests/scripts that consume a receipt explain the rest. Before quoting any CSV,
+check whether one of those explains what it means.
 
 | File                                           | Phase | Backend         | Status                                                                            |
 | ---------------------------------------------- | ----- | --------------- | --------------------------------------------------------------------------------- |
@@ -419,5 +422,7 @@ one of those explains what it means.
 | `results/phase10-console-devtrain-result.json` | 10    | D3D12 (One S)   | Phase 10 evidence                                                                 |
 | `results/phase14-console.csv`                  | 14    | D3D12 (One S)   | Phase 14 console validation                                                       |
 
-Legacy model campaigns were pruned from `results/`; the remaining evidence is
-the set referenced by the summary policy and the tests.
+Unreferenced legacy campaigns were pruned from `results/`; the remaining
+history is evidence referenced by docs, the changelog, tests, scripts or the
+current Ministral/D3D12 campaign receipts. Historical rows are not current
+product claims.

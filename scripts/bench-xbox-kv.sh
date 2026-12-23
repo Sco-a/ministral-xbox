@@ -8,10 +8,9 @@
 #                              [--gpu-layers N] [--runs N] [--out FILE] [--dry-run]
 #
 # Why: the single-turn sweep (bench-prompt-sweep.sh) says nothing about the
-# second turn, and that is where the decision lives: routing is sticky per
-# conversation (MainPage.h, the m_routing/m_active_model comment), so a
-# GPU-routed chat may re-prefill the whole context every turn while the CPU path
-# reuses its KV.
+# second turn, and that is where the decision lives: KV reuse is decided per
+# conversation, so a chat either appends the new delta or re-prefills the whole
+# context every turn.
 #
 # The app-side mode already exists: bench_turns.txt in LocalState diverts
 # main_loop to run_kv_bench (uwp/inference-bridge.cpp, main_loop()'s bench_turns.txt branch), which measures

@@ -47,8 +47,8 @@ endif()
 set(LLAMA_BUILD_TESTS     OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_EXAMPLES  ON  CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_SERVER    OFF CACHE BOOL "" FORCE)
-# Host tooling (LoRA merge, quantize, …). Subdirectory mode defaults these OFF
-# (LLAMA_STANDALONE=OFF); force ON so scripts/lora-spike can build llama-export-lora.
+# Host tooling (quantize and llama.cpp helper binaries). Subdirectory mode
+# defaults these OFF (LLAMA_STANDALONE=OFF); force ON so the host tools build.
 set(LLAMA_BUILD_COMMON    ON  CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_TOOLS     ON  CACHE BOOL "" FORCE)
 

@@ -55,22 +55,17 @@ bool MainPageController::ApParseScript(const std::string& json_utf8, std::vector
         // matched.
         a.label = std::wstring(obj.GetNamedString(L"label", L"").c_str());
         // Single payload slot: text (send) / id (load_chat) / name (set_model,
-        // show_pane) / prompt (legacy image op, accepted and ignored).
-        for (auto key : {L"text", L"id", L"name", L"prompt"}) {
+        // show_pane).
+        for (auto key : {L"text", L"id", L"name"}) {
             if (obj.HasKey(key)) {
                 a.arg = std::wstring(obj.GetNamedString(key, L"").c_str());
                 break;
             }
         }
-        // Note: the steps/seed parameters are accepted for compatibility but ignored
-        // since image generation has been removed (Ministral-only product).
-        obj.GetNamedNumber(L"steps", 1);
-        obj.GetNamedNumber(L"seed", 42);
         a.has_enabled = obj.HasKey(L"enabled");
         a.has_text = obj.HasKey(L"text");
         a.enabled = obj.GetNamedBoolean(L"enabled", false);
         a.port = (int)obj.GetNamedNumber(L"port", 11434);
-        a.routing = (int)obj.GetNamedNumber(L"routing", -1);
         a.temperature = obj.GetNamedNumber(L"temperature", -1);
         a.top_p = obj.GetNamedNumber(L"top_p", -1);
         a.top_k = (int)obj.GetNamedNumber(L"top_k", -1);
@@ -321,13 +316,6 @@ void MainPageController::ApRun(std::vector<ApAction> actions, std::chrono::secon
                 throw std::runtime_error("action " + std::to_string(i) +
                                          " set_api: lifecycle timeout");
     #endif
-        } else if (a.op == "set_routing") {
-            // Same semantics as the Settings panel: per-conversation, applies from
-            // the next new/loaded chat (m_active_model stays sticky meanwhile).
-            ApDispatchSync([this, r = a.routing]() {
-                m_routing = r;
-                SaveSettings();
-            });
         } else if (a.op == "set_sampling") {
             ApDispatchSync([this, &a]() {
                 // The user's layer, as the Settings dialog sets it.

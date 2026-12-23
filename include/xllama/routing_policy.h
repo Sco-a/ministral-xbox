@@ -34,7 +34,8 @@ namespace xllama {
 // above it, decide_routing() can never see a count above the threshold and auto
 // GPU routing becomes unreachable. That is #133: the 600 -> 1550 retune in #129
 // crossed the ceiling and silently disabled the feature, because nothing here
-// related the two numbers. assert in tests/test_routing_policy.cpp now does.
+// related the two numbers. tests/test_model_file_plan.cpp pins the routing
+// behaviour; check-coherence.py pins token_threshold.
 //
 // Routing has no tokenizer when no CPU session is resident, so it estimates
 // from character count (routing_prompt_tokens). Nothing that decides what the
@@ -59,8 +60,7 @@ inline constexpr double kEstimatedCharsPerToken = 5.0;
 inline constexpr double kEstimatedCharsPerTokenCoding = 3.5;
 
 // Token budget for the prompt itself, sized against kDefaultNCtx
-// (inference_params.h) with ~250 tokens left for generation —
-// tests/test_routing_policy.cpp pins the relation (#171).
+// (inference_params.h) with ~250 tokens left for generation (#171).
 inline constexpr int kMaxPromptTokens = 1800;
 
 // Room reserved for the model reply. Owned by xllama::fit_prompt

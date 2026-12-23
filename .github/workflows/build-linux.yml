@@ -127,6 +127,9 @@ jobs:
       - name: Test D3D12 layer log and selftest receipt
         run: python3 -m unittest tests/test_d3d12_layer_log.py tests/test_d3d12_selftest.py
 
+      - name: Test catalogue TSV and manifest agreement
+        run: python3 -m unittest tests/test_models_tsv.py
+
       - name: Smoke test debug tooling (GPU sampler parser)
         run: |
           ./scripts/xbox-gpu-sample.sh --parse-stdin < tests/fixtures/systemperf_sample.json |

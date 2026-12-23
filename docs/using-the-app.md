@@ -34,7 +34,6 @@ Type with the on-screen keyboard (or a USB keyboard) and send. The toolbar:
 - **History** — saved conversations: reopen, delete, or start a
   **New conversation**. History persists in `LocalState`.
 - **Settings** — see below.
-- **Image** — image generation is not available in this build (the dialog says so), see below.
 
 Generation shows live tok/s; **Cancel** stops a running reply.
 
@@ -74,8 +73,8 @@ The catalogue (`models.tsv`) holds the Ministral 3B family. The picker shows wha
 - **Ministral 3 3B Instruct 2512 Q4_K_M** (experimental) — answers directly, without a
   reasoning phase.
 
-The context is **2048 tokens** by default. Settings also offers 4096, 8192 and 16384; the
-console's memory is the limit.
+The context is **2048 tokens** by default; the console's memory is the limit for
+larger sessions (`settings.json` accepts 4096, 8192 and 16384).
 
 If the model spends its whole token budget reasoning and never reaches an
 answer, the turn is kept and says so:
@@ -127,19 +126,14 @@ chat`.
   drop `debug-dashboard.flag` into `LocalState` (same persistence idea as
   `api.flag`). Original idea by
   [@maxmorrison74](https://github.com/maxmorrison74).
-- **EP routing (per conversation)** — retained upstream setting, inert
-  in this fork. There is no DirectML text asset (`gpu_model`) in the
-  catalogue and none is downloaded, so every routing mode resolves
-  to the GGUF model (llama.cpp on D3D12), and the control is disabled for
-  GGUF entries.
 - **LAN API** — enables or stops the OpenAI-compatible and native Ollama
   endpoint (`/api/chat`, `/api/generate`, `/api/ps`) immediately,
   without restarting the app. The port must be 1025–49151 except 11443. The
   status line reports the active listener, with the full base URL, or the bind
   error; the main screen's LAN API panel (above) shows live activity. Besides chat, the
-  endpoint can pull trusted catalogue models and record preferences. Image generation
-  is not available through it
-  (the endpoint answers `501`, like the pad Image dialog). The endpoint **shares the one loaded model
+  endpoint can pull trusted catalogue models and record preferences. Image
+  generation is not available through it (the endpoint answers `404`; there is
+  no Image action in the app). The endpoint **shares the one loaded model
   with the chat UI**: a LAN request while you are generating on the pad gets
   a "busy" reply, and a LAN request naming a different model swaps the loaded
   model under your conversation (the next pad turn transparently re-reads the
@@ -154,9 +148,9 @@ chat`.
   (Store policy 11.16). Present on both SKUs.
 
 **Note for GGUF models** (`kind: "gguf"` in the catalogue): **KV-cache reuse
-works** (persistent `llama_context`; measured ratios in
-[benchmarks.md](benchmarks.md)). Only **EP routing** is greyed out: GGUF models
-are not routed per conversation.
+works** (persistent `llama_context`; see
+[architecture.md](architecture.md#kv-cache-reuse)). There is no EP routing
+control: every catalogue entry runs GGUF through llama.cpp on D3D12.
 
 - The Ministral entries run their matmuls on the GPU by default (`gpu_layers`
   in the catalogue).
@@ -180,6 +174,6 @@ a model switch pays only prompt reading + generation.
 
 ## Image generation
 
-Not available in this build: the fork ships no diffusion backend and no
-image model in `models.tsv`. The Image dialog says so and downloads
-nothing; `/v1/images/generations` returns 501.
+Not available in this build: the fork ships no diffusion backend, no image
+model in `models.tsv`, and no Image action or dialog in the app.
+`/v1/images/generations` answers 404.

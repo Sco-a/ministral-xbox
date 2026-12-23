@@ -243,9 +243,8 @@ On all builds that default is
 **Ministral 3B Reasoning 2512 Q4_K_M** (~2.15 GB catalogue download). See
 [using-the-app.md](./using-the-app.md) from here.
 
-For image generation: not available in this build (no diffusion backend,
-no image model in `models.tsv`); the Image dialog says so and downloads
-nothing.
+For image generation: not available in this build (no diffusion backend, no
+image model in `models.tsv`, and no Image action in the app).
 
 ## Troubleshooting
 
@@ -253,7 +252,7 @@ Known issues:
 
 - **No MSIX on the release you opened.** This repository publishes no app
   packages to GitHub Releases: use the `build-uwp` workflow artifacts
-  (see [Install](#install-a-release-build-on-xbox-one-s)).
+  (see [Install from a workflow artifact](#install-from-a-workflow-artifact-in-the-browser)).
 - **Browser warns about the Device Portal certificate.** Expected. The
   console presents a self-signed TLS certificate; accept it on first visit
   ([device-portal.md](./device-portal.md)).

@@ -130,7 +130,9 @@ std::string models_list_json(const std::vector<ModelInfo>& models, std::int64_t 
 
         out += ",\"capabilities\":{\"tools\":" + std::string(boolean(m.tools)) +
                ",\"reasoning\":" + boolean(m.reasoning) +
-               ",\"reasoning_control\":" + boolean(m.reasoning_control) + "}}";
+               ",\"reasoning_control\":" + boolean(m.reasoning_control) +
+               ",\"vision\":" + boolean(m.vision) + ",\"ollama_chat\":" + boolean(m.ollama_chat) +
+               "}}";
     }
     out += "]}";
     return out;

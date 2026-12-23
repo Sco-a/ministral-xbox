@@ -13,10 +13,10 @@ namespace {
 // Ops the driver implements. Adding one here without adding a branch to ApRun
 // makes a script that validates and then fails at run time, so the two lists
 // belong together; check-coherence.py asserts the documentation side.
-constexpr std::array<const char*, 16> kOps = {
-    "send",         "new_chat",     "load_chat",         "set_model", "set_api", "set_routing",
-    "set_sampling", "set_kv_reuse", "set_system_prompt", "wait_idle", "mark",    "show_pane",
-    "rate",         "gpu_selftest", "dump_logits",       "quit"};
+constexpr std::array<const char*, 15> kOps = {
+    "send",         "new_chat",     "load_chat",         "set_model",   "set_api",
+    "set_sampling", "set_kv_reuse", "set_system_prompt", "wait_idle",   "mark",
+    "show_pane",    "rate",         "gpu_selftest",      "dump_logits", "quit"};
 
 // Panes show_pane can open. Each is a ContentDialog with an existing coroutine
 // behind it; the op reuses those rather than rebuilding any UI.
@@ -85,11 +85,6 @@ bool validate_autopilot_script(const std::vector<AutopilotAction>& actions, bool
                 err = where(i, a.op) + "'name' must be one of settings|history";
                 return false;
             }
-        }
-
-        if (a.op == "set_routing" && (a.routing < 0 || a.routing > 2)) {
-            err = where(i, a.op) + "'routing' must be 0..2";
-            return false;
         }
 
         if (a.op == "set_sampling") {

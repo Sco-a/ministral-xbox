@@ -43,6 +43,7 @@ TEST_CASE("ministral instruct template has no thinking block") {
     CHECK(fmt.kind == ChatFormatKind::Mistral);
     CHECK(fmt.preserved_tokens.empty());
     CHECK(fmt.gen_suffix.empty());
+    CHECK(chat_format_for(model, true).gen_suffix.empty());
     CHECK_FALSE(fmt.strip_thinking_content);
     CHECK(fmt.reasoning_prefill().empty());
     const std::string prompt = fmt.render_prompt(kDefaultSystemPrompt, {}, "Oi");
@@ -618,7 +619,7 @@ TEST_CASE("granite 4.x system prompt is a dedicated turn, never merged") {
 TEST_CASE("granite 4.x empty system still emits an empty dedicated turn") {
     // IBM's granite-4.x jinja inserts a default system message when the caller
     // omits one. This renderer emits the empty turn instead. CLI, GUI, and the
-    // LAN API always pass kDefaultSystemPrompt (or the coding default) today.
+    // LAN API pass default_system_for() or an explicit user prompt.
     const ChatFormat f = chat_format_for("granite40-h-tiny");
     CHECK(f.render_prompt("", {}, "ciao") ==
           "<|start_of_role|>system<|end_of_role|><|end_of_text|>\n"

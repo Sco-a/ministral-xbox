@@ -1,7 +1,7 @@
 # LAN HTTP endpoint (OpenAI and Ollama)
 
-**Status:** v1 — spike + chat (streaming via SSE on request), native Ollama text
-generation (NDJSON) + UI parity surface (#118: preferences). Opt-in,
+**Status:** API contract 2 — spike + chat (streaming via SSE on request), native
+Ollama text generation (NDJSON) + UI parity surface (#118: preferences). Opt-in,
 **default OFF**. Developer Mode / LAN research only.
 Not for public inbound.
 
@@ -34,8 +34,12 @@ parameter `model`;
 a tool-transcript overflow carries `context_length_exceeded`, with the
 parameter present only when the server can attribute the overflow.
 
-v1.11.0.0 keeps contract `api` 1 and adds routes and checks a client can
-branch on through `/health`:
+Contract `api` 2 is the Ministral-only build: `/health` keeps the 13
+capability flags below (the removed `embeddings`, `images` and `pull` flags are
+gone) and each `/v1/models` entry reports `tools`, `reasoning`,
+`reasoning_control`, `vision` and `ollama_chat` (the removed `embedding` flag
+is gone). Historical v1.11.0.0 kept contract `api` 1 and added routes and checks
+a client can branch on through `/health`:
 
 | Change in v1.11.0.0                                                 | `/health` signal                         |
 | ------------------------------------------------------------------- | ---------------------------------------- |
@@ -214,7 +218,7 @@ to branch on (`include/xllama/api_discovery.h`):
   "status": "ok",
   "service": "xllama",
   "version": "1.11.2.0",
-  "api": 1,
+  "api": 2,
   "capabilities": {
     "tools": true,
     "tools_stream": true,
@@ -277,19 +281,19 @@ absent from a build without llama.cpp.
 Each `/v1/models` entry keeps OpenAI's `id`, `object`, `created` and `owned_by`
 and adds non-standard fields that clients may ignore:
 
-| Field          | Meaning                                                                                                                                                                                            |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `active`       | `true` on the model the resident session holds (absent otherwise)                                                                                                                                  |
-| `display`      | Catalogue display name (absent for a model outside the catalogue)                                                                                                                                  |
-| `kind`         | `gguf`                                                                                                                                                                                             |
-| `role`         | Catalogue role: `""` or `coding`                                                                                                                                                                   |
-| `n_ctx`        | Context the session uses: the resident session's for the active model, else what a session of that entry opens with (`catalogue_n_ctx`: 512 floor; a GGUF can open smaller at its trained context) |
-| `capabilities` | `tools` (the GGUF chat template renders a tool schema, the same check a tool proposal makes), `reasoning`, `reasoning_control`                                                                     |
-| `sampling`     | Chat models only: the `temperature`, `top_p`, `top_k` and `repetition_penalty` a request that sets none of them gets, and a `source` per field (`default` or `model`)                              |
+| Field          | Meaning                                                                                                                                                                                                        |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `active`       | `true` on the model the resident session holds (absent otherwise)                                                                                                                                              |
+| `display`      | Catalogue display name (absent for a model outside the catalogue)                                                                                                                                              |
+| `kind`         | `gguf`                                                                                                                                                                                                         |
+| `role`         | Catalogue role: `""` or `coding`                                                                                                                                                                               |
+| `n_ctx`        | Context the session uses: the resident session's for the active model, else what a session of that entry opens with (`catalogue_n_ctx`: 512 floor; a GGUF can open smaller at its trained context)             |
+| `capabilities` | `tools` (the GGUF chat template renders a tool schema, the same check a tool proposal makes), `reasoning`, `reasoning_control`, `vision` (has a vision projector), `ollama_chat` (native routes accept the id) |
+| `sampling`     | Chat models only: the `temperature`, `top_p`, `top_k` and `repetition_penalty` a request that sets none of them gets, and a `source` per field (`default` or `model`)                                          |
 
 `tools` is read from the GGUF header's chat template without loading weights,
-and cached per file, size and write time. `ollama_chat` (in `/health`) is what the native
-routes accept: a GGUF text model whose id is a plain
+and cached per file, size and write time. `ollama_chat` (in `/health`, and per
+model) is what the native routes accept: a GGUF text model whose id is a plain
 catalogue-style name (`ollama_chat_model`, `include/xllama/api_ollama.h`).
 `reasoning` is whether
 the model reasons when a request does not say (`model_is_thinking`,
@@ -540,7 +544,7 @@ benmaster82`, commit `39f9b6f`).
 | `LocalState\kv_q8.txt`                           | C8    | `1` = KV cache em `q8_0` (K e V) + Flash Attention forçado. Requer `d3d12-kv-ops.txt=1` (o `SET_ROWS` q8_0 não tem implementação CPU) e os PSOs `set_rows_q8_0`/`flash_attn_f16_q8`; se o contexto recusar, a sessão volta para F16. Log: `kv_q8=%d` e `d3d12-phase ... op=set_rows`.                                                                                                              | implemented, console gate pending                                                                     |
 | `LocalState\d3d12-shortconv-fused.txt`           | C8    | `1` enables the fused 3-tap, 2-row shortconv with ggml's state layout `[canal][k]` (not Pithos's `[k][D]`); rollbacks (`n_rs_seq>0`) and other layouts fall back. Requires `d3d12-kv-ops.txt=1`, `d3d12-ssmconv.txt=1` and `d3d12-flash-attn.txt=1`. Log: `d3d12: shortconv_fused layers=N`. Default off.                                                                                          | implemented, console gate pending                                                                     |
 | `settings.json` `context.n_ctx`                  | C4    | Allowlist `2048/4096/8192/16384`, default `2048`. `options.num_ctx` per request stays reduction-only.                                                                                                                                                                                                                                                                                              | implemented (settings schema 3)                                                                       |
-| `settings.json` `context.n_ubatch`               | C4    | Allowlist `64/128/256/512`, default `64`; never submit 512 tokens in one D3D12 command list on the console. Gate: prefill ≥100 tok/s, decode ≥26 tok/s, peak ≤5 GB, no TDR, same `temp=0` text.                                                                                                                                                                                                    | planned; today `n_ubatch` is fixed at 512                                                             |
+| `settings.json` `context.n_ubatch`               | C4    | Allowlist `64/128/256/512`, `0` = auto; resolved with `n_batch` and capped to the D3D12 submit size (256 with flash attention, 64 without). Also exposed as `xllama-cli --ubatch`.                                                                                                                                                                                                                 | implemented (`settings.json` context, CLI)                                                            |
 | `reasoning` aliases                              | C5    | Accept `off`/`none`, `low`/`minimal`, `medium`, `high`, numeric `thinking_budget` and `reasoning.effort` on top of today's `reasoning_effort`/`enable_thinking`; keep `reasoning_control_unsupported` for switches the model cannot perform (never turn a 400 into a silent 200).                                                                                                                  | implemented; current accepted values are documented above                                             |
 | `reasoning_content` / `content_to_reasoning`     | C1/C5 | Already on stream and non-stream replies. `content_to_reasoning` moves text emitted as `content` into reasoning when a `</think>` closes late.                                                                                                                                                                                                                                                     | partly present; late-close delta planned                                                              |
 | `timings`, `return_progress` / `prompt_progress` | C1    | Additive SSE fields: `timings` on the final chunk, `prompt_progress` events while prefill runs when `return_progress:true`. `usage.prompt_tokens_details.cached_tokens` is already present and validated by the `chat` gate.                                                                                                                                                                       | planned                                                                                               |
@@ -1003,7 +1007,7 @@ curl -sS -o /tmp/xllama-gui-busy.json -w '%{http_code}\n' \
 
 ## Validation
 
-See `scripts/validate-api.sh` (`spike|health|auth|backend|discovery|chat|stream|admission|disconnect|budget|tools|framing|pull|prefs|compat|all`; `all` runs `spike + chat + budget + tools + prefs + pull`). Run it **from another host on the LAN**,
+See `scripts/validate-api.sh` (`spike|health|auth|backend|discovery|chat|stream|admission|disconnect|budget|tools|framing|pull|prefs|compat|all`; `all` runs `spike`, `health`, `auth`, `discovery`, `chat`, `stream`, `admission`, `budget`, `tools`, `framing`, `prefs` and `pull`). Run it **from another host on the LAN**,
 not from a client on the console itself — cross-device inbound needs no loopback exemption,
 but a same-host localhost client would (`CheckNetIsolation`). Spike gate first (`GET /` → 200
 proves the bind survives the console firewall/PLM), then chat / prefs as needed. `discovery` checks the `/health` and `/v1/models` fields and, when `/health` reports `capabilities.catalog`, the `/api/catalog` shape: every entry's fields, `sampling` with a `source` per field on chat entries, and each `installed` id present in `/v1/models`. `tools` checks the tool-proposal contract:

@@ -213,5 +213,7 @@ TEST_CASE("models_list_json reports capabilities.reasoning_control from the poli
     CHECK(caps(1)["reasoning_control"] == false);
     CHECK(caps(2)["reasoning"] == false);
     CHECK(caps(2)["reasoning_control"] == false);
-    CHECK(caps(0).size() == 3);
+    CHECK(caps(0)["vision"] == false);
+    CHECK(caps(0)["ollama_chat"] == false);
+    CHECK(caps(0).size() == 5);
 }

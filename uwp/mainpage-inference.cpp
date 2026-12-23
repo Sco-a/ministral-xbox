@@ -191,9 +191,8 @@ bool MainPageController::StartInference(std::wstring const& prompt_w) {
     // Is the base model a GGUF (llama.cpp backend)? EP routing has no second
     // execution provider to route to, so it stays gated off for GGUF
     // (below). KV-cache reuse, however, IS supported: LlamaSession keeps a
-    // persistent llama_context, so a reuse turn appends only the delta (turn-2
-    // prefill 4.07×). Reuse is gated by the model backend (GGUF/llama.cpp), not
-    // by this flag.
+    // persistent llama_context, so a reuse turn appends only the delta. Reuse is
+    // gated by the model backend (GGUF/llama.cpp), not by this flag.
     bool base_is_gguf = false;
     {
         // Cached: this runs on the UI thread on every turn, and the manifest
@@ -203,95 +202,10 @@ bool MainPageController::StartInference(std::wstring const& prompt_w) {
         base_is_gguf = e && e->kind == L"gguf";
     }
 
-    // Stage 3: decide EP routing once per conversation (sticky — the KV cache is
-    // per-EP). m_active_model is cleared on new/loaded chat, so this fires on the
-    // first turn and stays fixed after. Default (m_routing==0) keeps the CPU model.
-    if (m_active_model.empty()) {
-        // Filesystem probe (LocalState + InstalledPath stats) — only the sticky
-        // first-turn decision consumes it, so keep it off the per-turn path (#174).
-        // GPU is available only when every weight/data pin classifies Ok on a
-        // size-only listing (`weight_pins_verified`), the LocalState `.complete`
-        // marker exists (hashes ran at download/promotion), and no model write
-        // is in flight. Licence and notice rows do not participate. A loose
-        // "any GGUF exists" probe would route a long turn at a still-downloading
-        // tree (#370).
-        const std::wstring gpu_name = ::xllama::utf8_to_wstring(m_gpu_model);
-        auto local_folder = winrt::Windows::Storage::ApplicationData::Current().LocalFolder();
-        const std::wstring local_gpu_dir =
-            std::wstring(local_folder.Path().c_str()) + L"\\models\\" + gpu_name;
-        std::vector<PresentFile> gpu_present;
-        std::vector<ManifestFilePin> gpu_pins;
-        {
-            const auto& manifest = CachedManifest();
-            if (const auto* e = ::xllama::FindManifestEntry(manifest, gpu_name)) {
-                gpu_present.reserve(e->files.size());
-                gpu_pins.reserve(e->files.size());
-                for (const auto& f : e->files) {
-                    uint64_t sz = 0;
-                    std::error_code ec;
-                    const auto p = std::filesystem::path(local_gpu_dir) / f.filename;
-                    if (std::filesystem::is_regular_file(p, ec)) {
-                        const auto n = std::filesystem::file_size(p, ec);
-                        if (!ec)
-                            sz = static_cast<uint64_t>(n);
-                    }
-                    gpu_present.push_back({f.filename, sz, {}});
-                    gpu_pins.push_back(make_file_pin(f.filename, f.approx_bytes,
-                                                     ::xllama::wstring_to_utf8(f.sha256),
-                                                     ::xllama::wstring_to_utf8(f.role)));
-                }
-            }
-        }
-        const bool expected_verified = ::xllama::gpu_tree_ready_for_routing(
-            ::xllama::weight_pins_verified(gpu_present, gpu_pins),
-            ::xllama::ModelDownloader::IsComplete(local_gpu_dir));
-        const bool write_in_progress = ::xllama::ModelDownloader::WriterGate().busy();
-        // A verified tree with no write in flight is the only usable GPU model.
-        const bool gpu_provisioned = expected_verified && !write_in_progress;
-        ::xllama::RoutingSettings rs;
-        rs.mode = static_cast<::xllama::RoutingMode>(m_routing);
-        // This fork ships no DML backend: EP routing cannot apply to a GGUF
-        // base model. A stale settings.json with routing=1 must not block
-        // the turn demanding an ONNX model that will never be used.
-        if (base_is_gguf)
-            rs.mode = ::xllama::RoutingMode::CpuOnly;
-        rs.cpu_model = ::xllama::wstring_to_utf8(m_model_filename);
-        rs.gpu_model = m_gpu_model;
-
-        int n_tok = 0;
-        if (m_routing == 2 && !base_is_gguf) {
-            // Exact count only when the CPU session is already resident (a
-            // name-compare no-op). The previous shape loaded the CPU model
-            // just to tokenize — ON THE UI THREAD — and then could tear it
-            // down for the GPU model (+1.2 s, uwp-constraints §5, 2786 ms vs
-            // 1570 ms). With no session resident the role's chars-per-token
-            // estimate sizes it. Either way routing sees at most the context
-            // ceiling, which is what fit_prompt will prefill (#133).
-            // try_lock: if the hub is busy (LAN API mid-turn) fall back to the
-            // estimator rather than blocking the UI thread.
-            auto& hub = ::xllama::session_hub();
-            std::unique_lock<std::mutex> hub_lk(hub.mtx, std::try_to_lock);
-            const int counted = (hub_lk.owns_lock() && hub.session && hub.model == rs.cpu_model)
-                                    ? hub.session->count_tokens(full_prompt)
-                                    : ::xllama::estimate_tokens_from_chars(full_prompt.size(),
-                                                                           plan.chars_per_token);
-            n_tok = ::xllama::routing_prompt_tokens(counted, plan.n_ctx);
-        }
-
-        const auto decision = ::xllama::decide_routing(rs, n_tok, base_is_gguf, gpu_provisioned);
-        m_active_model = ::xllama::utf8_to_wstring(decision.active_model);
-
-        if (m_routing == 1) {
-            ::xllama::log_output("[xllama] routing: gpu-only\n");
-        } else if (m_routing == 2 && !base_is_gguf) {
-            char rbuf[160];
-            snprintf(rbuf, sizeof(rbuf),
-                     "[xllama] routing: auto → %s (%d tok, threshold %d, model=%s)\n",
-                     decision.use_gpu ? "gpu" : "cpu", decision.token_count, rs.token_threshold,
-                     decision.active_model.c_str());
-            ::xllama::log_output(rbuf);
-        }
-    }
+    // One backend only (llama.cpp GGUF): there is no execution provider to
+    // route to, so the conversation always uses the selected model.
+    if (m_active_model.empty())
+        m_active_model = m_model_filename;
 
     // KV-cache reuse decision (continuous decoding). Reuse only when enabled, the
     // persistent generator already holds this conversation (m_kv_valid), and the

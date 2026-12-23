@@ -59,9 +59,9 @@ a first-party script, `diffusion/export_sd_turbo.py`:
   `onnxruntime` for host validation.
 - Replace the `ORTStableDiffusionPipeline` sanity path in `generate_onnx.py`
   with `validate_pipeline.py`, which already runs the ONNX graphs directly.
-- Keep `convert_fp16.py`, `scripts/merge_onnx_external_data.py` and
-  `export_taesd.py` (move TAESD to `dynamo=True` in the same change only if its
-  output also passes the comparison below).
+- Keep `convert_fp16.py`, the external-data merge helper (removed with the
+  diffusion lane) and `export_taesd.py` (move TAESD to `dynamo=True` in the same
+  change only if its output also passes the comparison below).
 
 ## Acceptance (before closing the alerts)
 

@@ -73,7 +73,7 @@
 #          set, must be refused by the native routes. API_COMPAT_SDKS=1 also
 #          runs the installed `openai` and `ollama` Python packages. Not part
 #          of `all`.
-#   all    spike + chat + budget + tools + prefs + pull.
+#   all    spike, health, auth, discovery, chat, stream, admission, budget, tools, framing, prefs, pull.
 #
 # Requires: an installed xllama build with the endpoint, a chat model already in
 # LocalState (set MODEL, or seed LocalState\model.txt), and XBOX_IP/USER/PASS.
@@ -348,7 +348,7 @@ assert m["object"] == "list" and m["data"], m
 for entry in m["data"]:
     for key in ("id", "object", "created", "owned_by", "role", "capabilities"):
         assert key in entry, (key, entry)
-    for key in ("tools", "reasoning"):
+    for key in ("tools", "reasoning", "vision", "ollama_chat"):
         assert isinstance(entry["capabilities"][key], bool), entry
     if caps.get("reasoning_control"):
         assert isinstance(entry["capabilities"]["reasoning_control"], bool), entry

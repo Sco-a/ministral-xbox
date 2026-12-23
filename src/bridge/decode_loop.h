@@ -38,9 +38,6 @@ namespace xllama {
 // The project had already drawn this conclusion for sampling (#125/#141,
 // sampler_chain.h) and stop sequences (chat_prompt.h). This is the piece that
 // was left out.
-//
-// Phase 15 W2 (#210) adds optional draft-free prompt-lookup inside this same
-// loop so CLI and Session cannot drift on speculation either.
 
 // Abort inside a prefill batch (#580). While prefill_chunked runs, llama.cpp's
 // abort callback returns wd->aborted(): the caller's abort_flag (Stop, API
@@ -119,8 +116,7 @@ struct DecodeLoopParams {
     // Special tokens emitted as text (GenerateParams::preserved_tokens); null =
     // every special token is dropped from the output.
     const std::unordered_set<llama_token>* preserved_tokens = nullptr;
-    // A tool template's grammar (ADR 0005, sampler_chain.h); null = none. It
-    // disables drafting: a rejected tail is rolled back, and a grammar cannot rewind.
+    // A tool template's grammar (ADR 0005, sampler_chain.h); null = none.
     llama_sampler* grammar = nullptr;
     // Greedy fast path: a backend GPU argmax (no grammar), or the sampler chain.
     bool greedy = false;
@@ -307,8 +303,8 @@ inline void accept_token(const DecodeLoopParams& p, llama_token token) {
         p.on_accepted(token);
 }
 
-// The one end-of-generation decision for every branch of decode_loop (classic,
-// pre-draft, draft commit, spec reject), so ignore_eog cannot drift between them.
+// The end-of-generation decision for decode_loop, so ignore_eog stays in one
+// place.
 inline bool stops_at_eog(const DecodeLoopParams& p, llama_token token) {
     return llama_vocab_is_eog(p.vocab, token) && !p.ignore_eog;
 }
@@ -317,39 +313,6 @@ inline bool stops_at_eog(const DecodeLoopParams& p, llama_token token) {
 inline int decode_one(llama_context* ctx, llama_token token) {
     llama_batch next = llama_batch_get_one(&token, 1);
     return llama_decode(ctx, next);
-}
-
-// Multi-token verify batch: the lead is already committed. All draft positions request logits
-// so the same sampler chain can sample at each batch index (#210 W2.2).
-// Positions are explicit from the current seq_pos_max so auto-tracking cannot
-// disagree with seq_rm on a partial accept.
-inline int decode_verify_batch(llama_context* ctx, const std::vector<llama_token>& feed) {
-    if (feed.empty())
-        return 0;
-    llama_batch batch = llama_batch_init(static_cast<int32_t>(feed.size()), 0, 1);
-    llama_memory_t mem = llama_get_memory(ctx);
-    const llama_pos pos0 = llama_memory_seq_pos_max(mem, 0) + 1;
-    for (size_t i = 0; i < feed.size(); ++i) {
-        batch.token[i] = feed[i];
-        batch.pos[i] = pos0 + static_cast<llama_pos>(i);
-        batch.n_seq_id[i] = 1;
-        batch.seq_id[i][0] = 0;
-        batch.logits[i] = 1; // need a logit row per position for verification
-    }
-    batch.n_tokens = static_cast<int32_t>(feed.size());
-    const int rc = llama_decode(ctx, batch);
-    llama_batch_free(batch);
-    return rc;
-}
-
-// Drop KV cells past the first |n_keep| tokens of a verify batch that began
-// after |pos_before|. Returns false if the memory refuses (no mutation on
-// hybrid caches — #183 / #210 W2.3).
-inline bool trim_verify_tail(llama_memory_t mem, llama_pos pos_before, int n_keep, int n_feed) {
-    if (n_keep >= n_feed)
-        return true;
-    const llama_pos keep = pos_before + static_cast<llama_pos>(n_keep) + 1;
-    return llama_memory_seq_rm(mem, 0, keep, -1);
 }
 
 inline double since_ms(const std::chrono::steady_clock::time_point& t) {

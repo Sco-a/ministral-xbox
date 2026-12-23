@@ -75,8 +75,8 @@ class ModelDownloader {
 // One entry of the model catalogue (models/manifest.json). An empty hf_base_url
 // means the model cannot be auto-downloaded (USB/Device-Portal provisioning only).
 // kind selects the consumer: "gguf" (chat picker, llama.cpp backend). The gguf
-// path uses the D3D12 backend; KV-reuse IS enabled via a persistent llama_context
-// (turn-2 prefill 4.07×, see docs/benchmarks.md).
+// path uses the D3D12 backend; KV-reuse IS enabled via a persistent
+// llama_context.
 struct ManifestEntry {
     std::wstring name;
     std::wstring display;
@@ -95,7 +95,7 @@ struct ManifestEntry {
     // so a short CoT+answer fits more often than the global UI default 512 (#223).
     int n_predict = 0;
     // Optional workload role: "" (general chat) or "coding". Drives denser
-    // token estimates and the coding system-prompt default on the LAN API.
+    // token estimates; the LAN empty-system fill stays default_system_for().
     std::wstring role;
     // Optional GGUF layers on the d3d12 backend by default (0 = CPU). Set only
     // for models whose D2-r2 gate passed at this entry's n_ctx; the operator
@@ -110,8 +110,8 @@ struct ManifestEntry {
 // the base; LocalState\manifest.json (uploadable via Device Portal, no
 // reinstall) is merged PER ENTRY on top — same-name entries replace the
 // bundled ones, new names are appended, unmentioned bundled entries stay.
-// Falls back to a built-in single-entry catalogue (the historical hardcoded
-// SmolLM2-360M) if neither parses, so the app never starts with an empty list.
+// Falls back to a built-in single-entry Ministral catalogue if neither
+// parses, so the app never starts with an empty list.
 // When include_local_override is false, returns only the catalogue bundled in
 // the installed package. Network-facing model pulls use this to avoid treating
 // a Device Portal override as a publisher-approved download source.

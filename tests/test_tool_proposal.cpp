@@ -1136,6 +1136,42 @@ TEST_CASE("an LFM replay refuses call arguments that are not a JSON object (#664
           std::string::npos);
 }
 
+// #664: the live reconstruction path must produce a call the parser accepts.
+TEST_CASE("a reconstructed LFM call round-trips through the parser (#664)") {
+    const std::vector<xllama::ToolSpec> tools{ping_tool()};
+    for (const char* name : {"LFM2.5-Instruct.jinja", "LFM2-8B-A1B.jinja"}) {
+        INFO("template: " << name);
+        const std::string jinja = read_template(name);
+        REQUIRE_FALSE(jinja.empty());
+        std::vector<xllama::ChatMessage> replay = replayed_ping();
+        replay[1].tool_calls.clear();
+        xllama::ToolCall call;
+        call.id = "call_1";
+        call.name = "ping";
+        call.arguments_json = R"({"text":"hi"})";
+        replay[1].tool_calls.push_back(call);
+        const xllama::ToolTemplateResult rendered = xllama::render_tool_prompt(
+            nullptr, "", jinja, replay, tools, xllama::ToolChoice::Auto, "");
+        REQUIRE_MESSAGE(rendered.ok, rendered.error);
+        const size_t start = rendered.prompt.find("<|tool_call_start|>");
+        const std::string end_marker = "<|tool_call_end|>";
+        const size_t end = start == std::string::npos ? std::string::npos
+                                                      : rendered.prompt.find(end_marker, start);
+        REQUIRE(start != std::string::npos);
+        REQUIRE(end != std::string::npos);
+        const std::string call_text =
+            rendered.prompt.substr(start, end + end_marker.size() - start);
+        const std::vector<xllama::ChatMessage> user{message(xllama::ChatRole::User, "go")};
+        const xllama::ToolParseResult parsed = xllama::parse_tool_generation(
+            nullptr, "", jinja, user, tools, xllama::ToolChoice::Auto, "", call_text, false);
+        REQUIRE_FALSE(parsed.parser_threw);
+        REQUIRE(parsed.calls.size() == 1);
+        CHECK(parsed.calls[0].name == "ping");
+        CHECK(nlohmann::json::parse(parsed.calls[0].arguments, nullptr, false) ==
+              nlohmann::json::parse(call.arguments_json));
+    }
+}
+
 TEST_CASE("a replayed LFM call matches the GGUF template and the model answers it (opt-in: "
           "XLLAMA_TOOL_MODEL)") {
     const char* model_env = std::getenv("XLLAMA_TOOL_MODEL");

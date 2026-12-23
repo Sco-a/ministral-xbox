@@ -33,8 +33,8 @@ Outbound network use is limited to:
 
 1. **Model catalogue downloads** you start (or that first launch starts for the
    default chat model). Sources are listed in the in-app catalogue
-   (`models.tsv`, generated from `uwp/models/manifest.json`): typically GitHub Releases (`models-v1`) and/or
-   Hugging Face model repositories.
+   (`models.tsv`, generated from `uwp/models/manifest.json`): Hugging Face
+   model repositories.
 2. **Nothing else by default.** The optional LAN HTTP API (Developer Mode / research
    SKU only) speaks only on your local network when you turn it on; it is
    **not** included in the reduced build (not published) and is unauthenticated

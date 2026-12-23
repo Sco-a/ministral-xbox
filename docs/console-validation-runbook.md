@@ -113,10 +113,8 @@ python3 -m unittest tests/test_console_run_log.py tests/test_console_temp_chats.
 The suite drives the live UI through autopilot and fails unless all current
 hardware gates pass:
 
-- **routing** — auto A/B with the parity-validated D3D12 backend: the long
-  (>1550 tok) turn routes to GPU, short turns to CPU.
-- **settings** — the `set_routing` / `set_sampling` / `set_kv_reuse` /
-  `set_system_prompt` autopilot ops are dispatched and every resulting value
+- **settings** — the `set_sampling` / `set_kv_reuse` / `set_system_prompt`
+  autopilot ops are dispatched and every resulting value
   is asserted against the persisted `settings.json`. The baseline is seeded
   with the opposite of each target, so an op that silently does nothing fails
   rather than inheriting a value that already matched (needs Ministral in
@@ -172,7 +170,7 @@ n_predict <= n_ctx` — rather than the answer's length, which keeps the
   present (or the exact fit never ran) and something must actually have been
   dropped (or the payload never filled the context).
 - **API** — separate LAN gate (`scripts/validate-api.sh`):
-  `spike|discovery|chat|stream|admission|disconnect|budget|tools|framing|pull|prefs|compat|all` (chat, context budget,
+  `spike|health|auth|backend|discovery|chat|stream|admission|disconnect|budget|tools|framing|pull|prefs|compat|all` (chat, context budget,
   client-side tool proposals per [ADR 0004](adr/0004-tool-proposals.md),
   pull, #118 preference probes). `admission` waits for the first SSE data
   chunk of a long streamed reply, then requires 503 on a concurrent chat.
@@ -182,9 +180,8 @@ n_predict <= n_ctx` — rather than the answer's length, which keeps the
 
 ### The console is left as found
 
-The gates seed `settings.json` (`routing`, `settings`) and their `set_model`,
-`set_sampling` and other `set_*` autopilot ops save test values, and every
-gate ends with `quit`. So for any gate or `all`, `validate-console.sh` first
+The gates seed `settings.json` and their `set_model`, `set_sampling` and other
+`set_*` autopilot ops save test values, and every gate ends with `quit`. So for any gate or `all`, `validate-console.sh` first
 records whether xllama is running, then stops it and saves the user's
 `settings.json`, or notes that there was none. On exit (pass, fail or
 interrupt) it stops the app and puts that file back, or deletes the gates'
@@ -225,14 +222,13 @@ Frames are taken at every poll. `XLLAMA_GATE_SHOTS=0` disables capture entirely;
 Run an individual gate while debugging:
 
 ```bash
-./scripts/validate-console.sh routing
 ./scripts/validate-console.sh settings
 ./scripts/validate-console.sh gguf
 ./scripts/validate-console.sh longchat
 ./scripts/validate-console.sh kvsnap
 ./scripts/validate-console.sh coderpaste
 ./scripts/validate-console.sh genroom
-./scripts/validate-api.sh all          # spike + chat + budget + tools + prefs + pull
+./scripts/validate-api.sh all          # spike + health + auth + discovery + chat + stream + admission + budget + tools + framing + prefs + pull
 ./scripts/validate-api.sh disconnect   # closed stream releases the session (not in all)
 ./scripts/validate-api.sh compat       # native Ollama routes, num_ctx, keep_alive (not in all)
 ```
@@ -457,8 +453,8 @@ a fork do not satisfy it.
    ./scripts/validate-api.sh all
    ```
 
-   Test default chat, model switching, CPU and supported GPU routing,
-   load/reload, generated output, cancellation and GUI/API compute overlap.
+   Test default chat, model switching, GPU-layer selection, load/reload,
+   generated output, cancellation and GUI/API compute overlap.
    A failed or unavailable gate is FAIL/BLOCKED, never a successful partial suite.
 
 4. Record model-file hashes, fixed prompt hashes, context/sampling settings,

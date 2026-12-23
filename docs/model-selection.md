@@ -10,9 +10,9 @@
 
 Models are made by their authors and used under their own licences. Most download
 directly from the author's or a community quantizer's Hugging Face repository;
-a few converted builds download from this repository's `models-v1` release, and
-their upstream licences apply (see each model's source card). xllama doesn't
-sell models or apps. Design limits for what the catalogue may contain are in
+the catalogue entries here download directly from Hugging Face, and their
+upstream licences apply (see each model's source card). xllama doesn't sell
+models or apps. Design limits for what the catalogue may contain are in
 [CONTRIBUTING.md](../CONTRIBUTING.md#model-catalogue-design-limits).
 
 Operational criteria for choosing or evaluating a model for the xllama UWP build
@@ -21,13 +21,13 @@ only (D3D12 on console).
 
 ## Hard limits (must pass)
 
-| Constraint                              | Limit                                                                        | Source                   |
-| --------------------------------------- | ---------------------------------------------------------------------------- | ------------------------ |
-| Format                                  | GGUF (`*.gguf`)                                                              | llama.cpp requirement    |
-| On-disk size (single `.gguf` file)      | No per-file limit on GGUF (Developer Mode is 90 GB, `uwp-constraints.md §9`) | `uwp-constraints.md §9`  |
-| Peak working set (One S Developer Mode) | ≤ 3584 MiB measured (`uwp-constraints.md §7`)                                | `uwp-constraints.md §7`  |
-| Quantization                            | Q3_K_S / Q4_K_M / Q4_K_S preferred; Q2_M / IQ2_M risky (EOG on long prompts) | `benchmarks.md`          |
-| Licence                                 | Must permit redistribution; verify before mirroring                          | Each model's source card |
+| Constraint                         | Limit                                                                           | Source                   |
+| ---------------------------------- | ------------------------------------------------------------------------------- | ------------------------ |
+| Format                             | GGUF (`*.gguf`)                                                                 | llama.cpp requirement    |
+| On-disk size (single `.gguf` file) | No per-file limit on GGUF (Developer Mode is 90 GB, `uwp-constraints.md §9`)    | `uwp-constraints.md §9`  |
+| Peak working set                   | Must pass pre-load memory admission (weights + KV + compute fit the app budget) | `memory_admission.h`     |
+| Quantization                       | Q3_K_S / Q4_K_M / Q4_K_S preferred; Q2_M / IQ2_M risky (EOG on long prompts)    | `benchmarks.md`          |
+| Licence                            | Must permit redistribution; verify before mirroring                             | Each model's source card |
 
 ## Selection sequence
 
@@ -162,11 +162,11 @@ the existing GGUF/`Session`/`ChatFormat` path with optional catalogue knobs.
 }
 ```
 
-| Field            | Effect                                                                                | Non-effect                                                                                                                                                 |
-| ---------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `role: "coding"` | Routing estimate 3.5 chars/token                                                      | Does **not** rewrite Settings system prompt; does not pick backend/template; the LAN empty-`system` fill is the same `kDefaultSystemPrompt` for every role |
-| `n_ctx: 4096`    | Session + routing ceiling (`resolve_n_ctx` / `max_prompt_tokens_for_n_ctx`)           | Does not change sampling or routing (GGUF has no EP routing)                                                                                               |
-| Chat template    | `chat_format_for` by family: the Ministral/Mistral template covers the shipped models | No model-name special case in the sampler                                                                                                                  |
+| Field            | Effect                                                                                | Non-effect                                                                                                                                                |
+| ---------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `role: "coding"` | Routing estimate 3.5 chars/token                                                      | Does **not** rewrite Settings system prompt; does not pick backend/template; the LAN empty-`system` fill is `default_system_for(model, coding, thinking)` |
+| `n_ctx: 4096`    | Session + routing ceiling (`resolve_n_ctx` / `max_prompt_tokens_for_n_ctx`)           | Does not change sampling or routing (GGUF has no EP routing)                                                                                              |
+| Chat template    | `chat_format_for` by family: the Ministral/Mistral template covers the shipped models | No model-name special case in the sampler                                                                                                                 |
 
 **Best practices before shipping a new GGUF (any role):**
 
@@ -180,14 +180,16 @@ the existing GGUF/`Session`/`ChatFormat` path with optional catalogue knobs.
 
 ### Licensing notes (Ministral)
 
-**Ministral 3B (Instruct/Reasoning 2512):** Apache-2.0 (unsloth GGUF). The
-unsloth GGUF is Apache-2.0 — LICENSE + NOTICE downloaded alongside from the
-Hugging Face repo.
+**Ministral 3B (Instruct/Reasoning 2512):** Apache-2.0 (unsloth GGUF). See
+the upstream Hugging Face model card for the licence text.
 
-The mmproj sidecar (`mmproj-Q8_0.gguf`) is from `ggml-org/Ministral-3-3B-Reasoning-2512-GGUF` (MIT).
+The mmproj sidecar (`mmproj-Q8_0.gguf`) is from
+`ggml-org/Ministral-3-3B-Reasoning-2512-GGUF` (Apache-2.0).
 
-**Licence files** are downloaded at runtime and pinned in `LICENSES/` by SHA-256
-(`check-coherence.py` validates the pins).
+The downloader fetches only the weight and projector files listed in the
+catalogue; it does not fetch separate licence files. `LICENSES/` holds the
+upstream licence text for code redistributed in the MSIX (`llama.cpp`), not
+model weights.
 
 ### Why these limits
 

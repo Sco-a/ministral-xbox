@@ -3,10 +3,12 @@
 //
 // Logit-parity regression: re-runs the llama.cpp backend on a fixed prompt and
 // asserts its last-prefill-token logits still match a committed golden dump
-// (tests/golden/, produced by `xllama-cli --greedy --dump-logits`). This guards
-// the reference backend + tokenizer + quant path against silent numeric drift
-// in vendored llama.cpp or our sampler setup — the same distribution that the
-// on-device ORT/DirectML dump is later compared against (scripts/compare-logits.py).
+// (`tests/golden/logits-smol-short.bin`, a legacy fixture captured from the
+// removed SmolLM2-360M model with `xllama-cli --greedy --dump-logits`). It is
+// kept as a frozen comparator fixture only; no current catalogue model can
+// regenerate it. This guards the reference backend + tokenizer + quant path
+// against silent numeric drift in vendored llama.cpp or our sampler setup
+// (scripts/compare-logits.py compares two dumps).
 //
 // Opt-in: needs the golden's source model. Point XLLAMA_TEST_MODEL at the GGUF
 // (or dir) used to generate the golden; the test SKIPs cleanly when unset, so

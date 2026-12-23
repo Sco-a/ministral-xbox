@@ -225,13 +225,8 @@ class MainPageController : public std::enable_shared_from_this<MainPageControlle
     std::mutex m_kv_save_mutex;
     std::future<void> m_kv_save_future;
 
-    // Per-conversation CPU/GPU routing (Stage 3). GGUF sessions force
-    // RoutingMode::CpuOnly in StartInference, so these fields remain for the
-    // Settings surface and older settings.json files. m_routing: 0 = CPU only
-    // (default), 1 = GPU only, 2 = auto (route by first-prompt length).
-    // m_active_model holds the routed model dir for the current conversation.
-    int m_routing{0};
-    std::string m_gpu_model{::xllama::kDefaultGpuModel};
+    // Model active in the current conversation (GGUF llama.cpp only; no
+    // second execution provider to route to).
     std::wstring m_active_model;
 
     // Model-catalogue cache: LoadModelManifest re-reads and parses JSON from

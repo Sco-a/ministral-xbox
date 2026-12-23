@@ -5,5 +5,6 @@
   "vocab_size": 49152,
   "greedy": true,
   "top1_id": 7042,
-  "top1_piece": " Paris"
+  "top1_piece": " Paris",
+  "_comment": "Legacy comparator fixture from the removed SmolLM2-360M model; kept frozen, not regenerable from the Ministral catalogue."
 }

@@ -74,8 +74,11 @@ inline std::string_view api_reasoning_levels_json() noexcept {
 }
 
 // Bumped when a documented response shape or status mapping changes in a way
-// a client must branch on (docs/api-endpoint.md, Discovery).
-inline constexpr int kApiContractVersion = 1;
+// a client must branch on (docs/api-endpoint.md, Discovery). Version 2 is the
+// Ministral-only fork: /health no longer advertises the removed embeddings,
+// images or pull flags, and /v1/models drops the removed embedding flag while
+// reporting vision and ollama_chat per model.
+inline constexpr int kApiContractVersion = 2;
 
 // Routes and response features this build serves.
 struct ApiCapabilities {
@@ -94,8 +97,8 @@ struct ApiCapabilities {
     bool catalog = false;           // /api/catalog
 };
 
-// The capabilities of the compiled build: GGUF paths need XLLAMA_USE_LLAMA,
-// images need the ORT diffusion pipeline (XLLAMA_USE_ORT).
+// The capabilities of the compiled build: the GGUF chat path needs
+// XLLAMA_USE_LLAMA; image generation is not available in this build.
 ApiCapabilities build_api_capabilities();
 
 // The llama.cpp commit this build compiles (common/build-info.h); empty
@@ -106,11 +109,11 @@ std::string build_llama_cpp();
 
 // {"status":"ok","service":"xllama","version":…,"api":…,"capabilities":{…},
 //  "sampling":[…],"runtime":{"llama_cpp":…,"patches":[…]}}. The first two
-// fields are the original body and stay first. "images" is diffusion image
-// generation; "vision" is image input on chat (mtmd). "sampling" lists the
-// chat fields of api_sampling.h (#609). "runtime" (#611) names the llama.cpp
-// pin and the patches applied to it (llama_patches.h); it is left out when
-// |llama_cpp| is empty (a build without llama.cpp).
+// fields are the original body and stay first. "vision" is image input on chat
+// (mtmd); diffusion image generation and embeddings are not served. "sampling"
+// lists the chat fields of api_sampling.h (#609). "runtime" (#611) names the
+// llama.cpp pin and the patches applied to it (llama_patches.h); it is left out
+// when |llama_cpp| is empty (a build without llama.cpp).
 std::string health_json(const std::string& version, const ApiCapabilities& caps,
                         const std::string& llama_cpp);
 
@@ -124,6 +127,8 @@ struct ModelInfo {
     bool tools = false;             // its chat template renders a tool schema
     bool reasoning = false;         // reasons by default (model_is_thinking)
     bool reasoning_control = false; // a request may switch it (model_supports_reasoning_control)
+    bool vision = false;            // has a vision projector (mmproj)
+    bool ollama_chat = false;       // native /api/chat and /api/generate accept this id
     // The sampling a request that sets none of the fields gets, and where each
     // value came from (model_sampling.h). Written for chat models only.
     bool has_sampling = false;
