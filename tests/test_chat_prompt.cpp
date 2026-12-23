@@ -35,6 +35,20 @@ TEST_CASE("ministral template and native reasoning") {
     CHECK(default_system_for("ministral-3-3b-instruct-2512-q4km", false) == kDefaultSystemPrompt);
 }
 
+TEST_CASE("Jinja tool prompts append gen_suffix only for the Mistral format") {
+    std::string qwen = "base";
+    xllama::append_jinja_gen_suffix(qwen, chat_format_for("qwen3-4b", false));
+    CHECK(qwen == "base");
+    std::string mistral = "base";
+    xllama::append_jinja_gen_suffix(mistral,
+                                    chat_format_for("ministral-3-3b-reasoning-2512-q4km", false));
+    CHECK(mistral == "base[THINK][/THINK]\n\n");
+    std::string instruct = "base";
+    xllama::append_jinja_gen_suffix(instruct,
+                                    chat_format_for("ministral-3-3b-instruct-2512-q4km", false));
+    CHECK(instruct == "base");
+}
+
 TEST_CASE("ministral instruct template has no thinking block") {
     const std::string model = "ministral-3-3b-instruct-2512-q4km";
     CHECK_FALSE(model_is_thinking(model));

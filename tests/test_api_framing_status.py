@@ -75,7 +75,7 @@ class PithosApiContractTests(unittest.TestCase):
             "service": "xllama",
             "version": "1.11.2.40",
             "api": 2,
-            "capabilities": {"api_key": True, "context": True, "reasoning_content": True},
+            "capabilities": {"api_key": True, "chat_context": True, "reasoning_content": True},
         }
         body.update(overrides)
         return json.dumps(body)

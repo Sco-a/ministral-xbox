@@ -95,6 +95,7 @@ struct ApiCapabilities {
     bool chat_context = false;      // options.num_ctx on chat requests (reduction only)
     bool reasoning_control = false; // reasoning_effort / enable_thinking / think (#648)
     bool catalog = false;           // /api/catalog
+    bool api_key = false;           // optional LocalState/api-key.txt Bearer gate (C1)
 };
 
 // The capabilities of the compiled build: the GGUF chat path needs

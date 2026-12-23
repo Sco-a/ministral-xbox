@@ -424,5 +424,6 @@ check whether one of those explains what it means.
 
 Unreferenced legacy campaigns were pruned from `results/`; the remaining
 history is evidence referenced by docs, the changelog, tests, scripts or the
-current Ministral/D3D12 campaign receipts. Historical rows are not current
-product claims.
+summary policy, plus the current Ministral/D3D12 campaign receipts (`r7-*`,
+`2026-12-18-*`), kept as raw measurements even though no generated summary row
+selects them yet. Historical rows are not current product claims.

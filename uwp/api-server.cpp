@@ -1673,10 +1673,12 @@ std::string handle_tool_proposal_locked(JsonObject const& root, ::xllama::ToolRe
     // [THINK] / [/THINK]); keep them beside the tool markers so the parser
     // sees the reasoning block.
     const ::xllama::ChatFormat tfmt = ::xllama::chat_format_for(model, thinking);
-    // Append the format's generation prefill exactly as plain chat does: for
-    // a Ministral reasoning model with reasoning off it closes the THINK block;
-    // for the Instruct model it is empty, so no [THINK] tags reach the prompt.
-    gp.prompt += tfmt.gen_suffix;
+    // Append the format's generation prefill only where the Jinja template
+    // leaves it to the caller (Mistral): for a Ministral reasoning model with
+    // reasoning off it closes the THINK block; for the Instruct model it is
+    // empty, so no [THINK] tags reach the prompt. Other templates already
+    // render their gen_suffix in Jinja.
+    ::xllama::append_jinja_gen_suffix(gp.prompt, tfmt);
     gp.preserved_tokens.insert(gp.preserved_tokens.end(), tfmt.preserved_tokens.begin(),
                                tfmt.preserved_tokens.end());
     gp.reasoning_budget = reasoning_budget;
@@ -1889,9 +1891,9 @@ std::string handle_chat_locked(JsonObject const& root, const std::string& body, 
                                      std::to_string(vision_ctx) + "\n");
             vreq.prompt = std::move(fit.rendered.prompt);
             // The format's generation prefill, same as the text tool path:
-            // only a reasoning model with reasoning off appends the closed
-            // THINK block; Instruct gets no tags.
-            vreq.prompt += vfmt.gen_suffix;
+            // only Mistral appends it; Instruct gets no tags and other
+            // templates already rendered it in Jinja.
+            ::xllama::append_jinja_gen_suffix(vreq.prompt, vfmt);
             // The template's special tokens and tool grammar, exactly as the
             // text proposal passes them: [THINK]/[/THINK] reach the splitter
             // and [TOOL_CALLS]/[ARGS] reach the parser instead of vanishing.

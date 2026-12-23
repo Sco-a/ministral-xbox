@@ -62,6 +62,7 @@ ApiCapabilities build_api_capabilities() {
     caps.chat_context = true;      // options.num_ctx reduces a chat load
     caps.reasoning_control = true; // #648: per model, capabilities.reasoning_control
     caps.catalog = true;           // #658: the trusted catalogue, installed or not
+    caps.api_key = true;           // C1: optional LocalState/api-key.txt Bearer gate
     return caps;
 }
 
@@ -90,6 +91,7 @@ std::string health_json(const std::string& version, const ApiCapabilities& caps,
     out += ",\"chat_context\":" + std::string(boolean(caps.chat_context));
     out += ",\"reasoning_control\":" + std::string(boolean(caps.reasoning_control));
     out += ",\"catalog\":" + std::string(boolean(caps.catalog));
+    out += ",\"api_key\":" + std::string(boolean(caps.api_key));
     // The sampling fields a chat request may set (api_sampling.h, #609); a
     // client sends only these instead of assuming them per version.
     out += "},\"sampling\":[";

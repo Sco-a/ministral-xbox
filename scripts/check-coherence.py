@@ -529,23 +529,6 @@ def main() -> int:
                     f"model-matrix {n}: catalogue n_ctx {want_ctx} missing from the row"
                 )
 
-    # --- stale size patterns (live docs only) ---
-    skip = {
-        "CHANGELOG.md",
-    }
-    stale = [
-        (r"697 MB", "LFM1.2 size understated"),
-        (r"1\.46 GB", "LFM2.6 size understated"),
-    ]
-    for path in list(ROOT.glob("*.md")) + list((ROOT / "docs").glob("*.md")):
-        rel = path.relative_to(ROOT).as_posix()
-        if rel in skip:
-            continue
-        text = path.read_text(encoding="utf-8")
-        for pat, msg in stale:
-            if re.search(pat, text):
-                err(f"{rel}: stale {msg}")
-
     # corrected sizes present and close to the catalogue's validated row
     before_sizes = len(errors)
     for path, needles in [

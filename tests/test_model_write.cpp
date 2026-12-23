@@ -82,12 +82,11 @@ TEST_CASE("Model writer rejects all competing writers without touching files") {
     CHECK_FALSE(std::filesystem::exists(dir.path / "absent"));
 }
 
-TEST_CASE("Model writer publishes only after success and preserves adapter and rollback files") {
+TEST_CASE("Model writer publishes only after success and preserves rollback files") {
     ModelDir dir;
     dir.put(".complete", "old marker");
     dir.put("OLD.GGUF", "old weights");
     dir.put("New.GGUF", "new weights");
-    dir.put("ADAPTER.GGUF", "personalization");
     dir.put("OLD.GGUF.previous", "rollback weights");
     xllama::ModelWriteGate gate;
     xllama::ModelWriteOperation writer(gate, dir.path);
@@ -98,7 +97,6 @@ TEST_CASE("Model writer publishes only after success and preserves adapter and r
     REQUIRE(writer.complete({L"new.gguf"}, ec));
     CHECK_FALSE(std::filesystem::exists(dir.path / "OLD.GGUF"));
     CHECK(dir.read("New.GGUF") == "new weights");
-    CHECK(dir.read("ADAPTER.GGUF") == "personalization");
     CHECK(dir.read("OLD.GGUF.previous") == "rollback weights");
     CHECK(dir.read(".complete") == "ok");
     writer.release();

@@ -155,7 +155,7 @@ def health_problem(body):
         assert isinstance(h["api"], int) and h["api"] >= 1, h
         caps = h["capabilities"]
         assert isinstance(caps, dict), caps
-        for key in ("api_key", "reasoning_content", "cached_tokens", "context"):
+        for key in ("api_key", "reasoning_content", "cached_tokens", "chat_context"):
             if key in caps:
                 assert isinstance(caps[key], bool), (key, caps)
     except Exception as exc:
@@ -341,7 +341,8 @@ assert h["response_formats"] == ["text"], h.get("response_formats")
 caps = h["capabilities"]
 for key in ("tools", "tools_stream", "vision", "preferences", "reasoning_content",
             "reasoning_tokens", "cached_tokens", "model_sampling", "ollama_chat",
-            "ollama_keep_alive", "chat_context", "reasoning_control", "catalog"):
+            "ollama_keep_alive", "chat_context", "reasoning_control", "catalog",
+            "api_key"):
     assert isinstance(caps[key], bool), (key, caps)
 m = json.loads(sys.argv[2])
 assert m["object"] == "list" and m["data"], m

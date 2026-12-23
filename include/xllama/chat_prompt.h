@@ -264,6 +264,14 @@ struct ChatFormat {
     ThinkingSplit split_output(std::string text) const;
 };
 
+// Append the generation prefill to a prompt rendered by the GGUF Jinja
+// template (tool/vision paths). Only the Mistral/Ministral template has no
+// enable_thinking switch; the other families already render gen_suffix in Jinja.
+inline void append_jinja_gen_suffix(std::string& prompt, const ChatFormat& fmt) {
+    if (fmt.kind == ChatFormatKind::Mistral)
+        prompt += fmt.gen_suffix;
+}
+
 // Select the chat format for a catalogue id / filename (as model_is_qwen does
 // today). |thinking| picks the template's thinking or no-think path where it
 // has both (Qwen3 / Qwen3.5, MiniCPM5, SmolLM3); any other template only

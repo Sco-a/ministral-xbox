@@ -34,11 +34,11 @@ parameter `model`;
 a tool-transcript overflow carries `context_length_exceeded`, with the
 parameter present only when the server can attribute the overflow.
 
-Contract `api` 2 is the Ministral-only build: `/health` keeps the 13
+Contract `api` 2 is the Ministral-only build: `/health` keeps the 14
 capability flags below (the removed `embeddings`, `images` and `pull` flags are
-gone) and each `/v1/models` entry reports `tools`, `reasoning`,
-`reasoning_control`, `vision` and `ollama_chat` (the removed `embedding` flag
-is gone). Historical v1.11.0.0 kept contract `api` 1 and added routes and checks
+gone; `api_key` advertises the optional Bearer gate) and each `/v1/models`
+entry reports `tools`, `reasoning`, `reasoning_control`, `vision` and
+`ollama_chat` (the removed `embedding` flag is gone). Historical v1.11.0.0 kept contract `api` 1 and added routes and checks
 a client can branch on through `/health`:
 
 | Change in v1.11.0.0                                                 | `/health` signal                         |
@@ -192,21 +192,21 @@ failed` line with the cause. `malformed request body` (400) means only that a
 
 ## Protocol (v1)
 
-| Method    | Path                     | Behaviour                                                                                                                                                                     |
-| --------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`     | `/health`, `/v1/health`  | `200 {"status":"ok",…}` plus build `version`, contract `api` and route `capabilities` ([Discovery](#discovery-health-and-v1models)).                                          |
-| `GET`     | `/`                      | The embedded Pithos web UI (HTML).                                                                                                                                            |
-| `GET`     | `/v1/models`             | OpenAI model discovery: every servable on-device model, with `active`, `kind`, `role`, `n_ctx` and `capabilities` ([Discovery](#discovery-health-and-v1models)).              |
-| `GET`     | `/api/tags`              | Ollama model discovery — same list, Ollama shape.                                                                                                                             |
-| `POST`    | `/api/chat`              | Native Ollama chat and tool proposals on GGUF models; NDJSON, or JSON with `stream: false` ([Native Ollama](#native-ollama-generation-apichat-apigenerate)).                  |
-| `POST`    | `/api/generate`          | Native Ollama prompt completion through the model's chat template; NDJSON or JSON as `/api/chat`.                                                                             |
-| `GET`     | `/api/ps`                | Ollama resident-model discovery: zero or one model, its loaded context, who holds it, and the lease expiry ([Model residency](#model-residency-keep_alive-apips)).            |
-| `GET`     | `/api/catalog`           | The downloadable catalogue: every trusted entry `/api/pull` may fetch, installed or not, with `size_bytes`, `installed` and `pullable` ([Catalogue](#catalogue-apicatalog)).  |
-| `POST`    | `/api/pull`              | Download a trusted chat model from the built-in model list (Ollama-style NDJSON progress), then load it.                                                                      |
-| `POST`    | `/v1/chat/completions`   | OpenAI-compatible chat completion; one JSON body, or **SSE** chunk events when `stream: true`.                                                                                |
-| `POST`    | `/v1/preferences`        | Append a preference sample (`label` + `messages[]`) to `training/samples.jsonl` — same contract as the UI rate op (#118).                                                     |
-| `POST`    | `/v1/images/generations` | Image generation: not available in this build (Ministral-only product). Always answers `404` with `image generation is not supported in this build (Ministral-only product)`. |
-| `OPTIONS` | _any_                    | Preflight answer (`204` + `Allow-Methods/Headers`); no CORS origin is granted, so cross-origin browser pages are blocked.                                                     |
+| Method    | Path                     | Behaviour                                                                                                                                                                                                                                       |
+| --------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`     | `/health`, `/v1/health`  | `200 {"status":"ok",…}` plus build `version`, contract `api` and route `capabilities` ([Discovery](#discovery-health-and-v1models)).                                                                                                            |
+| `GET`     | `/`                      | The embedded Pithos web UI (HTML).                                                                                                                                                                                                              |
+| `GET`     | `/v1/models`             | OpenAI model discovery: every servable on-device model, with `active`, `kind`, `role`, `n_ctx` and `capabilities` ([Discovery](#discovery-health-and-v1models)).                                                                                |
+| `GET`     | `/api/tags`              | Ollama model discovery — same list, Ollama shape.                                                                                                                                                                                               |
+| `POST`    | `/api/chat`              | Native Ollama chat and tool proposals on GGUF models; NDJSON, or JSON with `stream: false` ([Native Ollama](#native-ollama-generation-apichat-apigenerate)).                                                                                    |
+| `POST`    | `/api/generate`          | Native Ollama prompt completion through the model's chat template; NDJSON or JSON as `/api/chat`.                                                                                                                                               |
+| `GET`     | `/api/ps`                | Ollama resident-model discovery: zero or one model, its loaded context, who holds it, and the lease expiry ([Model residency](#model-residency-keep_alive-apips)).                                                                              |
+| `GET`     | `/api/catalog`           | The downloadable catalogue: every trusted entry `/api/pull` may fetch, installed or not, with `size_bytes`, `installed` and `pullable` ([Catalogue](#catalogue-apicatalog)).                                                                    |
+| `POST`    | `/api/pull`              | Download a trusted chat model from the built-in model list (Ollama-style NDJSON progress), then load it.                                                                                                                                        |
+| `POST`    | `/v1/chat/completions`   | OpenAI-compatible chat completion; one JSON body, or **SSE** chunk events when `stream: true`.                                                                                                                                                  |
+| `POST`    | `/v1/preferences`        | Append a preference sample (`label` + `messages[]`) to `training/samples.jsonl` — same contract as the UI rate op (#118).                                                                                                                       |
+| `POST`    | `/v1/images/generations` | Image generation: not available in this build (Ministral-only product). After the usual compute-admission and hub-slot check (`503` while busy), answers `404` with `image generation is not supported in this build (Ministral-only product)`. |
+| `OPTIONS` | _any_                    | Preflight answer (`204` + `Allow-Methods/Headers`); no CORS origin is granted, so cross-origin browser pages are blocked.                                                                                                                       |
 
 ### Discovery (`/health` and `/v1/models`)
 
@@ -232,7 +232,8 @@ to branch on (`include/xllama/api_discovery.h`):
     "ollama_keep_alive": true,
     "chat_context": true,
     "reasoning_control": true,
-    "catalog": true
+    "catalog": true,
+    "api_key": true
   },
   "sampling": ["temperature", "top_p", "top_k", "repetition_penalty", "seed"],
   "response_formats": ["text"],
@@ -525,7 +526,7 @@ thinking phase spends it. With reasoning on, the reply carries it as
 `reasoning_content` (`thinking` on the native routes) and counts it in
 `reasoning_tokens`, as for a model that reasons by default.
 
-### Pithos-compatible additions (C1 available; C2/C4/C5/C7 planned)
+### Pithos-compatible additions (status per row)
 
 The Pithos.X reuse wave (research notes outside this repo) is **additive**.
 Nothing below changes an existing required field. Items are marked with the

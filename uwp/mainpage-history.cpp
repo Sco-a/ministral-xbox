@@ -178,7 +178,7 @@ void MainPageController::NewChat() {
         return;
     SaveKvSnapshotAsync();  // #170b: before m_kv_valid/m_active_model are cleared
     m_kv_valid = false;     // new conversation → discard reused KV
-    m_active_model.clear(); // re-decide EP routing for the new conversation
+    m_active_model.clear(); // refresh the active model for the new conversation
     m_current = xllama::ui::Conversation{};
     m_current.id = xllama::ui::ChatHistory::NewId();
     m_outputBody.Blocks().Clear();
@@ -262,7 +262,7 @@ void MainPageController::LoadConversation(const std::string& id) {
     }
     SaveKvSnapshotAsync();  // #170b: before m_kv_valid/m_active_model are cleared
     m_kv_valid = false;     // switching conversations → the reused KV no longer applies
-    m_active_model.clear(); // re-decide EP routing for the loaded conversation
+    m_active_model.clear(); // refresh the active model for the loaded conversation
     m_current = std::move(loaded);
     RenderConversation();
     SetStatus(L"Conversation loaded");

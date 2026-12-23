@@ -52,10 +52,9 @@ PFN=$("${DEPLOY}" pfn 2>/dev/null)
 	exit 1
 }
 
-# The decoy must clear the routing threshold in REAL tokens while staying under
-# the context trimmer's budget in ESTIMATED tokens — BuildPrompt runs first and
-# drops any turn over budget, which is #133. Both constants come from the same
-# header so the decoy tracks a retune of either.
+# Gate payloads must stay under the context trimmer's budget in ESTIMATED tokens
+# — BuildPrompt runs first and drops any turn over budget, which is #133. Both
+# constants come from the header so payloads track a retune of either.
 TRIM_BUDGET=$(sed -n 's/.*kMaxPromptTokens = \([0-9]\+\);.*/\1/p' \
 	"${REPO_ROOT}/include/xllama/routing_policy.h" | head -n1)
 EST_CHARS_PER_TOK=$(sed -n 's/.*kEstimatedCharsPerToken = \([0-9.]\+\);.*/\1/p' \
@@ -1000,14 +999,10 @@ PY
 # --- settings ops (sampling / KV-reuse / system_prompt) -------------------------------------
 
 # The Settings dialog is unreachable in Dev Mode (no text input, #117), so the
-# only way to prove the three preference writers work end-to-end is to drive
-# them through the autopilot and read back the persisted settings.json.
-#
-# Deliberately separate from §2 routing: that gate seeds settings.json as a file
-# upload and asserts on routing *behaviour*; this one asserts that the in-app
-# ops actually mutate and persist state.
+# only way to prove the preference writers work end-to-end is to drive them
+# through the autopilot and read back the persisted settings.json.
 validate_settings() {
-	echo "=== settings ops (routing / sampling / kv_reuse / system_prompt) ==="
+	echo "=== settings ops (sampling / kv_reuse / system_prompt) ==="
 	if ! model_provisioned_gguf "ministral-3-3b-reasoning-2512-q4km"; then
 		echo "  FAIL: ministral-3-3b-reasoning-2512-q4km is not in LocalState\\models\\"
 		echo "  Seed it first:  ./scripts/provision-models.sh ministral-3-3b-reasoning-2512-q4km"

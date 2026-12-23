@@ -268,9 +268,9 @@ void MainPageController::ApRun(std::vector<ApAction> actions, std::chrono::secon
             ApDispatchSync([this, id]() { LoadConversation(id); });
         } else if (a.op == "set_model") {
             std::wstring name = a.arg;
-            // Same as ShowSettings' Save path, plus clear the sticky routed model
-            // so the next send re-decides the EP for the new model. Catalogue
-            // n_predict (thinking 1024) applies here so gates need not restate it.
+            // Same as ShowSettings' Save path, plus clear the cached active
+            // model so the next send uses the new model. Catalogue n_predict
+            // (thinking 1024) applies here so gates need not restate it.
             bool changed = false;
             ApDispatchSync([this, name, &changed]() {
                 changed = SelectModel(name);

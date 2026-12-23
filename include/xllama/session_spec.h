@@ -114,7 +114,7 @@ inline void apply_settings(SessionParams& sp) {
 // The catalogue fields that decide how a model is loaded.
 struct CatalogueLoad {
     bool found = false; // false: not in the catalogue, load with the defaults
-    bool gguf = false;  // kind "gguf" (llama.cpp); else ORT GenAI
+    bool gguf = false;  // catalogue kind "gguf" (llama.cpp; the only backend)
     int n_ctx = 0;      // raw catalogue value, bounded by catalogue_n_ctx
     int gpu_layers = 0; // catalogue default; the operator knob may override it
 };
