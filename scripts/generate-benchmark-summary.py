@@ -326,7 +326,9 @@ def js_data(rows: list[dict], quality: list[dict], kv_reuse: float) -> str:
         }
         for row in rows
     ]
-    latest = max(row["date"] for row in rows)[:10]
+    latest = "1970-01-01"
+    if rows:
+        latest = max(row["date"] for row in rows)[:10]
     return "\n".join(
         [
             JS_BEGIN,
