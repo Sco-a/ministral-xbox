@@ -114,11 +114,10 @@ class MainPageController : public std::enable_shared_from_this<MainPageControlle
     winrt::fire_and_forget ShowCorrectionDialog(size_t assistant_index);
     // Everything a turn needs to build its prompt: the whole conversation. The
     // worker decides what fits, once, with the tokenizer of the model that will
-    // generate (xllama::fit_prompt); nothing here drops a turn. The estimates
-    // only bound work before a model is chosen: `chars_per_token` sizes the
-    // prompt for routing (routing_prompt_tokens) and `estimated_tokens` (message
-    // text only) predicts whether a backend that cannot shift its context would
-    // overflow on a KV-reuse attempt.
+    // generate (xllama::fit_prompt); nothing here drops a turn. `chars_per_token`
+    // sizes the estimate and `estimated_tokens` (message text only) predicts
+    // whether a backend that cannot shift its context would overflow on a
+    // KV-reuse attempt.
     struct PromptPlan {
         std::string prompt;
         std::vector<xllama::ChatTurn> turns;
@@ -225,13 +224,8 @@ class MainPageController : public std::enable_shared_from_this<MainPageControlle
     std::mutex m_kv_save_mutex;
     std::future<void> m_kv_save_future;
 
-    // Per-conversation CPU/GPU routing (Stage 3). GGUF sessions force
-    // RoutingMode::CpuOnly in StartInference, so these fields remain for the
-    // Settings surface and older settings.json files. m_routing: 0 = CPU only
-    // (default), 1 = GPU only, 2 = auto (route by first-prompt length).
-    // m_active_model holds the routed model dir for the current conversation.
-    int m_routing{0};
-    std::string m_gpu_model{::xllama::kDefaultGpuModel};
+    // Model active in the current conversation (GGUF llama.cpp only; no
+    // second execution provider to route to).
     std::wstring m_active_model;
 
     // Model-catalogue cache: LoadModelManifest re-reads and parses JSON from

@@ -73,7 +73,7 @@
 #          set, must be refused by the native routes. API_COMPAT_SDKS=1 also
 #          runs the installed `openai` and `ollama` Python packages. Not part
 #          of `all`.
-#   all    spike + chat + budget + tools + prefs + pull.
+#   all    spike, health, auth, discovery, chat, stream, admission, budget, tools, framing, prefs, pull.
 #
 # Requires: an installed xllama build with the endpoint, a chat model already in
 # LocalState (set MODEL, or seed LocalState\model.txt), and XBOX_IP/USER/PASS.
@@ -155,7 +155,7 @@ def health_problem(body):
         assert isinstance(h["api"], int) and h["api"] >= 1, h
         caps = h["capabilities"]
         assert isinstance(caps, dict), caps
-        for key in ("api_key", "reasoning_content", "cached_tokens", "context"):
+        for key in ("api_key", "reasoning_content", "cached_tokens", "chat_context"):
             if key in caps:
                 assert isinstance(caps[key], bool), (key, caps)
     except Exception as exc:
@@ -341,14 +341,15 @@ assert h["response_formats"] == ["text"], h.get("response_formats")
 caps = h["capabilities"]
 for key in ("tools", "tools_stream", "vision", "preferences", "reasoning_content",
             "reasoning_tokens", "cached_tokens", "model_sampling", "ollama_chat",
-            "ollama_keep_alive", "chat_context", "reasoning_control", "catalog"):
+            "ollama_keep_alive", "chat_context", "reasoning_control", "catalog",
+            "api_key"):
     assert isinstance(caps[key], bool), (key, caps)
 m = json.loads(sys.argv[2])
 assert m["object"] == "list" and m["data"], m
 for entry in m["data"]:
     for key in ("id", "object", "created", "owned_by", "role", "capabilities"):
         assert key in entry, (key, entry)
-    for key in ("tools", "reasoning"):
+    for key in ("tools", "reasoning", "vision", "ollama_chat"):
         assert isinstance(entry["capabilities"][key], bool), entry
     if caps.get("reasoning_control"):
         assert isinstance(entry["capabilities"]["reasoning_control"], bool), entry

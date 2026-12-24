@@ -88,9 +88,9 @@ bool model_is_smolvlm(const std::string& model_id);
 // ([INST]/[SYSTEM_PROMPT] turns, square THINK reasoning, EOS closer).
 bool model_is_mistral(const std::string& model_id);
 
-// The one system text a request with no system message gets, for every model
-// and route. |model_id|, |coding| and |reasoning| stay in the signature for
-// the existing callers but no longer select a different prompt.
+// The default system text a request with no system message gets:
+// kMistralReasoningSystem for a Mistral/Ministral reasoning model, otherwise
+// kDefaultSystemPrompt. |coding| and |reasoning| do not change the choice.
 std::string default_system_for(const std::string& model_id, bool coding, bool reasoning = true);
 
 // True for models that emit chain-of-thought inside <think>…</think> before the
@@ -263,6 +263,14 @@ struct ChatFormat {
     // the displayed content. postprocess_output(t) == split_output(t).content.
     ThinkingSplit split_output(std::string text) const;
 };
+
+// Append the generation prefill to a prompt rendered by the GGUF Jinja
+// template (tool/vision paths). Only the Mistral/Ministral template has no
+// enable_thinking switch; the other families already render gen_suffix in Jinja.
+inline void append_jinja_gen_suffix(std::string& prompt, const ChatFormat& fmt) {
+    if (fmt.kind == ChatFormatKind::Mistral)
+        prompt += fmt.gen_suffix;
+}
 
 // Select the chat format for a catalogue id / filename (as model_is_qwen does
 // today). |thinking| picks the template's thinking or no-think path where it

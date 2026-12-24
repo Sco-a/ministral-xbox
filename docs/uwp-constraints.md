@@ -309,9 +309,8 @@ during pre-load, so **in-app turns run at the warm regime**.
 **2026-07-25 addendum (PR #158).** Re-measured on the Session/LAN-API path
 (960-token request, same process, build 1.4.0.675): turn-1 5.90 s vs turn-2
 1.77 s wall, and decode goes 18.2 → 23.1 tok/s — the first-use cost hits
-**decode kernels too**, not just prefill. A load-time warm-up now pays this
-inside the "loading model" phase (`SessionParams::dml_warmup`,
-`detail::create_ort`). First cut (build 678, ~2-token warm-up prompt, one
+**decode kernels too**, not just prefill. In the upstream ORT lane a
+load-time warm-up paid this inside the "loading model" phase. First cut (build 678, ~2-token warm-up prompt, one
 generate step) recovered only part of the gap — turn-1 prefill 682 vs 899 tok/s
 warm, decode 19.4 vs 23.3 — because one `GenerateNextToken` _is_ the prefill
 compute (zero decode steps ran) and a tiny prompt never exercises the
@@ -378,7 +377,7 @@ t6 prefill +4.4% / +4.7% / +6.1% — consistent, but below §5f's single-length
 the end: 245.2 / 72.0 vs 244.8 / 74.3 at the start, ≈ −3% decode over the
 session), so decode is neutral within noise. t4 ≈ unset confirmed on all three
 lengths. **Shipped 2026-07-25** with the 1.5.0.0 identity migration (the forced
-re-provision was the "next models-v1 republish" the ship condition bundled
+re-provision was the next catalogue republish the ship condition bundled
 with); the release's `genai_config.json` now sets `intra_op_num_threads: 6`.
 
 **2026-07-26 — the GGUF path had its own thread gap all along (#168).**
@@ -463,9 +462,13 @@ dialog, the LAN API and `diffuse-inproc.flag` all applied it.
 
 ## 6. Limited Thread Count
 
+> Historical: the ORT-era thread notes below describe upstream DirectML
+> findings; this fork runs GGUF through llama.cpp and `detect_threads()` still
+> reads `hardware_concurrency()` at runtime.
+
 **Problem**: Developer Mode apps share CPU resources. Xbox Series S has 8 Zen 2 cores; typically 6–7 are available.
 
-**Workaround**: `detect_threads()` in `src/bridge/platform.cpp` reads `hardware_concurrency()` at runtime and ORT GenAI respects the system thread pool. Thread count can be overridden via `InferenceParams`.
+**Workaround**: `detect_threads()` in `src/bridge/platform.cpp` reads `hardware_concurrency()` at runtime and ORT GenAI respected the system thread pool. Thread count can be overridden via `InferenceParams`.
 
 ## 7. GPU Memory Pool — Detail
 
@@ -735,12 +738,9 @@ show stable timestamps and an acceptable inference impact; only then should an
 encoder be added. The normal screenshot-based capture remains the only
 publishing path until that gate passes.
 
-For a README or product walkthrough, `scripts/edit-demo-video.sh` creates a
-separate presentation edit with deterministic hard cuts. The default cut
-removes measured waiting time and does not add frames; the optional
-`--interpolate` mode is explicitly presentation-only and must never support a
-throughput claim. The raw MP4 and its `fps_achieved` manifest field remain the
-evidence artifact.
+The demo capture and presentation-edit scripts were removed with the legacy
+demo media in this fork; Store screenshots use
+`scripts/capture-store-screenshots.sh`.
 
 ### §10c — A second `ContentDialog` kills the process, silently (2026-07-30)
 

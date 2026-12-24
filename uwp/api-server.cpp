@@ -1673,12 +1673,12 @@ std::string handle_tool_proposal_locked(JsonObject const& root, ::xllama::ToolRe
     // [THINK] / [/THINK]); keep them beside the tool markers so the parser
     // sees the reasoning block.
     const ::xllama::ChatFormat tfmt = ::xllama::chat_format_for(model, thinking);
-    // The Ministral Jinja has no enable_thinking variable, so a request that
-    // turns reasoning off pre-fills the closed block itself. The template's
-    // generation prompt ends at [/INST]: appending the closed pair is the
-    // same switch plain chat uses (chat_prompt.cpp).
-    if (!thinking && tfmt.kind == ::xllama::ChatFormatKind::Mistral)
-        gp.prompt += "[THINK][/THINK]\n\n";
+    // Append the format's generation prefill only where the Jinja template
+    // leaves it to the caller (Mistral): for a Ministral reasoning model with
+    // reasoning off it closes the THINK block; for the Instruct model it is
+    // empty, so no [THINK] tags reach the prompt. Other templates already
+    // render their gen_suffix in Jinja.
+    ::xllama::append_jinja_gen_suffix(gp.prompt, tfmt);
     gp.preserved_tokens.insert(gp.preserved_tokens.end(), tfmt.preserved_tokens.begin(),
                                tfmt.preserved_tokens.end());
     gp.reasoning_budget = reasoning_budget;
@@ -1890,11 +1890,10 @@ std::string handle_chat_locked(JsonObject const& root, const std::string& body, 
                                      " oldest message(s) to fit vision n_ctx " +
                                      std::to_string(vision_ctx) + "\n");
             vreq.prompt = std::move(fit.rendered.prompt);
-            // The Ministral Jinja has no enable_thinking variable; a request
-            // that turns reasoning off pre-fills the closed block, as the text
-            // tool path does.
-            if (!thinking && vfmt.kind == ::xllama::ChatFormatKind::Mistral)
-                vreq.prompt += "[THINK][/THINK]\n\n";
+            // The format's generation prefill, same as the text tool path:
+            // only Mistral appends it; Instruct gets no tags and other
+            // templates already rendered it in Jinja.
+            ::xllama::append_jinja_gen_suffix(vreq.prompt, vfmt);
             // The template's special tokens and tool grammar, exactly as the
             // text proposal passes them: [THINK]/[/THINK] reach the splitter
             // and [TOOL_CALLS]/[ARGS] reach the parser instead of vanishing.
@@ -2133,8 +2132,8 @@ std::string handle_chat_locked(JsonObject const& root, const std::string& body, 
 
     // Small instruct models degrade badly with an empty system turn (they
     // hallucinate the next role instead of answering); the chat UI always seeds
-    // one. Match it when the client sends no system message — coding models get
-    // the coding default so a bare LAN client does not look like general chat.
+    // one. Match it through default_system_for when the client sends no system
+    // message.
     if (system.empty())
         system = ::xllama::default_system_for(model, model_is_coding, thinking);
 
@@ -2406,6 +2405,13 @@ std::string models_json() {
         m.reasoning = ::xllama::model_is_thinking(id);
         m.reasoning_control = ::xllama::model_supports_reasoning_control(id);
         m.tools = m.kind == "gguf" && gguf_model_renders_tools(id);
+        if (entry) {
+            m.vision = !entry->mmproj.empty();
+            for (const auto& file : entry->files)
+                if (file.role == L"mmproj")
+                    m.vision = true;
+        }
+        m.ollama_chat = ::xllama::ollama_chat_model(id, m.kind == "gguf", false);
         // Every entry in this catalogue is a chat model: a request that sets no
         // sampling field gets the resolved defaults.
         m.has_sampling = true;

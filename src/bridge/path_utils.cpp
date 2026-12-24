@@ -268,7 +268,6 @@ std::string first_gguf_in_dir(const std::string& path, const std::string& exclud
         return path;
 
     std::string preferred;
-    std::string fallback;
     const auto model_gguf = std::filesystem::path(path) / "model.gguf";
     if (std::filesystem::is_regular_file(model_gguf, ec))
         return model_gguf.string();
@@ -279,18 +278,10 @@ std::string first_gguf_in_dir(const std::string& path, const std::string& exclud
         const std::string name = de.path().filename().string();
         if (!exclude_filename.empty() && name == exclude_filename)
             continue;
-        // Prefer non-adapter-looking names when no model.gguf
-        if (name.find("adapter") != std::string::npos || name.find("lora") != std::string::npos) {
-            if (fallback.empty())
-                fallback = de.path().string();
-            continue;
-        }
         if (preferred.empty())
             preferred = de.path().string();
     }
-    if (!preferred.empty())
-        return preferred;
-    return fallback;
+    return preferred;
 }
 
 } // namespace xllama

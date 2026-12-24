@@ -27,12 +27,11 @@ bool d3d12_flash_attn_enabled();
 // to the values a llama.cpp context is opened with (r63, docs/10).
 namespace context_batch {
 
-// Safe defaults when the D3D12 flash-attention path is on: 8k fits 96 MiB of
-// LFM2.5 KV on the device (and another ~96 MiB in host memory), 256 logical
-// columns submitted 256-wide (measured +6% prefill vs 64-wide submits on the
-// Xbox One; the load-time dry-run still admits or refuses). With FA off the
-// caller's
-// current values stand, so no existing configuration regresses.
+// Safe defaults when the D3D12 flash-attention path is on: 8k context and
+// 256 logical columns submitted 256-wide (measured +6% prefill vs 64-wide
+// submits on the Xbox One; the load-time dry-run still admits or refuses).
+// With FA off the caller's current values stand, so no existing configuration
+// regresses.
 inline constexpr int kFaCtxDefault = 8192;
 inline constexpr int kFaBatchDefault = 256;
 inline constexpr int kFaUbatchDefault = 256;
@@ -40,16 +39,6 @@ inline constexpr int kMaxChunkFa = 256;
 inline constexpr int kMaxChunkNoFa = 64;
 inline constexpr int kDefaultChunkCpu = 2048;
 inline constexpr int kDefaultUbatchCpu = 512;
-
-// LFM2.5-1.2B: 6 attention layers * 512 (8 kv heads * 64) * 2 (K+V) * 2 bytes
-// = 12 KiB per token INCLUDING both caches: 2k=24, 4k=48, 8k=96, 16k=192 MiB.
-inline constexpr std::size_t kKvBytesPerTokenLfm25 = 6 * 512 * 2 * 2;
-inline constexpr std::size_t kv_bytes_estimate(int n_ctx) {
-    return n_ctx > 0 ? static_cast<std::size_t>(n_ctx) * kKvBytesPerTokenLfm25 : 0;
-}
-inline constexpr std::size_t kv_mib_estimate(int n_ctx) {
-    return kv_bytes_estimate(n_ctx) / (1024u * 1024u);
-}
 
 inline bool in_choices(const int* choices, std::size_t n, int value) {
     for (std::size_t i = 0; i < n; ++i)
@@ -125,7 +114,7 @@ inline void apply_settings(SessionParams& sp) {
 // The catalogue fields that decide how a model is loaded.
 struct CatalogueLoad {
     bool found = false; // false: not in the catalogue, load with the defaults
-    bool gguf = false;  // kind "gguf" (llama.cpp); else ORT GenAI
+    bool gguf = false;  // catalogue kind "gguf" (llama.cpp; the only backend)
     int n_ctx = 0;      // raw catalogue value, bounded by catalogue_n_ctx
     int gpu_layers = 0; // catalogue default; the operator knob may override it
 };

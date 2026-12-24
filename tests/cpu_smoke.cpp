@@ -60,7 +60,7 @@ static json capture(const char* path) {
     return result;
 }
 
-// The fixture repeats n-grams and exercises both accepted and rejected drafts.
+// The fixture repeats n-grams and exercises reuse across turns.
 // Extending the prompt buffer during decode must preserve prefill accounting.
 static json turns(const char* path) {
     xllama::SessionParams sp;

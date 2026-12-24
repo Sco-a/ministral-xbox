@@ -7,7 +7,7 @@
 #   deploy.sh install-cert <cert.cer>                    Install a trust certificate on the console
 #   deploy.sh upload-file <local> <pfn> [remote-dir] [remote-name]  Upload to LocalFolder (auto-creates subdir)
 #   deploy.sh upload-dir <local-dir> <pfn> <remote-dir>  Upload all files in a directory to LocalFolder/<remote-dir>/
-#   deploy.sh mkdir-localstate <pfn> <relpath>           Create directory in LocalState (e.g. models\Phi-3.5)
+#   deploy.sh mkdir-localstate <pfn> <relpath>           Create directory in LocalState (e.g. models\ministral-3-3b-reasoning-2512-q4km)
 #   deploy.sh pfn   (highest registered version; warns on stderr if several are live)                                        Print installed xllama package full name
 #   deploy.sh get-log [pfn]                              Print LocalState/xllama.log
 #   deploy.sh fetch-file <pfn> <name> <local-out> [subdir]  Download a LocalState file
@@ -174,14 +174,14 @@ delete_file() {
 }
 
 # Create a directory inside LocalState.
-# relpath: e.g. "models" or "models\\Phi-3.5-mini-instruct-onnx-gpu"
+# relpath: e.g. "models" or "models\\ministral-3-3b-reasoning-2512-q4km"
 # WDP requires path=<parent> + newfoldername=<leaf> as separate query params.
 mkdir_localstate() {
 	local pfn="$1"
 	local relpath="$2"
 
 	# Create every path component from root downward so parent dirs always exist.
-	# relpath uses backslash as separator: e.g. "models\\Phi-3.5-mini-instruct-onnx-gpu"
+	# relpath uses backslash as separator: e.g. "models\\ministral-3-3b-reasoning-2512-q4km"
 	# tr '\134' splits on backslash (octal 134) without triggering SC2141/SC1003.
 	local parent_param="%5CLocalState"
 	local accumulated=""
@@ -420,7 +420,7 @@ fi
 # -----------------------------------------------------------------------
 # Sub-command: upload-file
 #   upload-file <local-path> <package-full-name> [remote-dir] [remote-name]
-#   remote-dir: e.g. "models\\Phi-3.5-mini-instruct-onnx-directml" → LocalFolder\models\...\
+#   remote-dir: e.g. "models\\ministral-3-3b-reasoning-2512-q4km" → LocalFolder\models\...\
 #               ""  → LocalFolder\
 #   Auto-creates the remote-dir hierarchy before uploading.
 # -----------------------------------------------------------------------
@@ -452,8 +452,7 @@ if [[ "${1:-}" == "upload-file" ]]; then
 	fi
 
 	# WDP names the remote file after the multipart filename; default is the
-	# local basename, override with [remote-name] (e.g. upload x-v2.onnx as
-	# model.onnx without a local rename).
+	# local basename, override with [remote-name] (e.g. upload a renamed copy as model.gguf without a local rename).
 	REMOTE_NAME="${REMOTE_NAME:-$(basename "$LOCAL_PATH")}"
 	printf 'Uploading %s → LocalState\\%s\\%s ...\n' "$(basename "$LOCAL_PATH")" "$REMOTE_DIR" "$REMOTE_NAME"
 	wdp_upload_file_request \
@@ -468,7 +467,7 @@ fi
 #   upload-dir <local-dir> <package-full-name> <remote-dir>
 #   Uploads every file inside local-dir to LocalFolder\remote-dir\.
 #   Creates the remote dir first.
-#   Usage: deploy.sh upload-dir ./Phi-3.5-onnx-directml/ $PFN "models\\Phi-3.5-mini-instruct-onnx-directml"
+#   Usage: deploy.sh upload-dir ./ministral-model/ $PFN "models\\ministral-3-3b-reasoning-2512-q4km"
 # -----------------------------------------------------------------------
 if [[ "${1:-}" == "upload-dir" ]]; then
 	LOCAL_DIR="${2:-}"

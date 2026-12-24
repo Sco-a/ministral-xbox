@@ -44,7 +44,7 @@ AutopilotAction send(const wchar_t* text) {
 } // namespace
 
 TEST_CASE("autopilot: the op table matches what the driver implements") {
-    for (const char* name : {"send", "new_chat", "load_chat", "set_model", "set_api", "set_routing",
+    for (const char* name : {"send", "new_chat", "load_chat", "set_model", "set_api",
                              "set_sampling", "set_kv_reuse", "set_system_prompt", "wait_idle",
                              "mark", "show_pane", "rate", "gpu_selftest", "dump_logits", "quit"})
         CHECK(autopilot_op_known(name));
@@ -76,7 +76,7 @@ TEST_CASE("autopilot: payload-carrying ops reject an empty payload") {
     }
     // ...and accept a non-empty one.
     AutopilotAction m = op("set_model");
-    m.arg = L"lfm25-350m";
+    m.arg = L"ministral-3-3b-reasoning-2512-q4km";
     CHECK(ok({m}));
 }
 
@@ -122,21 +122,6 @@ TEST_CASE("autopilot: show_pane needs a known pane and a label") {
     // sit there until its timeout.
     CHECK_FALSE(ok({pane(L"settings", L"")}));
     CHECK(why({pane(L"settings", L"")}) == "action 0 show_pane: 'label' is required");
-}
-
-TEST_CASE("autopilot: set_routing accepts only 0..2") {
-    for (int r : {0, 1, 2}) {
-        AutopilotAction a = op("set_routing");
-        a.routing = r;
-        CAPTURE(r);
-        CHECK(ok({a}));
-    }
-    for (int r : {-1, 3, 99}) {
-        AutopilotAction a = op("set_routing");
-        a.routing = r;
-        CAPTURE(r);
-        CHECK_FALSE(ok({a}));
-    }
 }
 
 TEST_CASE("autopilot: set_sampling needs at least one key") {
@@ -238,16 +223,14 @@ TEST_CASE("autopilot: the error names the offending action, not just the problem
 
 TEST_CASE("autopilot: a realistic gate script validates") {
     AutopilotAction model = op("set_model");
-    model.arg = L"lfm25-350m";
-    AutopilotAction routing = op("set_routing");
-    routing.routing = 0;
+    model.arg = L"ministral-3-3b-reasoning-2512-q4km";
     AutopilotAction kv = op("set_kv_reuse");
     kv.has_enabled = true;
     kv.enabled = true;
     AutopilotAction mark = op("mark");
     mark.label = L"01-chat-answer";
 
-    CHECK(ok({model, routing, kv, op("new_chat"), send(L"What can you do?"), mark, op("quit")}));
+    CHECK(ok({model, kv, op("new_chat"), send(L"What can you do?"), mark, op("quit")}));
 
     AutopilotAction wait = op("wait_idle");
     wait.timeout = std::chrono::seconds{120};

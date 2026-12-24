@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate real GUI/API model-writer contention, rejection, recovery and adapters."""
+"""Validate real GUI/API model-writer contention, rejection, recovery and file preservation."""
 
 import argparse
 import concurrent.futures
@@ -37,7 +37,7 @@ def main():
     try:
         for directory in [chat_dir, embed_dir]:
             console.preserve(".complete", directory)
-            console.preserve("adapter.gguf", directory)
+            console.preserve("owner-note.txt", directory)
         console.setup(
             [
                 {"op": "load_chat", "id": cid},
@@ -55,13 +55,13 @@ def main():
         # The original weight is independently pinned and backed up. Force a
         # real remote GUI transfer so overlap is observable, not a timed guess.
         console.command("delete-file", console.pfn, MODEL_FILE, chat_dir)
-        if console.original[("adapter.gguf", embed_dir)] is None:
-            console.put("adapter.gguf", b"owned writer probe adapter", embed_dir)
+        if console.original[("owner-note.txt", embed_dir)] is None:
+            console.put("owner-note.txt", b"owned writer probe note", embed_dir)
         stage = "writer-probe.part"
         assert console.fetch(stage, embed_dir, optional=True) is None
         console.put(stage, b"owned writer probe staging", embed_dir)
         marker = console.fetch(".complete", embed_dir)
-        adapter = console.fetch("adapter.gguf", embed_dir)
+        owner_note = console.fetch("owner-note.txt", embed_dir)
         console.command("start-app", console.pfn)
         console.wait(lambda: "[downloader] writer acquired: download" in console.log())
         # Listen can come up slightly after the GUI starts its transfer.
@@ -80,7 +80,7 @@ def main():
         )
         assert code == 409 and rejected.get("error") == BUSY, (code, rejected)
         assert console.fetch(".complete", embed_dir) == marker
-        assert console.fetch("adapter.gguf", embed_dir) == adapter
+        assert console.fetch("owner-note.txt", embed_dir) == owner_note
         assert console.fetch(stage, embed_dir) == b"owned writer probe staging"
         proof["gui_writer_api_rejected"] = rejected
         console.wait(
@@ -97,7 +97,7 @@ def main():
             "/api/pull", {"model": "ministral-3-3b-instruct-2512-q4km", "stream": False}
         )
         assert code == 200 and recovered.get("status") == "success", recovered
-        assert console.fetch("adapter.gguf", embed_dir) == adapter
+        assert console.fetch("owner-note.txt", embed_dir) == owner_note
         proof["after_gui_recovery"] = recovered
         (console.out / "gui-writer-device.log").write_text(console.log())
         console.delete("autopilot-mark.txt")
@@ -187,7 +187,7 @@ def main():
             json.dumps(proof, indent=2) + "\n"
         )
         print(
-            "Model writer: PASS (both GUI/API directions, unchanged rejection files, recovery, adapter)"
+            "Model writer: PASS (both GUI/API directions, unchanged rejection files, recovery, non-weight files)"
         )
     finally:
         (console.out / "final-device.log").write_text(console.log())

@@ -51,7 +51,8 @@ Contributors keep the Developer Mode sideload path.
 | Docs product claim | “Developer Mode only”                                                                     | Dual path only after a public cut                       |
 
 Manifest capabilities today (`uwp/AppxManifest.xml`): `internetClient`,
-`privateNetworkClientServer`, `removableStorage`. Reduced-SKU target:
+`privateNetworkClientServer`, `removableStorage`, `microphone` (optional mic
+probe). Reduced-SKU target:
 **`internetClient` only** (unless review forces another justified capability).
 
 ---
@@ -105,7 +106,7 @@ Developer Mode installs.
 | Headless `bench.flag` / operator flags | Remove or strip                                                                      |
 | USB model path + `removableStorage`    | Remove                                                                               |
 | In-app model download                  | Keep (`internetClient` + licence matrix)                                             |
-| Stable Diffusion                       | Removed in this fork; the images endpoint answers `501` and text-only is the product |
+| Stable Diffusion                       | Removed in this fork; the images endpoint answers `404` and text-only is the product |
 | Patched ORT/GenAI in-package           | Removed with the ORT lane; no vendor patch lifecycle remains in this fork            |
 
 ### D4 — Generative AI bar (minimum)
@@ -137,16 +138,17 @@ Authoritative download layout: `uwp/models/manifest.json`. Narrative redistribut
 notes: `model-selection.md`. This table is the **catalogue allowlist draft** — not legal
 advice; re-verify before shipping.
 
-| Catalogue id                                | Family      | Licence                                                           | Hosting today                             | Reduced SKU draft                |
-| ------------------------------------------- | ----------- | ----------------------------------------------------------------- | ----------------------------------------- | -------------------------------- |
-| `ministral-3-3b-reasoning-2512-q4km`        | Ministral 3 | Apache-2.0 (unsloth GGUF; LICENSE + NOTICE come with the weights) | HF unsloth; sha256 pinned in `models.tsv` | **Allow** (default chat)         |
-| `ministral-3-3b-reasoning-2512-q4km.mmproj` | Ministral 3 | Apache-2.0 (projector)                                            | HF ggml-org (absolute `remote` URL)       | **Allow** (comes with the model) |
-| `ministral-3-3b-instruct-2512-q4km`         | Ministral 3 | Apache-2.0 (unsloth GGUF)                                         | HF unsloth                                | **Allow** (experimental)         |
+| Catalogue id                                | Family      | Licence                                            | Hosting today                             | Reduced SKU draft                |
+| ------------------------------------------- | ----------- | -------------------------------------------------- | ----------------------------------------- | -------------------------------- |
+| `ministral-3-3b-reasoning-2512-q4km`        | Ministral 3 | Apache-2.0 (unsloth GGUF; see upstream model card) | HF unsloth; sha256 pinned in `models.tsv` | **Allow** (default chat)         |
+| `ministral-3-3b-reasoning-2512-q4km.mmproj` | Ministral 3 | Apache-2.0 (projector)                             | HF ggml-org (absolute `remote` URL)       | **Allow** (comes with the model) |
+| `ministral-3-3b-instruct-2512-q4km`         | Ministral 3 | Apache-2.0 (unsloth GGUF)                          | HF unsloth                                | **Allow** (experimental)         |
 
 **Rules of thumb for the public catalogue**
 
 1. Every downloadable entry needs a licence that permits redistribution, a pinned
-   sha256, and its licence/notice files fetched alongside the weights.
+   sha256 and a row in this table; licence/notice files stay with the upstream
+   model card (the downloader does not fetch separate licence files).
 2. Do **not** re-host a model without an explicit licence OK.
 3. In-app download must remain **allowlisted** (manifest), fail-closed.
 
@@ -279,7 +281,7 @@ CSV: `bench/results/store-app-vs-game-2026-11-18.csv`. Not in
 
 | Risk                           | Mitigation                                           |
 | ------------------------------ | ---------------------------------------------------- |
-| Image-related review questions | Text-only product; the images endpoint answers `501` |
+| Image-related review questions | Text-only product; the images endpoint answers `404` |
 | App mode too slow / OOM        | Require Game package metadata or no-go               |
 | Model licence friction         | Curated catalogue; Ministral 3B is Apache-2.0        |
 | Dual identity confuses users   | Clear README: reduced vs Developer Mode packages     |
@@ -389,7 +391,7 @@ not quote App-mode tok/s. Do not claim "first LLM on Xbox". Runs on Xbox console
 | Screenshots            | 1920×1080 in `docs/screenshots/store/`, captured with the LAN API off, as in the reduced SKU, via `scripts/capture-store-screenshots.sh`. Trailer: **none** for v1 (optional).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Support                | GitHub Issues: https://github.com/gianlucamazza/xllama/issues                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Privacy                | https://github.com/Sco-a/ministral-xbox/blob/main/docs/privacy.md                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| Notes for a public cut | Reduced SKU (`XLLAMA_STORE_SKU`): no LAN, no USB, no headless flags; capability `internetClient` only. First-run disclaimer. Most models download from Hugging Face; a few converted builds from `models-v1`. Generative AI is local; the report path is Settings → GitHub Issues. Request **Game** resource envelope. No Xbox network / ID@Xbox (no multiplayer). No login. First launch needs network for the default model download. Package identity is the test publisher (`CN=xllama-dev`); current CI MSIX is test-signed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Notes for a public cut | Reduced SKU (`XLLAMA_STORE_SKU`): no LAN, no USB, no headless flags; capability `internetClient` only. First-run disclaimer. Models download from Hugging Face. Generative AI is local; the report path is Settings → GitHub Issues. Request **Game** resource envelope. No Xbox network / ID@Xbox (no multiplayer). No login. First launch needs network for the default model download. Package identity is the test publisher (`CN=xllama-dev`); current CI MSIX is test-signed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 ## 10. Next steps (no VM)
 

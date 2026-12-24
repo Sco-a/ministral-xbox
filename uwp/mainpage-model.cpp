@@ -410,9 +410,6 @@ fire_and_forget MainPageController::EnsureModelNamedAsync(std::wstring model_nam
                         for (const auto& dir : std::filesystem::path(name).parent_path())
                             folder = co_await folder.CreateFolderAsync(
                                 dir.wstring(), CreationCollisionOption::OpenIfExists);
-                        if (normalize_model_path(name) == L"adapter.gguf" &&
-                            co_await folder.TryGetItemAsync(file.Name()))
-                            continue; // preserve the owner's existing adapter
                         co_await file.CopyAsync(folder, file.Name(),
                                                 NameCollisionOption::ReplaceExisting);
                     }

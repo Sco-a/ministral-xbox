@@ -35,6 +35,20 @@ TEST_CASE("ministral template and native reasoning") {
     CHECK(default_system_for("ministral-3-3b-instruct-2512-q4km", false) == kDefaultSystemPrompt);
 }
 
+TEST_CASE("Jinja tool prompts append gen_suffix only for the Mistral format") {
+    std::string qwen = "base";
+    xllama::append_jinja_gen_suffix(qwen, chat_format_for("qwen3-4b", false));
+    CHECK(qwen == "base");
+    std::string mistral = "base";
+    xllama::append_jinja_gen_suffix(mistral,
+                                    chat_format_for("ministral-3-3b-reasoning-2512-q4km", false));
+    CHECK(mistral == "base[THINK][/THINK]\n\n");
+    std::string instruct = "base";
+    xllama::append_jinja_gen_suffix(instruct,
+                                    chat_format_for("ministral-3-3b-instruct-2512-q4km", false));
+    CHECK(instruct == "base");
+}
+
 TEST_CASE("ministral instruct template has no thinking block") {
     const std::string model = "ministral-3-3b-instruct-2512-q4km";
     CHECK_FALSE(model_is_thinking(model));
@@ -43,6 +57,7 @@ TEST_CASE("ministral instruct template has no thinking block") {
     CHECK(fmt.kind == ChatFormatKind::Mistral);
     CHECK(fmt.preserved_tokens.empty());
     CHECK(fmt.gen_suffix.empty());
+    CHECK(chat_format_for(model, true).gen_suffix.empty());
     CHECK_FALSE(fmt.strip_thinking_content);
     CHECK(fmt.reasoning_prefill().empty());
     const std::string prompt = fmt.render_prompt(kDefaultSystemPrompt, {}, "Oi");
@@ -618,7 +633,7 @@ TEST_CASE("granite 4.x system prompt is a dedicated turn, never merged") {
 TEST_CASE("granite 4.x empty system still emits an empty dedicated turn") {
     // IBM's granite-4.x jinja inserts a default system message when the caller
     // omits one. This renderer emits the empty turn instead. CLI, GUI, and the
-    // LAN API always pass kDefaultSystemPrompt (or the coding default) today.
+    // LAN API pass default_system_for() or an explicit user prompt.
     const ChatFormat f = chat_format_for("granite40-h-tiny");
     CHECK(f.render_prompt("", {}, "ciao") ==
           "<|start_of_role|>system<|end_of_role|><|end_of_text|>\n"

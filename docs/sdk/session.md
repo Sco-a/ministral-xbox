@@ -93,7 +93,6 @@ Configuration for creating a persistent session.
 | `backend`          | Auto    | Auto or LlamaCpp; Auto resolves to LlamaCpp in this fork                   |
 | `n_gpu_layers`     | 0       | GGUF layers on the d3d12 backend (0=CPU)                                   |
 | `kv_q8`            | false   | Quantize KV cache to q8_0 (forces flash attention)                         |
-| `dml_warmup`       | true    | DirectML warm-up at load; ignored by the llama.cpp backend                 |
 | `prefix_snapshots` | true    | Hybrid prefix snapshots; `false` or LocalState file `0` opts out           |
 | `pithos_backend`   | false   | Opt-in Pithos forward path (ORed with `LocalState\pithos-backend.flag`)    |
 

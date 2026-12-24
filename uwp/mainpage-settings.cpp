@@ -20,8 +20,6 @@ xllama::AppSettings MainPageController::CurrentSettings() const {
     s.model = ::xllama::wstring_to_utf8(std::wstring(m_model_filename));
     s.kv_reuse = m_kv_reuse;
     s.debug_dashboard = m_debug_dashboard;
-    s.routing = m_routing;
-    s.gpu_model = m_gpu_model;
     s.sampling = m_sampling;
     s.n_predict = m_n_predict;
     return s;
@@ -40,8 +38,6 @@ void MainPageController::LoadSettings() {
             m_model_filename = ::xllama::utf8_to_wstring(s.model);
         m_kv_reuse = s.kv_reuse;
         m_debug_dashboard = s.debug_dashboard;
-        m_routing = s.routing;
-        m_gpu_model = s.gpu_model;
         m_sampling = s.sampling;
         m_n_predict = s.n_predict;
     }
@@ -85,20 +81,17 @@ winrt::fire_and_forget MainPageController::ShowSettings() {
     // selection is always representable.
     auto manifest = ::xllama::LoadModelManifest();
     std::vector<std::wstring> model_keys;
-    std::vector<bool> model_is_gguf; // parallel to model_keys; gates the KV/routing UI
     int model_sel = 0;
     for (auto const& e : manifest) {
         modelBox.Items().Append(winrt::box_value(winrt::hstring(e.display)));
         if (m_model_filename == e.name)
             model_sel = (int)model_keys.size();
         model_keys.push_back(e.name);
-        model_is_gguf.push_back(e.kind == L"gguf");
     }
     if (!m_model_filename.empty() && !::xllama::FindManifestEntry(manifest, m_model_filename)) {
         modelBox.Items().Append(winrt::box_value(winrt::hstring(m_model_filename + L" (custom)")));
         model_sel = (int)model_keys.size();
         model_keys.push_back(m_model_filename);
-        model_is_gguf.push_back(false);
     }
     modelBox.SelectedIndex(model_sel);
 
@@ -275,21 +268,12 @@ winrt::fire_and_forget MainPageController::ShowSettings() {
     }
     #endif // !XLLAMA_STORE_SKU
 
-    // This catalogue only has GGUF entries: KV reuse applies (persistent
-    // llama_context). There is no ORT/DML execution provider to route to.
-    auto sync_backend_toggles = [kvToggle, model_is_gguf](int idx) {
-        bool gguf = idx >= 0 && idx < (int)model_is_gguf.size() && model_is_gguf[idx];
-        (void)gguf;
-        kvToggle.IsEnabled(true);
-    };
-    sync_backend_toggles(model_sel);
     modelBox.SelectionChanged(
-        [sync_backend_toggles, edit, refresh_sampling, model_values,
+        [edit, refresh_sampling, model_values,
          model_keys](winrt::Windows::Foundation::IInspectable const& sender,
                      winrt::Windows::UI::Xaml::Controls::SelectionChangedEventArgs const&) {
             auto box = sender.as<winrt::Windows::UI::Xaml::Controls::ComboBox>();
             const int idx = box.SelectedIndex();
-            sync_backend_toggles(idx);
             // The values the user did not choose follow the newly picked model.
             if (idx >= 0 && idx < static_cast<int>(model_keys.size())) {
                 edit->model = model_values(model_keys[static_cast<size_t>(idx)]);

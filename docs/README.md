@@ -21,36 +21,35 @@ built on xllama by Gianluca Mazza and the Pithos frontend by benmaster82.
 
 ## Documentation ownership
 
-| Concern                                                                      | Authoritative home                                                                                                                                                             |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Product intent (console inference; MIT reuse; chat = demo; honest limits)    | [positioning.md](./positioning.md)                                                                                                                                             |
-| Reuse of inference code in a game (core vs UWP split, caveats a studio owns) | [reuse-in-a-game.md](./reuse-in-a-game.md)                                                                                                                                     |
-| System structure (modules, backends, KV, routing, provisioning, LAN)         | [architecture.md](./architecture.md)                                                                                                                                           |
-| Public C++ header API reference (no tok/s, no catalogue status)              | [sdk/](./sdk/) (numbers stay in [benchmarks.md](./benchmarks.md) / [model-matrix.md](./model-matrix.md))                                                                       |
-| Community forks (what was taken, what was not, and why)                      | [community-forks.md](./community-forks.md)                                                                                                                                     |
-| Console API/writer/KV validation outcomes                                    | [`../bench/results/2026-09-28-console-api-validation.json`](../bench/results/2026-09-28-console-api-validation.json), linked from model inventory/runbooks                     |
-| Sideload warnings (Developer Mode, certificate, LAN, model licences)         | [before-you-sideload.md](./before-you-sideload.md)                                                                                                                             |
-| Narrative design decisions (why Xbox, upstream dual backend, session owner)  | [design-decisions.md](./design-decisions.md); accepted ADRs stay in [adr/](./adr/)                                                                                             |
-| Demo capture provenance                                                      | [screenshots/README.md](./screenshots/README.md)                                                                                                                               |
-| Accepted structural decisions                                                | [adr/](./adr/), linked from architecture; accepted decisions remain immutable                                                                                                  |
-| Raw performance evidence                                                     | [`../bench/results/`](../bench/results/)                                                                                                                                       |
-| Comparison policy                                                            | [`../bench/benchmark-summary.json`](../bench/benchmark-summary.json)                                                                                                           |
-| Generated performance summary                                                | [benchmarks.md](./benchmarks.md) + [benchmarks-charts.html](./benchmarks-charts.html)                                                                                          |
-| GPU decode efficiency (effective bandwidth share, device comparison)         | [benchmarks.md](./benchmarks.md)                                                                                                                                               |
-| Bench methodology / CSV schema                                               | [`../bench/README.md`](../bench/README.md)                                                                                                                                     |
-| Model catalogue (runtime downloads) + backend selection                      | [model-selection.md](./model-selection.md) (narrative) + [`../models.tsv`](../models.tsv) (data)                                                                               |
-| Ministral model inventory (roles, status, template)                          | [model-matrix.md](./model-matrix.md) (status SSOT; numbers still link to benchmarks.md)                                                                                        |
-| UWP/AppContainer constraints (§1–§13)                                        | [uwp-constraints.md](./uwp-constraints.md)                                                                                                                                     |
-| Runtime NuGet pins                                                           | [recommended-config.md](./recommended-config.md) (narrative) + [`../uwp/packages.config`](../uwp/packages.config) (data)                                                       |
-| LAN HTTP protocol                                                            | [api-endpoint.md](./api-endpoint.md)                                                                                                                                           |
-| App gamepad UI (chat and settings)                                           | [using-the-app.md](./using-the-app.md)                                                                                                                                         |
-| Version / current product state                                              | [`../CHANGELOG.md`](../CHANGELOG.md) + [`../ROADMAP.md`](../ROADMAP.md)                                                                                                        |
-| User-facing app release notes                                                | [releases/](./releases/) (one file per cut; numbers still link to [benchmarks.md](./benchmarks.md))                                                                            |
-| Package identity / install & migration path                                  | [install-release.md](./install-release.md) (user) + `AGENTS.md` Versioning (dev)                                                                                               |
-| Release readiness (dual SKU, licence matrix, App vs Game gate)               | [release-readiness.md](./release-readiness.md)                                                                                                                                 |
-| Privacy policy (end-user draft)                                              | [privacy.md](./privacy.md)                                                                                                                                                     |
-| Demo / screenshot capture and presentation edit                              | [`../scripts/capture-demo-video.sh`](../scripts/capture-demo-video.sh) + [`../scripts/edit-demo-video.sh`](../scripts/edit-demo-video.sh) + [`./screenshots/`](./screenshots/) |
-| Agent / contributor quick map                                                | [`../AGENTS.md`](../AGENTS.md)                                                                                                                                                 |
+| Concern                                                                      | Authoritative home                                                                                                                          |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Product intent (console inference; MIT reuse; chat = demo; honest limits)    | [positioning.md](./positioning.md)                                                                                                          |
+| Reuse of inference code in a game (core vs UWP split, caveats a studio owns) | [reuse-in-a-game.md](./reuse-in-a-game.md)                                                                                                  |
+| System structure (modules, backends, KV, routing, provisioning, LAN)         | [architecture.md](./architecture.md)                                                                                                        |
+| Public C++ header API reference (no tok/s, no catalogue status)              | [sdk/](./sdk/) (numbers stay in [benchmarks.md](./benchmarks.md) / [model-matrix.md](./model-matrix.md))                                    |
+| Community forks (what was taken, what was not, and why)                      | [community-forks.md](./community-forks.md)                                                                                                  |
+| Console validation procedure and gates                                       | [console-validation-runbook.md](./console-validation-runbook.md)                                                                            |
+| Sideload warnings (Developer Mode, certificate, LAN, model licences)         | [before-you-sideload.md](./before-you-sideload.md)                                                                                          |
+| Narrative design decisions (why Xbox, upstream dual backend, session owner)  | [design-decisions.md](./design-decisions.md); accepted ADRs stay in [adr/](./adr/)                                                          |
+| Accepted structural decisions                                                | [adr/](./adr/), linked from architecture; accepted decisions remain immutable                                                               |
+| Raw performance evidence                                                     | [`../bench/results/`](../bench/results/)                                                                                                    |
+| Comparison policy                                                            | [`../bench/benchmark-summary.json`](../bench/benchmark-summary.json)                                                                        |
+| Generated performance summary                                                | [benchmarks.md](./benchmarks.md) + [benchmarks-charts.html](./benchmarks-charts.html)                                                       |
+| GPU decode efficiency (effective bandwidth share, device comparison)         | [benchmarks.md](./benchmarks.md)                                                                                                            |
+| Bench methodology / CSV schema                                               | [`../bench/README.md`](../bench/README.md)                                                                                                  |
+| Model catalogue (runtime downloads) + backend selection                      | [model-selection.md](./model-selection.md) (narrative) + [`../models.tsv`](../models.tsv) (data)                                            |
+| Ministral model inventory (roles, status, template)                          | [model-matrix.md](./model-matrix.md) (status SSOT; numbers still link to benchmarks.md)                                                     |
+| UWP/AppContainer constraints (§1–§13)                                        | [uwp-constraints.md](./uwp-constraints.md)                                                                                                  |
+| Runtime NuGet pins                                                           | [recommended-config.md](./recommended-config.md) (narrative) + [`../uwp/packages.config`](../uwp/packages.config) (data)                    |
+| LAN HTTP protocol                                                            | [api-endpoint.md](./api-endpoint.md)                                                                                                        |
+| App gamepad UI (chat and settings)                                           | [using-the-app.md](./using-the-app.md)                                                                                                      |
+| Version / current product state                                              | [`../CHANGELOG.md`](../CHANGELOG.md) + [`../ROADMAP.md`](../ROADMAP.md)                                                                     |
+| User-facing app release notes                                                | [releases/](./releases/) (v1.10.0 and v1.11.0; v1.9.0 is a redirect stub; numbers still link to [benchmarks.md](./benchmarks.md))           |
+| Package identity / install & migration path                                  | [install-release.md](./install-release.md) (user) + `AGENTS.md` Versioning (dev)                                                            |
+| Release readiness (dual SKU, licence matrix, App vs Game gate)               | [release-readiness.md](./release-readiness.md)                                                                                              |
+| Privacy policy (end-user draft)                                              | [privacy.md](./privacy.md)                                                                                                                  |
+| Store screenshot provenance                                                  | [`./screenshots/README.md`](./screenshots/README.md) + [`../scripts/capture-store-screenshots.sh`](../scripts/capture-store-screenshots.sh) |
+| Agent / contributor quick map                                                | [`../AGENTS.md`](../AGENTS.md)                                                                                                              |
 
 The benchmark flow is intentionally one-way:
 
@@ -116,7 +115,7 @@ Both gates run in CI on every PR (`build-linux.yml`).
 
 `check-coherence.py` fails closed on drift (default model, routing threshold,
 NuGet pins, API routes, stale download sizes, generated decode headlines,
-top-level repo directories missing from `AGENTS.md`). Its doc-link check tests
-that the target file exists; it does not resolve anchors, and it carries a
-listed set of exceptions for links to intentionally removed files. Missing
-scripts referenced from docs are reported.
+top-level repo directories missing from `AGENTS.md`, `models.tsv`↔manifest
+row agreement, embedded-web sync, and docs referencing missing scripts). Its
+link check validates relative files and Markdown heading/explicit anchors
+across tracked Markdown; there are no removed-file link exemptions.

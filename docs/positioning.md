@@ -88,8 +88,8 @@ What that covers and what it does not:
 ## Honest limits
 
 - **Developer Mode only.** Sideloaded onto a console in Developer Mode.
-- **Not Microsoft-affiliated.** Independent research. Microsoft-published
-  runtimes (UWP, DirectML, ORT) are used as any third party would.
+- **Not Microsoft-affiliated.** Independent research. The app uses the
+  llama.cpp runtime and the Windows UWP/D3D12 APIs as any third party would.
 - **Not a Microsoft game-runtime integration.** xllama is MIT-licensed, so a
   studio could reuse its inference code in its own game. That path isn't
   built or tested: today xllama runs on the console as a Developer Mode app.

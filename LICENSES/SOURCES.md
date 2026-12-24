@@ -21,5 +21,7 @@ The Ministral 3B weights are downloaded at runtime and are not part of this
 repository or of the MSIX. Ministral 3B by Mistral AI is licensed under
 Apache-2.0; the GGUF builds come from Hugging Face
 (`unsloth/Ministral-3-3B-Reasoning-2512-GGUF` and
-`unsloth/Ministral-3-3B-Instruct-2512-GGUF`). The model licence ships with the
-model card next to the downloaded asset.
+`unsloth/Ministral-3-3B-Instruct-2512-GGUF`); the projector is from
+`ggml-org/Ministral-3-3B-Reasoning-2512-GGUF` (Apache-2.0). The model licence
+is published with the upstream model card and is not bundled in this
+repository or fetched by the app.

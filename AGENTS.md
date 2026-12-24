@@ -127,31 +127,37 @@ ASan + UBSan (xllama, llama-common, llama and ggml CPU): the commands are
 Python checks that CI runs outside ctest:
 
 ```bash
+# build-linux.yml
 python3 scripts/check-coherence.py
 python3 scripts/generate-benchmark-summary.py --check
-# After the linux-test build, reuse the smoke's verified GGUF for the
-# model-backed Session and run_inference failure/recovery cases, as in
-# required Linux CI.
-python3 scripts/run-cpu-smoke.py --build-dir build/linux-test --model build/cpu-smoke/model.gguf
-XLLAMA_TEST_DECODE_FAULT_MODEL="$PWD/build/cpu-smoke/model.gguf" \
-  ctest --test-dir build/linux-test --output-on-failure --no-tests=error
-python3 -m unittest tests/test_benchmark_sidecar.py \
-  tests/test_console_run_log.py tests/test_console_temp_chats.py tests/test_console_settings_restore.py \
-  tests/test_api_framing_status.py \
-  tests/test_measure_api_ttfb.py \
-  tests/test_dependency_monitoring.py \
-  tests/test_d3d12_layer_log.py tests/test_d3d12_selftest.py tests/test_eval_standard_generative.py tests/test_hellaswag_token_mean.py \
-  tests/test_models_tsv.py
-# Pithos parity/state/bench harnesses (not wired into build-linux.yml):
-python3 -m unittest tests/pithos_state.py tests/pithos_bench.py tests/pithos_parity.py
-# ASan/UBSan audit (sanitizers.yml):
+python3 -m unittest tests/test_cpu_smoke.py tests/test_compare_tensors.py tests/test_control_parity.py
+python3 -m unittest tests/sdk_chat_journey.py
+python3 -m unittest tests/test_d3d12_layer_log.py tests/test_d3d12_selftest.py
+python3 -m unittest tests/test_dependency_monitoring.py tests/test_models_tsv.py
+# sanitizers.yml
 python3 -m unittest tests/test_check_sanitizer_build.py
 ```
 
-The numerical comparator tests need numpy, which CI installs for them:
+The comparator tests need numpy, which CI installs for them. After the
+linux-test build, required Linux CI also runs the model-backed smoke and
+failure/recovery cases with the verified GGUF:
 
 ```bash
-python3 -m unittest tests/test_cpu_smoke.py tests/test_compare_tensors.py tests/test_control_parity.py
+python3 scripts/run-cpu-smoke.py --build-dir build/linux-test --model build/cpu-smoke/model.gguf
+XLLAMA_TEST_DECODE_FAULT_MODEL="$PWD/build/cpu-smoke/model.gguf" \
+  ctest --test-dir build/linux-test --output-on-failure --no-tests=error
+```
+
+Other Python tests in `tests/` (console helpers, benchmark sidecars, API
+framing, standard-benchmark helpers, Pithos harnesses) run locally when
+needed and are not wired into CI:
+
+```bash
+python3 -m unittest tests/test_benchmark_sidecar.py \
+  tests/test_console_run_log.py tests/test_console_temp_chats.py tests/test_console_settings_restore.py \
+  tests/test_api_framing_status.py tests/test_measure_api_ttfb.py \
+  tests/test_eval_standard_generative.py tests/test_hellaswag_token_mean.py
+python3 -m unittest tests/pithos_state.py tests/pithos_bench.py tests/pithos_parity.py
 ```
 
 New tests: `TEST_CASE` in `tests/test_<header>.cpp`, include the header under
@@ -165,7 +171,7 @@ part of the Linux CI job. Procedure:
 
 ```bash
 source ~/.config/xllama/xbox-env
-# gates: routing|settings|gguf|longchat|kvsnap|coderpaste|genroom|store|all
+# gates: settings|gguf|longchat|kvsnap|coderpaste|genroom|store|all
 # (all excludes store, a separate SKU; cleanup removes the gates' temporary chats)
 ./scripts/validate-console.sh <gate|all>
 ./scripts/validate-api.sh <spike|health|auth|backend|discovery|chat|stream|admission|disconnect|budget|tools|framing|pull|prefs|compat|all>
@@ -192,8 +198,8 @@ find . -path ./llama.cpp -prune -o -path ./build -prune -o -path ./build-uwp-tes
 
 - Markdown: **prettier 3.9.6**, `.prettierrc` (`proseWrap: preserve`). It
   formats every tracked `*.md` / `*.markdown` except paths in
-  `.prettierignore` (`llama.cpp/`, `paper/generated/`, build
-  trees).
+  `.prettierignore` (`llama.cpp/`, build trees, byte-identical receipts and
+  `tests/golden/cpu-smoke.json`).
 
 ```bash
 npx prettier@3.9.6 --write path/to/file.md

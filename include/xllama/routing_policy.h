@@ -34,7 +34,8 @@ namespace xllama {
 // above it, decide_routing() can never see a count above the threshold and auto
 // GPU routing becomes unreachable. That is #133: the 600 -> 1550 retune in #129
 // crossed the ceiling and silently disabled the feature, because nothing here
-// related the two numbers. assert in tests/test_routing_policy.cpp now does.
+// related the two numbers. tests/test_model_file_plan.cpp pins the routing
+// behaviour; check-coherence.py pins token_threshold.
 //
 // Routing has no tokenizer when no CPU session is resident, so it estimates
 // from character count (routing_prompt_tokens). Nothing that decides what the
@@ -59,8 +60,7 @@ inline constexpr double kEstimatedCharsPerToken = 5.0;
 inline constexpr double kEstimatedCharsPerTokenCoding = 3.5;
 
 // Token budget for the prompt itself, sized against kDefaultNCtx
-// (inference_params.h) with ~250 tokens left for generation —
-// tests/test_routing_policy.cpp pins the relation (#171).
+// (inference_params.h) with ~250 tokens left for generation (#171).
 inline constexpr int kMaxPromptTokens = 1800;
 
 // Room reserved for the model reply. Owned by xllama::fit_prompt
@@ -210,28 +210,10 @@ enum class RoutingMode {
 
 struct RoutingSettings {
     RoutingMode mode = RoutingMode::CpuOnly;
-    // Measured 2026-07-21 on the shipping Ministral asset, One S, n_ctx 2048
-    // (bench/results/phase14-console.csv, scripts/bench-prompt-sweep.sh).
-    // The previous 600 was a midpoint interpolated between two sample points
-    // (285 and ~1050 tok) taken on the pre-#91 asset that dml_text_model_ok()
-    // now excludes — it assumed a smooth crossover that does not exist.
-    //
-    // What the sweep found, every point reproduced:
-    //   <=  500 tok  CPU wins outright.
-    //   557-1098     GPU wins only for answers shorter than ~120-290 tokens;
-    //                the app generates up to m_n_predict (512), so CPU usually wins.
-    //   1100-1500    GPU is PATHOLOGICALLY slow — prefill 3.8-10.8 s against the
-    //                CPU's monotone 5.2-8.0 s (1289 tok: 10.4 s, reproduced twice).
-    //                Mechanism unexplained; needs scripts/profile-dml-run.sh.
-    //   >= ~1550     GPU always wins: break-even is ~975 generated tokens while
-    //                the context leaves room for at most 474, so the prefill win
-    //                cannot be amortised away.
-    //
-    // 1550 keeps GPU routing to the only band where it is unconditionally better
-    // and steers clear of the pathological region — but it must also stay below
-    // kMaxPromptTokens, or the trimmer cuts the turn down before routing sees it
-    // (#133). Re-measure when the asset, the model, or n_ctx changes; this number
-    // is not a general law.
+    // Kept for SDK callers and tests: this product forces CpuOnly for every
+    // GGUF base before the threshold is consulted (docs/architecture.md). It
+    // stays below kMaxPromptTokens so a routed prompt reaches the decision
+    // (#133); it is not a product tuning claim.
     int token_threshold = 1550;
     std::string cpu_model;
     std::string gpu_model;
@@ -264,8 +246,8 @@ struct RoutingPolicy {
         [](const RoutingSettings& s, int n_tok, bool base_is_gguf, bool gpu_available) {
             RoutingDecision d;
             d.token_count = n_tok;
-            // Product is GGUF D3D12 only — no ORT/DML routing.
-            // GGUF always uses D3D12 backend when gpu_available and n_tok > token_threshold.
+            // Product is GGUF D3D12 only: a GGUF base stays on the CPU-selected
+            // model and never takes the non-GGUF routing branches below.
             if (base_is_gguf || s.mode == RoutingMode::CpuOnly) {
                 d.active_model = s.cpu_model;
                 d.use_gpu = false;

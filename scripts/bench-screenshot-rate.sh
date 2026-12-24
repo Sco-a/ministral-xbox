@@ -5,8 +5,8 @@
 #   source ~/.config/xllama/xbox-env
 #   ./scripts/bench-screenshot-rate.sh [n_frames]
 #
-# capture-demo-video.sh polls GET /ext/screenshot in a loop with `sleep 1`, and
-# the resulting demo is described as "1 Hz". That 1 is a number someone typed,
+# The old demo capture script polled GET /ext/screenshot in a loop with
+# `sleep 1`, and the resulting demo was described as "1 Hz". That 1 is a number someone typed,
 # not one anyone measured: the real ceiling is whatever the console, the TLS
 # handshake and the PNG encode allow, and it could be higher or lower. A demo
 # rebuilt from stills is only as smooth as this number, so measure it before
@@ -92,6 +92,6 @@ awk -v n="$n_ok" -v f="$failed" -v s="$start_all" -v e="$end_all" \
 	# printed from it would look like an answer.
 	if (el > 0) printf "  sustained rate   %.2f Hz\n", n / el
 	else        printf "  sustained rate   n/a (elapsed measured as zero)\n"
-	printf "\n  capture-demo-video.sh sleeps 1 s per frame; sustained above is what\n"
+	printf "\n  the old demo script slept 1 s per frame; sustained above is what\n"
 	printf "  the endpoint allows with no sleep at all.\n"
 }'

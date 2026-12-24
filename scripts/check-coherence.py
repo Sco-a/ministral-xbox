@@ -10,12 +10,10 @@ Usage (from repo root):
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 import subprocess
 import sys
-from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,30 +49,73 @@ def main() -> int:
     cat = {e["name"]: e for e in manifest["models"]}
     good(f"manifest models: {len(cat)}")
 
-    # No withdrawn models in the Ministral-only product
-    good("catalogue omits withdrawn models: (none)")
+    # Ministral-only product: no legacy model families in the manifest.
+    non_ministral = sorted(n for n in cat if not n.startswith("ministral-"))
+    if non_ministral:
+        err(f"manifest has non-Ministral catalogue entries: {non_ministral}")
+    else:
+        good(f"catalogue contains only Ministral entries ({len(cat)})")
 
-    sizes = {
-        n: sum(f.get("approx_bytes") or 0 for f in e.get("files", []))
-        for n, e in cat.items()
-    }
+    # models.tsv and uwp/models/manifest.json must agree row by row (D0).
+    tsv_rows: list[list[str]] = []
+    for lineno, line in enumerate(
+        (ROOT / "models.tsv").read_text(encoding="utf-8").splitlines(), 1
+    ):
+        if not line.strip() or line.startswith("#"):
+            continue
+        cells = line.split("	")
+        if len(cells) != 8:
+            err(f"models.tsv:{lineno}: expected 8 tab-separated fields, got {len(cells)}")
+            continue
+        tsv_rows.append(cells)
+    if not tsv_rows:
+        err("models.tsv has no model rows")
+    manifest_by_id: dict[str, tuple[dict, dict]] = {}
+    for e in manifest["models"]:
+        if e.get("kind") != "gguf" or not e.get("hf_base_url"):
+            continue
+        ggufs = [f for f in e.get("files", []) if (f.get("filename") or "").endswith(".gguf")]
+        for idx, f in enumerate(ggufs):
+            if idx == 0:
+                fid = e["name"].lower()
+            elif f.get("role") == "mmproj":
+                fid = e["name"].lower() + ".mmproj"
+            else:
+                fid = f"{e['name'].lower()}.part{idx + 1}"
+            manifest_by_id[fid] = (e, f)
+    before = len(errors)
+    matched = 0
+    for row in tsv_rows:
+        rid, _filename, nbytes, sha, _status, _ram, url, _desc = row
+        hit = manifest_by_id.get(rid)
+        if not hit:
+            err(f"models.tsv row {rid} has no manifest.json entry")
+            continue
+        e, f = hit
+        if int(nbytes) != int(f.get("approx_bytes") or -1):
+            err(f"models.tsv {rid}: bytes {nbytes} != manifest {f.get('approx_bytes')}")
+        if sha != f.get("sha256"):
+            err(f"models.tsv {rid}: sha256 differs from manifest.json")
+        remote = f.get("remote", f.get("filename", ""))
+        if remote.startswith(("http://", "https://")):
+            expected_url = remote
+        else:
+            expected_url = e["hf_base_url"].rstrip("/") + "/" + remote
+        if url != expected_url:
+            err(f"models.tsv {rid}: url {url} != manifest {expected_url}")
+        matched += 1
+    if matched != len(tsv_rows):
+        err(f"models.tsv has {len(tsv_rows)} rows but {matched} matched manifest.json")
+    if len(errors) == before:
+        good(f"models.tsv and manifest.json agree ({matched} rows)")
 
-    # Re-hosted models-v1 builds must ship a pinned licence file (LFM pattern).
-    # sha256 must equal the exact bytes committed under LICENSES/.
-    # MINISTRAL: models-v1 is no longer used; no hosted models expected.
-    license_dir = ROOT / "LICENSES"
-    license_by_sha = {}
-    if license_dir.is_dir():
-        for p in license_dir.iterdir():
-            if p.is_file() and p.name != "SOURCES.md":
-                license_by_sha[hashlib.sha256(p.read_bytes()).hexdigest()] = p.name
+    # models-v1 hosting is retired; no catalogue entry may point at it.
     models_v1 = "https://github.com/gianlucamazza/xllama/releases/download/models-v1"
     hosted = [n for n, e in cat.items() if e.get("hf_base_url") == models_v1]
-    expect_hosted: set[str] = set()  # MINISTRAL: empty, no models-v1 models
-    if set(hosted) != expect_hosted:
-        err(f"models-v1 catalogue set {sorted(hosted)} != {sorted(expect_hosted)}")
-    if hosted and license_by_sha:
-        good("models-v1 licence files pinned to LICENSES/")
+    if hosted:
+        err(f"retired models-v1 hosting is still referenced by {hosted}")
+    else:
+        good("no models-v1 catalogue URLs")
 
     # Every LICENSE / NOTICE pin must declare files[].role so verification is
     # data-driven (#370). Other filenames may omit role (documented default).
@@ -110,14 +151,13 @@ def main() -> int:
 
     # --- code defaults ---
     mp = mainpage_sources()
-    tsv_lines = (ROOT / "models.tsv").read_text(encoding="utf-8").splitlines()
     m = re.search(r"DefaultChatModelId\(\).*?return L\"([^\"]+)\"", mp, re.S)
     if not m:
         err("DefaultChatModelId not found")
     else:
         default = m.group(1)
         first_validated = next(
-            (row.split("\t")[0] for row in tsv_lines if row.split("\t")[4:5] == ["validated"]),
+            (row[0] for row in tsv_rows if row[4] == "validated"),
             None,
         )
         if default != first_validated:
@@ -128,20 +168,6 @@ def main() -> int:
         else:
             good(f"DefaultChatModelId={default}")
 
-    m2 = re.search(r"#else\s*\n\s*return L\"([^\"]+)\"", mp)
-    if m2 and m2.group(1) not in cat:
-        err(f"ORT-only default {m2.group(1)} not in manifest")
-    elif m2:
-        good(f"ORT-only default={m2.group(1)}")
-
-    mh = (ROOT / "uwp/MainPage.h").read_text(encoding="utf-8")
-    mg = re.search(r'm_gpu_model\{"([^"]+)"\}', mh)
-    if mg:
-        if mg.group(1) not in cat:
-            err(f"m_gpu_model {mg.group(1)} not in manifest")
-        else:
-            good(f"m_gpu_model={mg.group(1)}")
-
     rp = (ROOT / "include/xllama/routing_policy.h").read_text(encoding="utf-8")
     # MINISTRAL: product is GGUF D3D12, no DML/ORT routing.
     # The DML allowlist should be empty. Check that no GPU model is allowed via DML.
@@ -149,6 +175,16 @@ def main() -> int:
         err("routing_policy.h still contains legacy DML allowlist (smollm2-360m-dml-fp16-v2). Product is Ministral GGUF D3D12 only.")
     else:
         good("DML allowlist empty (Ministral is GGUF D3D12)")
+    vcx_text = (ROOT / "uwp/xllama.vcxproj").read_text(encoding="utf-8")
+    cmake_text = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+    ort_define = re.search(r"<XllamaOrtDefine>\s*([^<\s][^<]*?)\s*</XllamaOrtDefine>", vcx_text)
+    if (
+        ort_define
+        or re.search(r"XLLAMA_USE_ORT|onnxruntime|DirectML", cmake_text, re.I)
+    ):
+        err("removed ORT/DirectML lane still configured in CMakeLists.txt or xllama.vcxproj")
+    else:
+        good("no ORT/DirectML lane in build files")
     mth = re.search(r"token_threshold\s*=\s*(\d+)", rp)
     if not mth or int(mth.group(1)) != 1550:
         err(f"token_threshold expected 1550, got {mth.group(1) if mth else None}")
@@ -163,12 +199,14 @@ def main() -> int:
         )
     )
     expect_pins = {"Microsoft.Windows.CppWinRT": "2.0.240405.15"}
+    extra_pins = sorted(set(pins) - set(expect_pins))
+    if extra_pins:
+        err(f"packages.config has unexpected packages: {extra_pins}")
     for k, v in expect_pins.items():
         if pins.get(k) != v:
             err(f"packages.config {k}={pins.get(k)} expected {v}")
         else:
             good(f"pin {k}={v}")
-    rec = (ROOT / "docs/recommended-config.md").read_text(encoding="utf-8")
 
     # --- version ---
     ver = re.search(
@@ -184,70 +222,11 @@ def main() -> int:
         else:
             good(f"ROADMAP states the shipping version {ver.group(1)}")
 
-        demo_manifest = ROOT / "docs/screenshots/demo-manifest.json"
         readme_text = (ROOT / "README.md").read_text(encoding="utf-8")
-        cited = re.search(r"xllama-demo-v(\d+\.\d+\.\d+)\.(?:gif|mp4)", readme_text)
-        if not demo_manifest.exists():
-            if cited:
-                err(
-                    f"README cites a v{cited.group(1)} demo but "
-                    "docs/screenshots/demo-manifest.json does not exist — "
-                    "regenerate it with scripts/capture-demo-video.sh"
-                )
-            else:
-                good("no demo manifest and no demo claim in the README")
+        if re.search(r"xllama-demo-v\d+\.\d+\.\d+\.(?:gif|mp4)", readme_text):
+            err("README cites a removed demo video; this fork ships no demo pipeline")
         else:
-            dm = json.loads(demo_manifest.read_text(encoding="utf-8"))
-            dm_ver = str(dm.get("version", ""))
-            dm_short = ".".join(dm_ver.split(".")[:3])
-            if not cited:
-                err(
-                    "docs/screenshots/demo-manifest.json exists but README cites no demo"
-                )
-            elif cited.group(1) != dm_short:
-                err(
-                    f"README cites demo v{cited.group(1)}, manifest recorded "
-                    f"v{dm_short} — the link was edited by hand, or the capture "
-                    "was never run"
-                )
-            else:
-                dm_file = str(dm.get("file", ""))
-                if dm_file and dm_file not in readme_text:
-                    err(
-                        f"README demo link does not reference {dm_file}, the file "
-                        "the capture produced"
-                    )
-                else:
-                    good(f"README demo link matches the captured demo (v{dm_short})")
-                if not re.search(
-                    r"https://github\.com/user-attachments/assets/[A-Za-z0-9-]+",
-                    re.sub(r"<!--.*?-->", "", readme_text, flags=re.S),
-                    flags=re.I,
-                ):
-                    err(
-                        "README does not expose a GitHub user-attachments video"
-                    )
-                else:
-                    good("README exposes the demo through a GitHub video player")
-
-                dm_gif = str(dm.get("gif", ""))
-                if dm_gif:
-                    gif_path = ROOT / "docs/screenshots" / dm_gif
-                    if not gif_path.exists():
-                        err(
-                            f"demo-manifest.json records {dm_gif} but "
-                            f"docs/screenshots/{dm_gif} is not in the tree"
-                        )
-                    else:
-                        good(f"legacy demo GIF is present ({dm_gif})")
-                cur = [int(x) for x in ver.group(1).split(".")]
-                got = [int(x) for x in dm_short.split(".")]
-                behind = (cur[0] - got[0]) * 100 + (cur[1] - got[1])
-                if behind >= 2:
-                    warn(
-                        f"the demo is v{dm_short} against a shipping "
-                        f"{ver.group(1)} — re-record before it is cited as current"
-                    )
+            good("no demo manifest and no demo claim in the README")
         good(f"Appx Version={ver.group(0)}")
 
     # --- API routes ---
@@ -274,6 +253,7 @@ def main() -> int:
     good("validate-api modes")
 
     # --- sampling shared ---
+    mh = (ROOT / "uwp/MainPage.h").read_text(encoding="utf-8")
     model_cpp = (ROOT / "uwp/mainpage-model.cpp").read_text(encoding="utf-8")
     api_cpp = (ROOT / "uwp/api-server.cpp").read_text(encoding="utf-8")
     if "SamplingOverrides m_sampling" not in mh:
@@ -285,15 +265,21 @@ def main() -> int:
 
     # --- scripts referenced by docs ---
     script_refs: set[str] = set()
-    for path in list((ROOT / "docs").glob("*.md")) + [
-        ROOT / "README.md",
-        ROOT / "AGENTS.md",
-        ROOT / "bench/README.md",
-    ]:
+    r = subprocess.run(
+        ["git", "ls-files", "*.md", "*.markdown"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    for rel in r.stdout.splitlines():
+        if rel.startswith(("llama.cpp/", "bench/results/")):
+            continue
+        path = ROOT / rel
         if not path.exists():
             continue
         for m in re.finditer(
-            r"scripts/([A-Za-z0-9_./-]+\.(?:sh|py|ps1))", path.read_text()
+            r"scripts/([A-Za-z0-9_./-]+\.(?:sh|py|ps1))", path.read_text(encoding="utf-8")
         ):
             script_refs.add(m.group(1))
     missing = [s for s in sorted(script_refs) if not (ROOT / "scripts" / s).exists()]
@@ -301,7 +287,7 @@ def main() -> int:
         for s in missing:
             err(f"doc references missing scripts/{s}")
     else:
-        good(f"{len(script_refs)} script refs resolve")
+        good(f"{len(script_refs)} script refs resolve across tracked Markdown")
 
     # --- the two build systems list the same bridge sources ---
     host_only = {
@@ -444,15 +430,6 @@ def main() -> int:
         err("missing GENERATED MODEL SUMMARY in benchmarks.md")
     else:
         block = block_m.group(1)
-        # MINISTRAL: only Ministral decode headlines expected
-        # 2026-11-27 baseline for Ministral (to be filled after console validation)
-        # For now, just check that the generated table has some content
-        if "Ministral" not in block:
-            # Not an error yet - benchmark data will be filled after console validation
-            pass
-        else:
-            good("generated table has Ministral model")
-
         # The README "Models and performance" table restates headline rows from
         # the generated summary.
         gen: dict[tuple[str, str], tuple[str, str]] = {}
@@ -481,72 +458,8 @@ def main() -> int:
             if not bad:
                 good("README model table matches the generated summary")
 
-    # --- model-matrix numbers vs the CSV they claim to come from ---
-    mm_path = ROOT / "docs/model-matrix.md"
-    csv_path = ROOT / "bench/results/phase14-console.csv"
-    # Only check Ministral models in the model-matrix
-    ministral_models = {
-        "ministral-3-3b-reasoning-2512-q4km",
-        "ministral-3-3b-instruct-2512-q4km",
-    }
-    if mm_path.exists() and csv_path.exists():
-        rows: dict[str, list[dict[str, str]]] = {}
-        lines = csv_path.read_text(encoding="utf-8").strip().splitlines()
-        head = lines[0].split(",")
-        for line in lines[1:]:
-            cells = dict(zip(head, line.split(",")))
-            if cells["model"] in ministral_models:
-                rows.setdefault(cells["model"], []).append(cells)
-
-        def median(vals: list[float]) -> float:
-            vals = sorted(vals)
-            mid = len(vals) // 2
-            return vals[mid] if len(vals) % 2 else (vals[mid - 1] + vals[mid]) / 2
-
-        covered: set[str] = set()
-        for line in mm_path.read_text(encoding="utf-8").splitlines():
-            m = re.match(r"\|[^|]+\|\s*`([a-z0-9.-]+)`\s*\|", line)
-            if not m or m.group(1) not in ministral_models:
-                continue
-            model = m.group(1)
-            if model not in rows:
-                # No data in CSV yet - will be filled after console validation
-                pass
-            else:
-                cells = [c.strip().strip("*") for c in line.strip("|").split("|")]
-                nums = [float(c) for c in cells if re.fullmatch(r"[0-9]+(\.[0-9]+)?", c)]
-                if len(nums) < 3:
-                    continue  # not a metrics row
-                runs = rows[model]
-                want_prefill = median([float(r["prompt_tok_s"]) for r in runs])
-                want_decode = median([float(r["decode_tok_s"]) for r in runs])
-                want_peak = float(max(int(r["peak_ws_mb"]) for r in runs))
-                missing = [
-                    f"{label} {want:.1f}"
-                    for label, want in (
-                        ("prefill", want_prefill),
-                        ("decode", want_decode),
-                        ("peak", want_peak),
-                    )
-                    if not any(abs(c - want) <= 0.15 for c in nums)
-                ]
-                if missing:
-                    err(
-                        f"model-matrix {model}: row does not match phase14-console.csv "
-                        f"({', '.join(missing)} absent from {nums})"
-                    )
-                else:
-                    covered.add(model)
-        absent = sorted(ministral_models - covered)
-        if absent:
-            # Not an error yet - benchmark data will be filled after console validation
-            pass
-        else:
-            good(
-                f"model-matrix numbers match phase14-console.csv ({len(covered)} models)"
-            )
-
     # --- every catalogue model is documented, and no doc invents one ---
+    mm_path = ROOT / "docs/model-matrix.md"
     if mm_path.exists():
         mm_text = mm_path.read_text(encoding="utf-8")
         text_models = {n: e for n, e in cat.items() if e.get("kind") != "diffusion"}
@@ -577,19 +490,16 @@ def main() -> int:
             else set()
         )
         claimed = set(re.findall(r"`([a-z][a-z0-9.]*(?:-[a-z0-9.]+)+)`", mm_text))
-        # Allow mmproj sidecar tokens and the reasoning model (only in models.tsv, not manifest.json)
-        exempt_tokens = {
-            "ministral-3-3b-reasoning-2512-q4km.mmproj",
-            "ministral-3-3b-reasoning-2512-q4km",
-        }
-        bench_only_models: set[str] = set()  # No withdrawn models in Ministral-only product
         dangling, evidence_ok = [], 0
-        for tok in sorted(claimed - set(cat) - status_vocab - bench_only_models - exempt_tokens):
+        for tok in sorted(claimed - set(cat) - status_vocab):
             if tok.endswith(
                 (".md", ".csv", ".json", ".jsonl", ".txt", ".py", ".sh", ".h", ".cpp")
             ):
                 continue
             if "_" in tok:  # code identifiers (strip_thinking_content, ...)
+                continue
+            if tok.endswith(".mmproj") and tok[: -len(".mmproj")] in cat:
+                evidence_ok += 1
                 continue
             if (ROOT / f"bench/results/{tok}.csv").exists() or (
                 ROOT / f"bench/prompts/{tok}.txt"
@@ -619,29 +529,10 @@ def main() -> int:
                     f"model-matrix {n}: catalogue n_ctx {want_ctx} missing from the row"
                 )
 
-    # --- stale size patterns (live docs only) ---
-    skip = {
-        "CHANGELOG.md",
-    }
-    stale = [
-        (r"697 MB", "LFM1.2 size understated"),
-        (r"1\.46 GB", "LFM2.6 size understated"),
-    ]
-    for path in list(ROOT.glob("*.md")) + list((ROOT / "docs").glob("*.md")):
-        rel = path.relative_to(ROOT).as_posix()
-        if rel in skip:
-            continue
-        text = path.read_text(encoding="utf-8")
-        for pat, msg in stale:
-            if re.search(pat, text):
-                err(f"{rel}: stale {msg}")
-
-    # corrected sizes present (MINISTRAL: only Ministral sizes)
+    # corrected sizes present and close to the catalogue's validated row
+    before_sizes = len(errors)
     for path, needles in [
-        (
-            "docs/model-selection.md",
-            ["~2.15 GB"],  # Ministral only
-        ),
+        ("docs/model-selection.md", ["~2.15 GB"]),
         ("docs/using-the-app.md", ["~2.15 GB"]),
         ("README.md", ["~2.15 GB"]),
     ]:
@@ -649,48 +540,37 @@ def main() -> int:
         for n in needles:
             if n not in text:
                 err(f"{path} missing {n}")
-    good("catalogue size headlines match the catalogue (±1 MB rounding)")
-
-    # size vs models.tsv numerical closeness for the documented models
-    tsv_sizes = {}
-    for _line in (ROOT / "models.tsv").read_text(encoding="utf-8").splitlines():
-        if _line.strip() and not _line.startswith("#"):
-            _f = _line.split("\t")
-            tsv_sizes[_f[0]] = int(_f[2])
-    # MINISTRAL: only Ministral validated model
-    for name, claimed_mb in [
-        ("ministral-3-3b-reasoning-2512-q4km", 2146),
-    ]:
+    tsv_sizes = {row[0]: int(row[2]) for row in tsv_rows}
+    for name, claimed_mb in [("ministral-3-3b-reasoning-2512-q4km", 2146)]:
         actual = tsv_sizes[name] / 1e6
         if abs(actual - claimed_mb) > 1.0:
             err(f"models.tsv {name}={actual:.1f} MB vs claimed ~{claimed_mb}")
+    if len(errors) == before_sizes:
+        good("catalogue size headlines match the catalogue (±1 MB rounding)")
 
     # --- evidence files ---
-    p10 = json.loads(
-        (ROOT / "bench/results/phase10-console-devtrain-result.json").read_text(
-            encoding="utf-8"
-        )
-    )
-    if not p10.get("success") or p10.get("peak_ws_mb") != 1195:
-        err(f"phase10 evidence unexpected: {p10}")
+    h9_rows = 0
+    h9_path = ROOT / "bench/results/2026-09-30-h9-rescore.jsonl"
+    h9_bad = None
+    for lineno, line in enumerate(h9_path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        if (
+            not isinstance(row.get("model"), str)
+            or not row.get("model")
+            or not isinstance(row.get("task_id"), str)
+            or not isinstance(row.get("pass"), bool)
+        ):
+            h9_bad = lineno
+            break
+        h9_rows += 1
+    if h9_bad is not None:
+        err(f"H9 rescore row {h9_bad} is missing model/task_id/pass")
+    elif not h9_rows:
+        err("H9 rescore historical source is empty")
     else:
-        good("phase10 peak_ws_mb=1195 success")
-
-    h9: dict[str, list[bool]] = defaultdict(list)
-    with (ROOT / "bench/results/2026-09-30-h9-rescore.jsonl").open(encoding="utf-8") as fh:
-        for line in fh:
-            if not line.strip():
-                continue
-            row = json.loads(line)
-            h9[row["model"]].append(bool(row["pass"]))
-    # MINISTRAL: expect_h9 empty (no legacy H9 scores)
-    expect_h9: dict[str, tuple[int, int]] = {}  # empty for Ministral-only
-    for model, (a, b) in expect_h9.items():
-        s, n = sum(h9[model]), len(h9[model])
-        if (s, n) != (a, b):
-            err(f"H9 {model}={s}/{n} expected {a}/{b}")
-    if not expect_h9:
-        good("H9 expectations empty (Ministral-only)")
+        good(f"H9 rescore evidence shape OK ({h9_rows} historical rows)")
 
     # #597: standard benchmarks are informational. H9 stays the quality source
     summary_policy = json.loads((ROOT / "bench/benchmark-summary.json").read_text(encoding="utf-8"))
@@ -729,19 +609,55 @@ def main() -> int:
         good("no merge conflict markers in tracked files")
 
     # --- links ---
+    def md_slugs(text: str) -> set[str]:
+        slugs: set[str] = set()
+        counts: dict[str, int] = {}
+        text = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
+        for line in text.splitlines():
+            for m in re.finditer(r'<a\s+(?:id|name)=["\']([^"\']+)["\']', line):
+                slugs.add(m.group(1))
+            if not line.startswith("#"):
+                continue
+            h = re.sub(r"^#+\s*", "", line)
+            h = re.sub(r"\s+#+\s*$", "", h).strip().lower()
+            h = re.sub(r"[^\w\s-]", "", h)
+            h = re.sub(r"\s+", "-", h)
+            n = counts.get(h, 0)
+            counts[h] = n + 1
+            slugs.add(f"{h}-{n}" if n else h)
+        return slugs
+
+    slug_cache: dict[Path, set[str]] = {}
+
+    def get_slugs(path: Path) -> set[str]:
+        if path not in slug_cache:
+            slug_cache[path] = md_slugs(path.read_text(encoding="utf-8"))
+        return slug_cache[path]
+
     def check_links(md: Path, base: Path) -> list[str]:
         broken: list[str] = []
         text = md.read_text(encoding="utf-8")
         text = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
         text = re.sub(r"`[^`\n]*`", "", text)
         for link in re.findall(r"\]\(([^)]+)\)", text):
-            if link.startswith(("http", "#", "mailto:")):
+            if link.startswith(("http", "mailto:")):
                 continue
-            target = link.split("#")[0]
-            if not target:
+            target_part, _, frag = link.partition("#")
+            if not target_part:
+                if frag and frag not in get_slugs(md):
+                    broken.append(link)
                 continue
-            p = base / target
-            if not p.exists() and not (ROOT / target).exists():
+            p = base / target_part
+            if not p.exists() and not (ROOT / target_part).exists():
+                broken.append(link)
+                continue
+            target = p if p.exists() else ROOT / target_part
+            if (
+                frag
+                and target.is_file()
+                and target.suffix.lower() in (".md", ".markdown")
+                and frag not in get_slugs(target)
+            ):
                 broken.append(link)
         return broken
 
@@ -769,6 +685,19 @@ def main() -> int:
     if not link_errors:
         good(f"relative links OK across {len(md_files)} Markdown files")
 
+    # --- embedded web asset ---
+    r = subprocess.run(
+        [sys.executable, str(ROOT / "tools/embed-web.py"), "--check"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if r.returncode != 0:
+        err(f"tools/embed-web.py --check failed: {r.stderr or r.stdout}")
+    else:
+        good("uwp/webui_html.h matches uwp/web/index.html")
+
     # --- CI gates ---
     wf = (ROOT / ".github/workflows/build-linux.yml").read_text(encoding="utf-8")
     if "clang-format" not in wf:
@@ -777,6 +706,10 @@ def main() -> int:
         err("build-linux.yml must run generate-benchmark-summary.py --check")
     else:
         good("CI enforces benchmark summary")
+    if "tests/test_models_tsv.py" not in wf:
+        err("build-linux.yml must run tests/test_models_tsv.py")
+    else:
+        good("CI runs the catalogue TSV/manifest contract test")
 
     # --- report ---
     print("=" * 60)

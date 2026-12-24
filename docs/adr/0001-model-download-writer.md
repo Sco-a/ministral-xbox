@@ -1,6 +1,8 @@
 # ADR 0001: Serialize model writes at the downloader boundary
 
-Status: Accepted (2026-09-28)
+Status: Accepted (2026-09-28). Note: the `adapter.gguf` preservation clause
+belonged to the removed LoRA lane; the Ministral-only writer prunes all stale
+`.gguf` files.
 
 Accepted by the owner: "procedi tu" after the explicit ADR acceptance gate.
 
@@ -25,7 +27,9 @@ Protect the entire downloader operation, including marker invalidation,
 verification, promotion, rollback backup, stale-base cleanup, and completion-marker
 publication. Move GUI/API marker invalidation and stale-base cleanup into that
 protected operation; neither caller may write model metadata outside its permit.
-Preserve `adapter.gguf` in both paths. The public `RollbackAsync` writer must use
+Historically this decision preserved `adapter.gguf` for the removed LoRA lane;
+the current writer has no adapter special case and prunes all stale `.gguf`
+files. The public `RollbackAsync` writer must use
 the same permit, even though no current caller invokes it. Do not alter the SessionHub
 inference lock or permit a second resident model.
 
@@ -34,7 +38,7 @@ inference lock or permit a second resident model.
 All callers share the same writer policy. UI and API retries remain explicit;
 there is no hidden queue, automatic overwrite, or cross-thread mutex unlock.
 Unit tests must cover exclusive acquisition and release after failure/move,
-unchanged files/markers on rejected acquisition, and adapter preservation.
+unchanged files/markers on rejected acquisition, and stale-file pruning.
 Xbox testing must cover concurrent API pulls and GUI/API overlap.
 
 ## Alternatives

@@ -50,12 +50,6 @@ struct SessionParams {
     // Default off until the on-console measurement decides (#171).
     bool kv_q8 = false;
 
-    // #130: run a throwaway generate at load for DirectML models, paying the
-    // one-time per-process cost (§5e: cold→warm prefill 1.64-1.72×) inside the
-    // "loading model" phase instead of on the user's first turn. Ignored for
-    // CPU models (§5e control: 1.00×) and by the llama.cpp backend.
-    bool dml_warmup = true;
-
     // Hybrid/recurrent GGUF sessions keep an in-memory post-prefill prefix
     // snapshot (prefix_snapshot.h) so a later full prompt can restore that
     // prefix instead of prefilling from scratch. On a long prompt the snapshot
@@ -112,9 +106,8 @@ struct GenerateParams {
     // A tool template's own grammar (ADR 0005). Empty `gbnf` = unconstrained.
     GrammarSpec grammar;
 
-    // Continuous decoding / KV-cache reuse. Honored by BOTH backends now: the
-    // ORT path (persistent generator) and the llama.cpp path (persistent
-    // llama_context, KV cache retained across turns — turn-2 prefill 4.07×).
+    // Continuous decoding / KV-cache reuse. The llama.cpp path keeps a
+    // persistent llama_context and retains the KV cache across turns.
     //   reuse_kv = false           → legacy stateless turn: a fresh generator is
     //                                created and destroyed; `prompt` is the full
     //                                context. Proven default.

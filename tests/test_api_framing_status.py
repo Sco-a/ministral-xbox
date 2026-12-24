@@ -74,8 +74,8 @@ class PithosApiContractTests(unittest.TestCase):
             "status": "ok",
             "service": "xllama",
             "version": "1.11.2.40",
-            "api": 1,
-            "capabilities": {"api_key": True, "context": True, "reasoning_content": True},
+            "api": 2,
+            "capabilities": {"api_key": True, "chat_context": True, "reasoning_content": True},
         }
         body.update(overrides)
         return json.dumps(body)
@@ -86,7 +86,7 @@ class PithosApiContractTests(unittest.TestCase):
         for body in (
             "not json",
             json.dumps({"status": "starting", "service": "xllama", "version": "1.2.3.4",
-                        "api": 1, "capabilities": {}}),
+                        "api": 2, "capabilities": {}}),
             self.health_body(version="1.2"),
             self.health_body(capabilities={"api_key": "yes"}),
             self.health_body(capabilities=[]),

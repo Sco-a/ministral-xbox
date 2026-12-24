@@ -437,13 +437,11 @@ class LlamaSession final : public Session {
             }
             {
                 char cb[320];
-                const std::size_t kv_est_mib = context_batch::kv_mib_estimate(m_n_ctx);
                 snprintf(cb, sizeof(cb),
                          "[xllama] session: context n_ctx=%d n_batch=%u n_ubatch=%u "
-                         "(configured %d/%d) kv_est=%zu MiB (12 KiB/tok LFM2.5) "
-                         "admission=%s host_ctx=%zuMB device=%zuMB\n",
+                         "(configured %d/%d) admission=%s host_ctx=%zuMB device=%zuMB\n",
                          m_n_ctx, llama_n_batch(m_ctx.get()), llama_n_ubatch(m_ctx.get()),
-                         m_n_batch, m_n_ubatch, kv_est_mib, m_admitted ? "ok" : "unadmitted",
+                         m_n_batch, m_n_ubatch, m_admitted ? "ok" : "unadmitted",
                          m_admitted_context_mb, m_admitted_device_mb);
                 log_output(cb);
             }
@@ -1849,10 +1847,8 @@ std::unique_ptr<Session> create_llama(const SessionParams& sp, std::string* err)
     log_output("[xllama] Session: GGUF model loaded via llama.cpp (persistent)\n");
     {
         char cb[192];
-        snprintf(cb, sizeof(cb),
-                 "[xllama] Session: C4 config n_ctx=%d n_batch=%d n_ubatch=%d kv_est=%zu MiB "
-                 "(12 KiB/tok LFM2.5)\n",
-                 n_ctx, sp.n_batch, sp.n_ubatch, context_batch::kv_mib_estimate(n_ctx));
+        snprintf(cb, sizeof(cb), "[xllama] Session: C4 config n_ctx=%d n_batch=%d n_ubatch=%d\n",
+                 n_ctx, sp.n_batch, sp.n_ubatch);
         log_output(cb);
     }
     auto session = std::make_unique<LlamaSession>(

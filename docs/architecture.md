@@ -122,9 +122,6 @@ CLI entry point; argument parsing is `src/bridge/cli.cpp`.
 | Bench / CLI         | `bench.cpp`, `cli.cpp`                                                                                                                                                          |
 | Pithos adapter      | `pithos/pithos_model.c`, `pithos/pithos_forward.c`, `pithos/pithos_kernels.c`, `pithos/pithos_kernels_selftest.c`, `pithos/pithos_session.cpp`, and their headers               |
 
-There are two tracked `.orig` files, `include/xllama/ggml_d3d12.h.orig` and
-`src/bridge/ggml_d3d12.cpp.orig`; they are leftovers, not build inputs.
-
 ## Inference backend and runtime dispatch
 
 One text backend ships in this fork: llama.cpp/GGUF. The ONNX
@@ -191,6 +188,8 @@ is in the catalogue.
 `apply_stop_sequences` is the one shared suffix-match helper used by the decode
 loop.
 
+<a id="kv-cache-reuse-both-backends"></a>
+
 ## KV-cache reuse
 
 Multi-turn latency is cut by appending only the new turn's delta instead of
@@ -249,11 +248,10 @@ answer) takes no KV snapshot (#170b).
 
 ## Cancel policy (`cancel_policy.h`)
 
-The UI has one Cancel affordance and two jobs that can be running behind it:
-text inference and the image-generation stub, each stopped by a different
-mechanism. `cancel_target(image_running, text_running)` returns the correct
-`CancelTarget` (precedence: image > text). The decision is pure policy over
-two booleans, exhaustively tested on the host.
+The UI has one Cancel affordance; the only cancellable job is text
+inference. `cancel_target(bool text_running)` returns `CancelTarget::Text`
+while a generation is running and `CancelTarget::None` otherwise. The
+decision is pure policy, tested on the host.
 
 ## Session ownership, residency and compute admission
 
@@ -321,9 +319,10 @@ product is the prompt budget and `n_ctx` policy:
 - `resolve_n_ctx`, `max_prompt_tokens_for_n_ctx` and the `kMaxPromptTokens`
   ceiling shared with the trimmer.
 - `bound_gguf_n_ctx`: a GGUF request is capped at the model's trained context.
-- `gpu_ready_for_routing`: a size-only `weight_pins_verified` of the weight and
-  data pins, a LocalState `.complete` marker, and an idle `ModelWriteGate`.
 
+A usable GPU tree is checked outside the policy: `weight_pins_verified`
+(`model_file_plan.h`) for the weight and data pins, a LocalState `.complete`
+marker (`gpu_tree_ready_for_routing`), and an idle `ModelWriteGate`.
 The routing token threshold remains a policy default in the header and is not
 a product tuning claim.
 
@@ -414,7 +413,7 @@ live next to the prompt budget in `routing_policy.h` so the routing ceiling and
 | Field       | Contract                                                                                                                                                                                                                                                                                                                                                       |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **`n_ctx`** | `0`/omit: `kDefaultNCtx` (2048). Else at least 512 (`resolve_n_ctx`). A GGUF opens at most at the model's trained context (`bound_gguf_n_ctx`, GGUF `<arch>.context_length`) and the session memory admission decides whether that KV fits (#570). Applied in `EnsureSession` and the LAN chat handler when opening the hub session. A coding entry uses 4096. |
-| **`role`**  | `""` (default chat) or `"coding"`. Effect only: the UI routing estimate uses `kEstimatedCharsPerTokenCoding` (3.5) instead of prose 5.0. The LAN empty-`system` fill is one `kDefaultSystemPrompt` for every role.                                                                                                                                             |
+| **`role`**  | `""` (default chat) or `"coding"`. Effect only: the UI routing estimate uses `kEstimatedCharsPerTokenCoding` (3.5) instead of prose 5.0. The LAN empty-`system` fill is `default_system_for(model, coding, thinking)`: `kMistralReasoningSystem` for a Ministral reasoning model, `kDefaultSystemPrompt` otherwise; role does not change it.                   |
 
 **Explicit non-effects (do not re-introduce):**
 
@@ -757,7 +756,7 @@ The process does not run the tool ([ADR 0004](adr/0004-tool-proposals.md)). The
 route list and contract live in [api-endpoint.md](api-endpoint.md) (the owner
 of LAN routes); validation is `scripts/validate-api.sh
 spike|health|auth|backend|discovery|chat|stream|admission|disconnect|budget|tools|framing|pull|prefs|compat|all`
-(`all` skips `disconnect` and `compat`). Capability `privateNetworkClientServer`
+(`all` runs `spike`, `health`, `auth`, `discovery`, `chat`, `stream`, `admission`, `budget`, `tools`, `framing`, `prefs` and `pull`, skipping `backend`, `disconnect` and `compat`). Capability `privateNetworkClientServer`
 covers LAN inbound; there is no public inbound.
 
 ## Build variants and versioning
@@ -860,6 +859,7 @@ CI does not pin case counts; this page does not keep a second copy of them.
 | `test_api_policy.cpp`           | `api_policy.h`: numeric admission and request checks                                                                                                 |
 | `test_api_pull.cpp`             | `api_pull_policy.h`                                                                                                                                  |
 | `test_api_sampling.cpp`         | `api_sampling.h`: field ranges, `repeat_penalty` spelling, model values, negative seed                                                               |
+| `test_app_settings.cpp`         | `app_settings.h`: parse, defaults, ranges, round-trip and legacy schema migration                                                                    |
 | `test_autopilot.cpp`            | `autopilot.h`                                                                                                                                        |
 | `test_bench.cpp`                | Bench CSV (`inference.h`), `platform.h`, `benchmark_identity.h`                                                                                      |
 | `test_cancel_policy.cpp`        | `cancel_policy.h`                                                                                                                                    |
@@ -872,6 +872,7 @@ CI does not pin case counts; this page does not keep a second copy of them.
 | `test_context_shift.cpp`        | `context_shift.h`: #169 / #723 shift admission, mode selection (`InPlace` / `Rebuild`), checkpoint selection, turn-aligned discard                   |
 | `test_decode_faults.cpp`        | GGUF decode outcomes and model-backed Session recovery under injected backend faults                                                                 |
 | `test_decode_loop.cpp`          | `decode_loop.h` via `run_inference` (opt-in model)                                                                                                   |
+| `test_debug_dashboard.cpp`      | `debug_dashboard.h`: opt-in, unavailable sources, timing derivation, LAN activity and admission state                                                |
 | `test_diskbw.cpp`               | `diskbw.h`                                                                                                                                           |
 | `test_ggml_d3d12.cpp`           | `ggml_d3d12.h`, `src/bridge/llama_gpu.h`; optional MMV fallback; decode floors                                                                       |
 | `test_gpubw.cpp`                | `gpubw.h`                                                                                                                                            |
@@ -1005,16 +1006,16 @@ including the ellipsis). IDs use `CoCreateGuid`.
 
 `IsModelProvisioned(name, expected_files)` runs in dual mode: **expected-aware**
 requires the manifest's `files[].filename` to be present (case-insensitive),
-while **loose** mode (no catalogue entry) accepts any `.gguf`. GPU routing
+while **loose** mode (no catalogue entry) accepts any `.gguf`. GPU readiness
 requires a size-only `weight_pins_verified` (weight and data pins only;
 `files[].role`, documented filename default when omitted) **and** a LocalState
-`.complete` marker (hashes ran at download/promotion) **and** an idle
-`ModelWriteGate` (`gpu_ready_for_routing`). Licence and notice rows do not
-block the size check; a missing marker still keeps GPU off. `busy()` is
-process-wide: any model write, including the up-front hash pass after `begin()`
-drops the marker, forces CPU for **new** conversations. The routing choice
-sticks for the conversation; GPU returns only after the writer is idle, in a new
-conversation. HTTP fetch is `classify_file_pin` after a real hash when the pin
+`.complete` marker (hashes ran at download/promotion, checked by
+`gpu_tree_ready_for_routing`) **and** an idle `ModelWriteGate` (checked in
+`mainpage-inference.cpp`). Licence and notice rows do not block the size
+check; a missing marker still keeps GPU off. `busy()` is
+process-wide: any model write, including the up-front hash pass after `begin()`,
+is visible to that check. The active model for the conversation is the selected
+GGUF model; no execution-provider routing exists in this fork. HTTP fetch is `classify_file_pin` after a real hash when the pin
 has one; `only_sidecars_missing` (size-only) is what lets the selected chat
 model become ready without a network round-trip. The CPU sidecar write runs
 first; the GPU provision is chained from that write's `on_done` so the two do

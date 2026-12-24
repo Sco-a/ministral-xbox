@@ -5389,9 +5389,9 @@ ggml_status backend_graph_compute(ggml_backend_t, ggml_cgraph* cgraph) {
     if (!drain_pending_graph(g))
         return GGML_STATUS_FAILED;
     // Activations are quantized on the CPU before the GPU reads them, so a
-    // matmul whose input another matmul of the same batch produces (a LoRA
-    // chain) waits for that batch. Matmuls sharing an input (q/k/v, gate/up)
-    // share one quantized copy.
+    // matmul whose input another matmul of the same batch produces waits for
+    // that batch. Matmuls sharing an input (q/k/v, gate/up) share one
+    // quantized copy.
     std::vector<Op> ops;
     std::vector<const ggml_tensor*> produced; // outputs of `ops`
     D3d12QuantCache done;
